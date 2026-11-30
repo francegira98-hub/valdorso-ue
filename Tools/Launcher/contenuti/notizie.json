@@ -4,6 +4,14 @@
  "_come": "Le notizie del launcher, dalla più nuova. data AAAA-MM-GG; etichetta (facoltativa) es. Patch; link: un indirizzo web oppure #patch #roadmap #cronache #opzioni; immagine: un file in immagini/ (jpg o png, al massimo 3 MB). voci: le frasi che girano nel riquadro 'Voci dalla locanda'.",
  "notizie": [
   {
+   "data": "2026-12-01",
+   "etichetta": "Launcher",
+   "titolo": "Il launcher 1.4: se il gioco si chiude da solo",
+   "immagine": "valle.jpg",
+   "link": "#roadmap",
+   "testo": "Se Valdorso si chiude da solo, alla prossima apertura il launcher se ne accorge e ti chiede se vuoi mandare una segnalazione a chi fa il gioco. Prima di mandarla puoi leggere tutto quello che parte: la versione, le ultime righe del registro del gioco e che PC hai. Niente password, niente immagini. Se la valle dorme, la segnalazione aspetta e parte la volta dopo."
+  },
+  {
    "data": "2026-11-26",
    "etichetta": "Patch",
    "titolo": "Le rifiniture: v0.2.7.1",

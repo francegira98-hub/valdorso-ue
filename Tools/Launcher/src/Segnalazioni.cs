@@ -213,8 +213,9 @@ namespace Valdorso.Launcher
             int quante = 0;
             foreach (string riga in testa.Replace("\r\n", "\n").Split('\n'))
             {
-                if (Regex.IsMatch(riga, @"(Adapter|GPU|Driver|CPU|Memory|Physical|OS Version|Windows|RHI|Feature Level|Shader Model)", RegexOptions.IgnoreCase)
-                    && riga.IndexOf("Failed to load", StringComparison.OrdinalIgnoreCase) < 0)
+                // (01/12) "Windows" da solo prendeva anche le righe dei .pak (pakchunk5-Windows.pak): ora solo le righe del PC
+                if (Regex.IsMatch(riga, @"(Adapter|\bGPU\b|Driver|\bcpu=|CPU Page|Memory|Physical|\bos=|OS Version|\bRHI\b|Feature Level|Shader Model|Monitor|Resolution)", RegexOptions.IgnoreCase)
+                    && !Regex.IsMatch(riga, @"(Failed to load|does not exist|\.pak|LogPakFile|LogIoDispatcher|LogPluginManager|LogConfig|LogStreaming)", RegexOptions.IgnoreCase))
                 {
                     s.Append(riga.TrimEnd()).Append("\r\n");
                     if (++quante >= 40)
