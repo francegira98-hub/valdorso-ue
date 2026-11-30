@@ -2,6 +2,7 @@
 rem Valdorso - Server sempre acceso (26/11/2026, scritto da Claude; v0.2.8 "Le fondamenta").
 rem Avvia il server come "Avvia server Valdorso.cmd" e, se si chiude da solo (un crash), fa una copia del server
 rem e lo riaccende dopo 20 secondi. Se si chiude 5 volte in 15 minuti si ferma e lo dice: c'e' un difetto da guardare.
+rem (30/11) Usa il server vero (V:\PacchettiServer) se c'e', altrimenti l'editor in modalita' server come prima.
 rem Ogni chiusura va in V:\Valdorso\Saved\Claude\server_guardiano.log (Claude lo legge da li').
 rem PER SPEGNERE DAVVERO: chiudi PRIMA questa finestra (la X), POI la finestra del server.
 rem Se chiudi solo il server, questa finestra lo riaccende: e' fatta apposta.
@@ -17,7 +18,11 @@ title Valdorso - guardiano del server (chiudi QUESTA per prima)
 echo.
 echo  VALDORSO - guardiano del server. Server acceso alle %time:~0,5%.
 echo  Per spegnere davvero: chiudi PRIMA questa finestra, POI quella del server.
-"V:\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "V:\Valdorso\Valdorso.uproject" /Game/Prove/L_Valle -server -log -port=7777 -dpcvars=net.SkipMissingLevelDisconnect=1 -ExecCmds="net.SkipMissingLevelDisconnect 1"
+if exist "V:\PacchettiServer\WindowsServer\ValdorsoServer.exe" (
+  "V:\PacchettiServer\WindowsServer\ValdorsoServer.exe" /Game/Prove/L_Valle -log -port=7777 -UserDir="V:/Valdorso" -abslog="V:/Valdorso/Saved/Logs/ServerVero.log" -ExecCmds="net.SkipMissingLevelDisconnect 1"
+) else (
+  "V:\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "V:\Valdorso\Valdorso.uproject" /Game/Prove/L_Valle -server -log -port=7777 -dpcvars=net.SkipMissingLevelDisconnect=1 -ExecCmds="net.SkipMissingLevelDisconnect 1"
+)
 set CODICE=!ERRORLEVEL!
 >> "%REG%" echo !date! !time! server chiuso, codice !CODICE!
 echo  Il server si e' chiuso (codice !CODICE!). Faccio una copia e lo riaccendo tra 20 secondi...
