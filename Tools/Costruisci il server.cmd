@@ -31,7 +31,19 @@ rem non servono al server: non si copiano, e se sono gia' nella copia si tolgono
 if exist "%COPIA%\Build\Aggiornamento" rd /s /q "%COPIA%\Build\Aggiornamento"
 if exist "%COPIA%\Build\Altervista" rd /s /q "%COPIA%\Build\Altervista"
 if exist "%COPIA%\Build\Launcher" rd /s /q "%COPIA%\Build\Launcher"
-robocopy "V:\Valdorso" "%COPIA%" /MIR /XD "V:\Valdorso\Binaries" "V:\Valdorso\Intermediate" "V:\Valdorso\Saved" "V:\Valdorso\DerivedDataCache" "V:\Valdorso\.git" "V:\Valdorso\.vs" "V:\Valdorso\Build\Aggiornamento" "V:\Valdorso\Build\Altervista" "V:\Valdorso\Build\Launcher" /R:2 /W:2 /NP /NFL /NDL /NJH > "V:\Valdorso\Saved\Claude\server_copia.log"
+rem (01/12) anche le cartelle Intermediate e Binaries DENTRO i plugin non si copiano: le fa l'Unreal del Launcher, e
+rem il motore dai sorgenti si trovava mescolati i file dei due Unreal (errori "gia' definito" il 01/12). Quelle finite
+rem nella copia prima di questa correzione si tolgono una volta sola (SOLO dentro %COPIA%): le rifa' il motore dai sorgenti.
+set XPLUGIN=
+for /d %%P in ("V:\Valdorso\Plugins\*") do call set XPLUGIN=%%XPLUGIN%% "%%P\Intermediate" "%%P\Binaries"
+if not exist "V:\Valdorso\Saved\Claude\server_plugin_puliti.txt" (
+  for /d %%P in ("%COPIA%\Plugins\*") do (
+    if exist "%%P\Intermediate" rd /s /q "%%P\Intermediate"
+    if exist "%%P\Binaries" rd /s /q "%%P\Binaries"
+  )
+  > "V:\Valdorso\Saved\Claude\server_plugin_puliti.txt" echo plugin della copia puliti %date% %time%
+)
+robocopy "V:\Valdorso" "%COPIA%" /MIR /XD %XPLUGIN% "V:\Valdorso\Binaries" "V:\Valdorso\Intermediate" "V:\Valdorso\Saved" "V:\Valdorso\DerivedDataCache" "V:\Valdorso\.git" "V:\Valdorso\.vs" "V:\Valdorso\Build\Aggiornamento" "V:\Valdorso\Build\Altervista" "V:\Valdorso\Build\Launcher" /R:2 /W:2 /NP /NFL /NDL /NJH > "V:\Valdorso\Saved\Claude\server_copia.log"
 rem (30/11) robocopy interrotto con Ctrl+C esce con un codice negativo, che "if errorlevel 8" non vede: il 30/11 lo
 rem script era andato avanti con una copia di 10 secondi. Ora si controllano il codice (buono solo da 0 a 7) e le cartelle.
 set RC=%ERRORLEVEL%
