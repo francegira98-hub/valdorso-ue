@@ -11,6 +11,7 @@
 //   - La notizia la scrive lo staff nel file Saved/Server/Notizie.txt sul PC del server: vale l'ultima riga scritta
 //     (le righe che iniziano con # non contano). Si cambia mentre il server gira.
 // Sul server, la porta 7780 (TCP) va aperta nel firewall, come la 7777 (UDP) del gioco.
+// (30/11/2026) Sulla stessa porta c'è anche /segnalazione, dove il launcher manda i crash (vedi sotto).
 
 #pragma once
 
@@ -62,6 +63,28 @@ namespace ValdorsoStatoMondo
 
 	/** L'ultima notizia del file dello staff: l'ultima riga non vuota che non inizia con #, al massimo 200 lettere. */
 	VALDORSO_API FString NotiziaDaFile(const FString& Testo);
+
+	// (30/11/2026, v0.2.8 voce 3) Le segnalazioni dei crash. Quando il gioco si chiude da solo, il launcher (1.4) lo
+	// vede e propone di mandare la segnalazione: un JSON piccolo (versione, che cosa è successo, le ultime righe del
+	// registro del gioco, che PC è, due righe del giocatore) con POST a http://<server>:7780/segnalazione.
+	// Il server lo controlla e lo salva in Saved/CrashGiocatori/Crash_<data>_<n>.json (fuori da Saved/Server: le copie
+	// notturne restano piccole). Niente minidump: dentro c'è la memoria del gioco, potrebbe esserci di tutto.
+
+	/** Al massimo quanto può pesare una segnalazione (byte). */
+	inline constexpr int32 SegnalazioneMassimoByte = 256 * 1024;
+	/** Quante segnalazioni il server accetta in un'ora (tutte insieme) e quante ne tiene al massimo nella cartella. */
+	inline constexpr int32 SegnalazioniMassimoOra = 20;
+	inline constexpr int32 SegnalazioniMassimoCartella = 200;
+
+	/** Controlla una segnalazione arrivata dal launcher: JSON di Valdorso ("gioco": "Valdorso"), tipo "crash" o
+	 *  "chiusura", versione corta. Falso con il motivo (in italiano semplice, torna al launcher). */
+	VALDORSO_API bool SegnalazioneValida(const FString& Testo, FString& OutMotivo, FString& OutTipo, FString& OutVersione);
+
+	/** Il nome del file: "Crash_20261201_213005_3.json" (la data è quella del server, in UTC). */
+	VALDORSO_API FString NomeFileSegnalazione(const FDateTime& Quando, int32 Numero);
+
+	/** La cartella delle segnalazioni: Saved/CrashGiocatori (assoluta). */
+	VALDORSO_API FString CartellaSegnalazioni();
 }
 
 UCLASS(Config = Game)
@@ -103,5 +126,7 @@ private:
 	TSharedPtr<FString, ESPMode::ThreadSafe> JsonPronto;
 	TSharedPtr<IHttpRouter> Router;
 	FHttpRouteHandle Maniglia;
+	/** (30/11) La pagina che riceve le segnalazioni dei crash dal launcher. */
+	FHttpRouteHandle ManigliaSegnalazione;
 	float Attesa = 0.f;
 };

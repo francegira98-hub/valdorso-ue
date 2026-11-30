@@ -15,6 +15,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameSession.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/ScopeLock.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "CoreGlobals.h"
@@ -22,6 +24,7 @@
 #include "IHttpRouter.h"
 #include "HttpServerRequest.h"
 #include "HttpServerResponse.h"
+#include "HttpServerConstants.h"
 #include "HttpPath.h"
 
 #define LOCTEXT_NAMESPACE "ValdorsoStatoMondo"
@@ -179,6 +182,63 @@ namespace ValdorsoStatoMondo
 		return Host.IsEmpty() ? FString() : FString::Printf(TEXT("http://%s:%d/stato"), *Host, Porta);
 	}
 
+	bool SegnalazioneValida(const FString& Testo, FString& OutMotivo, FString& OutTipo, FString& OutVersione)
+	{
+		OutMotivo.Reset();
+		OutTipo.Reset();
+		OutVersione.Reset();
+		if (Testo.IsEmpty())
+		{
+			OutMotivo = TEXT("la segnalazione è vuota");
+			return false;
+		}
+		if (Testo.Len() > SegnalazioneMassimoByte)
+		{
+			OutMotivo = TEXT("la segnalazione è troppo grande");
+			return false;
+		}
+		TSharedPtr<FJsonObject> Oggetto;
+		const TSharedRef<TJsonReader<TCHAR>> Lettore = TJsonReaderFactory<TCHAR>::Create(Testo);
+		if (!FJsonSerializer::Deserialize(Lettore, Oggetto) || !Oggetto.IsValid())
+		{
+			OutMotivo = TEXT("la segnalazione non si legge");
+			return false;
+		}
+		FString Gioco;
+		if (!Oggetto->TryGetStringField(TEXT("gioco"), Gioco) || Gioco != TEXT("Valdorso"))
+		{
+			OutMotivo = TEXT("non è una segnalazione di Valdorso");
+			return false;
+		}
+		FString Tipo;
+		Oggetto->TryGetStringField(TEXT("tipo"), Tipo);
+		if (Tipo != TEXT("crash") && Tipo != TEXT("chiusura"))
+		{
+			OutMotivo = TEXT("tipo di segnalazione sconosciuto");
+			return false;
+		}
+		FString Versione;
+		Oggetto->TryGetStringField(TEXT("versione"), Versione);
+		if (Versione.Len() > 32)
+		{
+			OutMotivo = TEXT("la versione è scritta male");
+			return false;
+		}
+		OutTipo = Tipo;
+		OutVersione = Versione.IsEmpty() ? FString(TEXT("?")) : Versione;
+		return true;
+	}
+
+	FString NomeFileSegnalazione(const FDateTime& Quando, int32 Numero)
+	{
+		return FString::Printf(TEXT("Crash_%s_%d.json"), *Quando.ToString(TEXT("%Y%m%d_%H%M%S")), FMath::Max(1, Numero));
+	}
+
+	FString CartellaSegnalazioni()
+	{
+		return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("CrashGiocatori"));
+	}
+
 	FString NotiziaDaFile(const FString& Testo)
 	{
 		TArray<FString> Righe;
@@ -192,6 +252,114 @@ namespace ValdorsoStatoMondo
 			}
 		}
 		return FString();
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// (30/11) La cassetta delle segnalazioni dei crash
+// ------------------------------------------------------------------------------------------------
+
+namespace
+{
+	/** Quante segnalazioni sono arrivate nell'ultima ora (le risposte della pagina vengono dal giro del motore, sul
+	 *  filo principale; il lucchetto è solo per sicurezza). */
+	struct FValdorsoCassettaCrash
+	{
+		FCriticalSection Lucchetto;
+		TArray<double> Arrivi;
+		int32 Contatore = 0;
+	};
+
+	TUniquePtr<FHttpServerResponse> RispostaSegnalazione(EHttpServerResponseCodes Codice, bool bFatto, const FString& Testo)
+	{
+		TSharedRef<FJsonObject> Oggetto = MakeShared<FJsonObject>();
+		Oggetto->SetBoolField(TEXT("ok"), bFatto);
+		Oggetto->SetStringField(bFatto ? TEXT("numero") : TEXT("motivo"), Testo);
+		FString Json;
+		const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Scrittore = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
+		FJsonSerializer::Serialize(Oggetto, Scrittore);
+		TUniquePtr<FHttpServerResponse> Risposta = FHttpServerResponse::Create(Json, TEXT("application/json"));
+		Risposta->Code = Codice;
+		Risposta->Headers.Add(TEXT("Cache-Control"), { TEXT("no-store") });
+		return Risposta;
+	}
+
+	TUniquePtr<FHttpServerResponse> RiceviSegnalazione(const FHttpServerRequest& Richiesta, FValdorsoCassettaCrash& Cassetta)
+	{
+		const TArray<uint8>& Corpo = Richiesta.Body;
+		if (Corpo.Num() <= 0)
+		{
+			return RispostaSegnalazione(EHttpServerResponseCodes::BadRequest, false, TEXT("la segnalazione è vuota"));
+		}
+		if (Corpo.Num() > ValdorsoStatoMondo::SegnalazioneMassimoByte)
+		{
+			UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Segnalazione di crash rifiutata: troppo grande (%d byte)"), Corpo.Num());
+			return RispostaSegnalazione(EHttpServerResponseCodes::RequestTooLarge, false, TEXT("la segnalazione è troppo grande"));
+		}
+		const FUTF8ToTCHAR Convertito(reinterpret_cast<const ANSICHAR*>(Corpo.GetData()), Corpo.Num());
+		const FString Testo(Convertito.Length(), Convertito.Get());
+
+		FString Motivo;
+		FString Tipo;
+		FString Versione;
+		if (!ValdorsoStatoMondo::SegnalazioneValida(Testo, Motivo, Tipo, Versione))
+		{
+			UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Segnalazione di crash rifiutata: %s"), *Motivo);
+			return RispostaSegnalazione(EHttpServerResponseCodes::BadRequest, false, Motivo);
+		}
+
+		int32 Numero = 0;
+		{
+			FScopeLock Chiuso(&Cassetta.Lucchetto);
+			const double Adesso = FPlatformTime::Seconds();
+			Cassetta.Arrivi.RemoveAll([Adesso](double Quando) { return Adesso - Quando > 3600.0; });
+			if (Cassetta.Arrivi.Num() >= ValdorsoStatoMondo::SegnalazioniMassimoOra)
+			{
+				UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Segnalazione di crash rifiutata: già %d nell'ultima ora"), Cassetta.Arrivi.Num());
+				return RispostaSegnalazione(EHttpServerResponseCodes::TooManyRequests, false, TEXT("troppe segnalazioni in poco tempo: riprova più tardi"));
+			}
+			Cassetta.Arrivi.Add(Adesso);
+			Numero = ++Cassetta.Contatore;
+		}
+
+		const FString Cartella = ValdorsoStatoMondo::CartellaSegnalazioni();
+		IFileManager& File = IFileManager::Get();
+		File.MakeDirectory(*Cartella, true);
+		TArray<FString> Gia;
+		File.FindFiles(Gia, *(Cartella / TEXT("Crash_*.json")), true, false);
+		if (Gia.Num() >= ValdorsoStatoMondo::SegnalazioniMassimoCartella)
+		{
+			UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Segnalazione di crash rifiutata: in %s ce ne sono già %d (svuotala)"), *Cartella, Gia.Num());
+			return RispostaSegnalazione(EHttpServerResponseCodes::ServiceUnavail, false, TEXT("la cassetta delle segnalazioni è piena: avvisa lo staff"));
+		}
+
+		// Si salva com'è arrivata, dentro una busta con l'ora d'arrivo e la versione del server.
+		TSharedPtr<FJsonObject> Dentro;
+		const TSharedRef<TJsonReader<TCHAR>> Lettore = TJsonReaderFactory<TCHAR>::Create(Testo);
+		FJsonSerializer::Deserialize(Lettore, Dentro);
+		const FDateTime Arrivo = FDateTime::UtcNow();
+		TSharedRef<FJsonObject> Busta = MakeShared<FJsonObject>();
+		Busta->SetStringField(TEXT("ricevuta"), Arrivo.ToIso8601());
+		Busta->SetStringField(TEXT("versione_server"), FString(ValdorsoVersione::Numero()));
+		if (!Dentro.IsValid())
+		{
+			Dentro = MakeShared<FJsonObject>();
+		}
+		Busta->SetObjectField(TEXT("segnalazione"), Dentro);
+		FString Scritto;
+		const TSharedRef<TJsonWriter<>> Scrittore = TJsonWriterFactory<>::Create(&Scritto);
+		FJsonSerializer::Serialize(Busta, Scrittore);
+
+		FString Nome = ValdorsoStatoMondo::NomeFileSegnalazione(Arrivo, Numero);
+		const FString Percorso = Cartella / Nome;
+		if (!FFileHelper::SaveStringToFile(Scritto, *Percorso, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+		{
+			UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Segnalazione di crash non salvata in %s"), *Percorso);
+			return RispostaSegnalazione(EHttpServerResponseCodes::ServerError, false, TEXT("il server non è riuscito a salvarla"));
+		}
+		UE_LOG(LogValdorso, Log, TEXT("[Valdorso] Segnalazione di crash ricevuta: %s, versione %s, %d byte -> %s"), *Tipo, *Versione, Corpo.Num(), *Percorso);
+		Nome.RemoveFromEnd(TEXT(".json"));
+		return RispostaSegnalazione(EHttpServerResponseCodes::Ok, true, Nome);
 	}
 }
 
@@ -323,12 +491,30 @@ void AValdorsoStatoMondo::ApriPagina()
 		UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Stato del mondo: la pagina /stato è già legata sulla porta %d"), PortaStato);
 		return;
 	}
+	// (30/11) La cassetta delle segnalazioni dei crash: il launcher ci manda un JSON piccolo con POST.
+	TSharedRef<FValdorsoCassettaCrash, ESPMode::ThreadSafe> Cassetta = MakeShared<FValdorsoCassettaCrash, ESPMode::ThreadSafe>();
+	ManigliaSegnalazione = Router->BindRoute(FHttpPath(TEXT("/segnalazione")), EHttpServerRequestVerbs::VERB_POST,
+		FHttpRequestHandler::CreateLambda([Cassetta](const FHttpServerRequest& Richiesta, const FHttpResultCallback& Fatto)
+		{
+			Fatto(RiceviSegnalazione(Richiesta, *Cassetta));
+			return true;
+		}));
+	if (!ManigliaSegnalazione.IsValid())
+	{
+		UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Stato del mondo: la pagina /segnalazione non si apre sulla porta %d"), PortaStato);
+	}
 	Modulo.StartAllListeners();
-	UE_LOG(LogValdorso, Log, TEXT("[Valdorso] Stato del mondo: pagina aperta su http://<questo PC>:%d/stato"), PortaStato);
+	UE_LOG(LogValdorso, Log, TEXT("[Valdorso] Stato del mondo: pagina aperta su http://<questo PC>:%d/stato (e /segnalazione per i crash, in %s)"),
+		PortaStato, *ValdorsoStatoMondo::CartellaSegnalazioni());
 }
 
 void AValdorsoStatoMondo::ChiudiPagina()
 {
+	if (Router.IsValid() && ManigliaSegnalazione.IsValid())
+	{
+		Router->UnbindRoute(ManigliaSegnalazione);
+	}
+	ManigliaSegnalazione.Reset();
 	if (Router.IsValid() && Maniglia.IsValid())
 	{
 		Router->UnbindRoute(Maniglia);

@@ -148,6 +148,9 @@ namespace Valdorso.Launcher
         int voce;
         int versioneScelta;
         bool roadmapVista;
+        // (30/11, 1.4) la segnalazione dei crash (Segnalazioni.cs)
+        bool crashControllato;
+        int crashInViaggio;
 
         public Finestra(string schedaIniziale)
         {
@@ -799,6 +802,12 @@ namespace Valdorso.Launcher
             }
             ChiediStato();
             Ridisegna();
+            // (30/11, 1.4) la prima volta: l'ultima volta il gioco si è chiuso da solo?
+            if (!crashControllato)
+            {
+                crashControllato = true;
+                ControllaCrash();
+            }
         }
 
         static string Nome(Manifesto m)
@@ -1024,7 +1033,7 @@ namespace Valdorso.Launcher
                 ProcessStartInfo avvio = new ProcessStartInfo(exe, string.Join(" ", argomenti.ToArray()));
                 avvio.WorkingDirectory = Path.GetDirectoryName(exe);
                 avvio.UseShellExecute = false;
-                Process.Start(avvio);
+                Process gioco = Process.Start(avvio);
                 Registro.Scrivi("gioco avviato: " + exe + " " + avvio.Arguments);
                 if (config.ChiudiDopoAvvio)
                 {
@@ -1033,6 +1042,17 @@ namespace Valdorso.Launcher
                 else
                 {
                     WindowState = FormWindowState.Minimized;
+                    // (30/11, 1.4) il launcher resta aperto: quando il gioco si chiude, guarda se si è chiuso da solo
+                    // (qualche secondo dopo: il registro del crash si finisce di scrivere)
+                    if (gioco != null)
+                    {
+                        gioco.EnableRaisingEvents = true;
+                        gioco.Exited += delegate
+                        {
+                            Thread.Sleep(4000);
+                            Sulla(delegate { ControllaCrash(); });
+                        };
+                    }
                 }
             }
             catch (Exception e)
@@ -1068,6 +1088,100 @@ namespace Valdorso.Launcher
             {
                 Registro.Scrivi("chiave del server non scritta: " + e.Message);
             }
+        }
+
+        // ------------------------------------------------------------------------------------ (30/11, 1.4) i crash
+
+        /// <summary>Guarda (in un filo a parte) se l'ultima volta il gioco si è chiuso da solo; se sì, propone di mandare la
+        /// segnalazione. Riprova anche a mandare quelle tenute da parte quando il server era spento.</summary>
+        void ControllaCrash()
+        {
+            if (Interlocked.CompareExchange(ref crashInViaggio, 1, 0) != 0)
+            {
+                return;
+            }
+            string cartella = Path.GetDirectoryName(aggiornatore.Eseguibile(manifesto));
+            string indirizzo = Segnalazioni.Indirizzo(IndirizzoStato());
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                ChiusuraDelGioco trovata = null;
+                try
+                {
+                    int arrivate = Segnalazioni.RiprovaQuelleDaParte(indirizzo);
+                    if (arrivate > 0)
+                    {
+                        Registro.Scrivi("segnalazioni tenute da parte e arrivate adesso: " + arrivate);
+                    }
+                    trovata = Segnalazioni.Cerca(cartella);
+                }
+                catch (Exception e)
+                {
+                    Registro.Scrivi("controllo dei crash non riuscito: " + e.Message);
+                }
+                Sulla(delegate
+                {
+                    Interlocked.Exchange(ref crashInViaggio, 0);
+                    if (trovata != null)
+                    {
+                        ProponiSegnalazione(trovata);
+                    }
+                });
+            });
+        }
+
+        void ProponiSegnalazione(ChiusuraDelGioco c)
+        {
+            if (WindowState == FormWindowState.Minimized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            Activate();
+            string versione = versioneInstallata;
+            DialogResult scelta;
+            string nota;
+            using (FinestraSegnalazione f = new FinestraSegnalazione(c, S, famigliaTitolo, famigliaTesto,
+                delegate(string n) { return Segnalazioni.InChiaro(Segnalazioni.Prepara(c, n, versione)); }))
+            {
+                scelta = f.ShowDialog(this);
+                nota = f.Nota;
+            }
+            // proposta una volta sola, qualunque cosa abbia scelto
+            Segnalazioni.SegnaVista(c.Chiave);
+            if (scelta != DialogResult.OK)
+            {
+                Registro.Scrivi("segnalazione: il giocatore ha detto non ora");
+                return;
+            }
+            string json = Json.Scrivi(Segnalazioni.Prepara(c, nota, versione));
+            string indirizzo = Segnalazioni.Indirizzo(IndirizzoStato());
+            rigaDettaglio = "Mando la segnalazione...";
+            Invalidate();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string risposta;
+                Segnalazioni.Esito esito = Segnalazioni.Manda(indirizzo, json, out risposta);
+                if (esito == Segnalazioni.Esito.NonArrivata)
+                {
+                    Segnalazioni.MettiDaParte(json);
+                }
+                Registro.Scrivi("segnalazione " + c.Tipo + ": " + esito + " (" + risposta + ")");
+                Sulla(delegate
+                {
+                    if (esito == Segnalazioni.Esito.Fatto)
+                    {
+                        rigaDettaglio = "Segnalazione arrivata: grazie! (numero " + risposta + ")";
+                    }
+                    else if (esito == Segnalazioni.Esito.NonArrivata)
+                    {
+                        rigaDettaglio = "Il server non risponde: tengo da parte la segnalazione e la mando la prossima volta.";
+                    }
+                    else
+                    {
+                        rigaDettaglio = "Il server non ha preso la segnalazione: " + risposta;
+                    }
+                    Invalidate();
+                });
+            });
         }
 
         string IndirizzoServer()

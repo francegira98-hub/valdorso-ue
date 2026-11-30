@@ -25,7 +25,7 @@ set ICONA=
 if exist Build\Launcher\risorse\icona.ico set ICONA=/win32icon:Build\Launcher\risorse\icona.ico
 set C=Tools\Launcher\contenuti
 set DENTRO=/resource:%C%\notizie.json,notizie.json /resource:%C%\patch.json,patch.json /resource:%C%\roadmap.json,roadmap.json /resource:%C%\cronache.json,cronache.json
-"%CSC%" /nologo /target:winexe /optimize+ /out:Build\Launcher\ValdorsoLauncher.exe %ICONA% %DENTRO% /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:"%NET%\System.Web.Extensions.dll" /r:"%NET%\System.IO.Compression.dll" /r:"%NET%\System.IO.Compression.FileSystem.dll" Tools\Launcher\src\*.cs
+"%CSC%" /nologo /target:winexe /optimize+ /out:Build\Launcher\ValdorsoLauncher.exe %ICONA% %DENTRO% /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:"%NET%\System.Web.Extensions.dll" /r:"%NET%\System.IO.Compression.dll" /r:"%NET%\System.IO.Compression.FileSystem.dll" /r:System.Xml.dll Tools\Launcher\src\*.cs
 if errorlevel 1 (
     echo.
     echo IL LAUNCHER NON SI E' COMPILATO: manda uno screenshot a Claude.

@@ -62,6 +62,7 @@ Quando il server sarà acceso per gli altri: in `Tools\Pubblica Valdorso.cmd` sc
 | `src/Contenuti.cs` | Notizie, note delle patch, roadmap e Cronache: dal sito, dalla cache o da dentro il launcher |
 | `src/Finestra.cs` | La finestra "Oro e brace", il titolo, le schede, la barra in basso, il pulsante grande |
 | `src/Pagine.cs` | Le cinque schede, disegnate a mano |
+| `src/Segnalazioni.cs` | (30/11, 1.4) Si accorge che il gioco si è chiuso da solo e propone di mandare la segnalazione al server |
 | `src/Rune.cs` | La forma delle rune. **Generato** da `Tools/Generatori/alfabeto_rune.py` (non toccarlo a mano) |
 | `contenuti/*.json` | I testi delle schede (vedi sopra) |
 | `Compila launcher.cmd` | Compila con il `csc.exe` di Windows. Il risultato va in `Build\Launcher` (fuori da GitHub). Se mancano le figure, le fa |
@@ -101,3 +102,13 @@ Il launcher avvia il gioco con questi argomenti:
 - `ValdorsoLauncher.exe --scheda=roadmap` apre il launcher su una scheda.
 - (12/11, launcher 1.3) **Le patch**: `prepara_aggiornamento.py` confronta il gioco nuovo con l'ultima versione preparata in `Build\Aggiornamento` e fa anche una patch (`Valdorso_<nuova>.zip.patch_<vecchia>.001`...) con solo i file cambiati e l'elenco di quelli da togliere. Va caricata nella release insieme alle parti (lo fa già `Carica su GitHub.cmd`). Chi ha la versione vecchia scarica solo la patch; chi ha una versione più vecchia ancora, o un launcher di prima, scarica il gioco intero. Se la patch non riesce, il launcher rimette tutto com'era e scarica il gioco intero. `--senza-patch` per non farla.
 - Con il gioco intero la cartella del gioco si sostituisce tutta: per questo il launcher non installa mai in una cartella che contiene altre cose (se la scegli, ci mette dentro una cartella `Valdorso`). Le tue impostazioni (la cartella `Saved` del gioco) passano sempre nella versione nuova.
+
+## Se il gioco si chiude da solo (30/11/2026, launcher 1.4)
+
+Quando il gioco si chiude bene, Unreal scrive in fondo al suo registro (`Gioco\Valdorso\Saved\Logs\Valdorso.log`) la riga `Log file closed`. Se manca, l'ultima volta il gioco si è chiuso da solo: il launcher se ne accorge all'apertura (o subito, se era rimasto aperto mentre si giocava) e chiede se mandare la segnalazione. Se in `Saved\Crashes` c'è la cartella del crash di quella sessione, aggiunge l'errore e il punto dove il gioco si è fermato.
+
+- **Cosa si manda**, solo se il giocatore preme *Manda* (con *Guarda cosa si manda* lo vede prima, parola per parola): versione del gioco e del launcher, crash o chiusura improvvisa, l'errore e il punto dove si è fermato, le ultime 400 righe del registro, che PC è (Windows, processori, memoria, scheda video), e quello che il giocatore scrive. **Niente** minidump, immagini o password; dal registro si tolgono le email, il nome dell'utente nei percorsi (`C:\Users\***`) e il nome del PC.
+- **Dove va**: `POST http://<server>:7780/segnalazione`, la stessa porta dello stato. Il server la salva in `Saved\CrashGiocatori\Crash_<data>_<n>.json` (al massimo 20 l'ora e 200 nella cartella: quando è piena, svuotala).
+- **Se il server non risponde**: la segnalazione resta in `cache\Segnalazioni` (al massimo 5, per 14 giorni) e parte alla prossima apertura.
+- Ogni chiusura si propone **una volta sola**, anche se si risponde *Non ora* (`cache\segnalazioni_viste.txt`).
+- Le segnalazioni con F8 dentro il gioco (foto e scheda, `Saved\Segnalazioni`) restano come prima: sono un'altra cosa.

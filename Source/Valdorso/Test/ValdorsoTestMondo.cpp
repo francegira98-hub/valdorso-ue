@@ -400,6 +400,35 @@ bool FValdorsoTestStatoMondo::RunTest(const FString& Parameters)
 	return true;
 }
 
+// (30/11, v0.2.8 voce 3) La cassetta dei crash: il server prende solo segnalazioni di Valdorso, di tipo noto, non
+// troppo grandi; il nome del file porta la data e il numero.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestSegnalazioneCrash, "Valdorso.Mondo.SegnalazioneCrash", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestSegnalazioneCrash::RunTest(const FString& Parameters)
+{
+	FString Motivo;
+	FString Tipo;
+	FString Versione;
+	TestTrue(TEXT("un crash vale"), ValdorsoStatoMondo::SegnalazioneValida(
+		TEXT("{\"gioco\":\"Valdorso\",\"tipo\":\"crash\",\"versione\":\"0.2.8\",\"registro\":\"riga\"}"), Motivo, Tipo, Versione));
+	TestEqual(TEXT("tipo letto"), Tipo, FString(TEXT("crash")));
+	TestEqual(TEXT("versione letta"), Versione, FString(TEXT("0.2.8")));
+	TestTrue(TEXT("una chiusura improvvisa vale, anche senza versione"), ValdorsoStatoMondo::SegnalazioneValida(
+		TEXT("{\"gioco\":\"Valdorso\",\"tipo\":\"chiusura\"}"), Motivo, Tipo, Versione));
+	TestEqual(TEXT("versione sconosciuta = ?"), Versione, FString(TEXT("?")));
+	TestFalse(TEXT("un altro gioco no"), ValdorsoStatoMondo::SegnalazioneValida(TEXT("{\"gioco\":\"Altro\",\"tipo\":\"crash\"}"), Motivo, Tipo, Versione));
+	TestFalse(TEXT("un tipo sconosciuto no"), ValdorsoStatoMondo::SegnalazioneValida(TEXT("{\"gioco\":\"Valdorso\",\"tipo\":\"lettera\"}"), Motivo, Tipo, Versione));
+	TestFalse(TEXT("un testo rotto no"), ValdorsoStatoMondo::SegnalazioneValida(TEXT("<html>"), Motivo, Tipo, Versione));
+	TestFalse(TEXT("vuoto no"), ValdorsoStatoMondo::SegnalazioneValida(FString(), Motivo, Tipo, Versione));
+	TestFalse(TEXT("il motivo c'è"), Motivo.IsEmpty());
+	const FString Enorme = FString::Printf(TEXT("{\"gioco\":\"Valdorso\",\"tipo\":\"crash\",\"registro\":\"%s\"}"),
+		*FString::ChrN(ValdorsoStatoMondo::SegnalazioneMassimoByte, TEXT('x')));
+	TestFalse(TEXT("troppo grande no"), ValdorsoStatoMondo::SegnalazioneValida(Enorme, Motivo, Tipo, Versione));
+	TestEqual(TEXT("il nome del file"), ValdorsoStatoMondo::NomeFileSegnalazione(FDateTime(2026, 12, 1, 21, 30, 5), 3),
+		FString(TEXT("Crash_20261201_213005_3.json")));
+	TestTrue(TEXT("la cartella è CrashGiocatori"), ValdorsoStatoMondo::CartellaSegnalazioni().EndsWith(TEXT("CrashGiocatori")));
+	return true;
+}
+
 // (07/11) La valle come territorio e il battito della pietra del villaggio.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestTerritorio, "Valdorso.Mondo.Territorio", ValdorsoTestMondo::Bandiere)
 bool FValdorsoTestTerritorio::RunTest(const FString& Parameters)
