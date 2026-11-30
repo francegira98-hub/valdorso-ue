@@ -14,6 +14,10 @@ set REGISTRO=V:\Valdorso\Saved\Claude\server_build.log
 set ESITO=V:\Valdorso\Saved\Claude\server_build_esito.txt
 title Valdorso - costruisco il server (non chiudere)
 > "%ESITO%" echo INIZIATO %date% %time%
+rem (30/11) il registro vecchio si cancella, se no la finestra dell'avanzamento leggerebbe il "FATTO" della volta prima.
+if exist "%REGISTRO%" del "%REGISTRO%"
+rem (30/11) si apre da sola la finestra con fasi, barra e "quanto manca". Si puo' chiudere: guarda soltanto.
+start "Valdorso - avanzamento del server" "%~dp0Avanzamento del server.cmd"
 if not exist "%SORGENTI%\Engine\Binaries\Win64\UnrealEditor.exe" (
   >> "%ESITO%" echo ERRORE Unreal dai sorgenti non compilato
   echo  ERRORE: prima "Compila Unreal dai sorgenti.cmd".
