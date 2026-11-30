@@ -817,4 +817,27 @@ bool FValdorsoTestAccountSolo::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ------------------------------------------------------------------------------------------------
+// (30/11, v0.2.8 voce 2) L'email dell'account
+// ------------------------------------------------------------------------------------------------
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestEmail, "Valdorso.Regole.Email", ValdorsoTestAccount::Bandiere)
+bool FValdorsoTestEmail::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("email normale"), UValdorsoArchivista::EmailValida(TEXT("valdorsogame@gmail.com")));
+	TestTrue(TEXT("con punto e segno piu'"), UValdorsoArchivista::EmailValida(TEXT("fra.colono+valle@esempio.it")));
+	TestFalse(TEXT("senza chiocciola"), UValdorsoArchivista::EmailValida(TEXT("valdorsogame.gmail.com")));
+	TestFalse(TEXT("due chiocciole"), UValdorsoArchivista::EmailValida(TEXT("a@b@esempio.it")));
+	TestFalse(TEXT("niente prima della chiocciola"), UValdorsoArchivista::EmailValida(TEXT("@esempio.it")));
+	TestFalse(TEXT("dominio senza punto"), UValdorsoArchivista::EmailValida(TEXT("fra@localhost")));
+	TestFalse(TEXT("con uno spazio"), UValdorsoArchivista::EmailValida(TEXT("fra colono@esempio.it")));
+	TestFalse(TEXT("due punti di fila"), UValdorsoArchivista::EmailValida(TEXT("fra@esempio..it")));
+	TestFalse(TEXT("vuota"), UValdorsoArchivista::EmailValida(FString()));
+	TestEqual(TEXT("mascherata"), UValdorsoArchivista::Mascherata(TEXT("valdorsogame@gmail.com")), FString(TEXT("v***@gmail.com")));
+	TestEqual(TEXT("mascherata di una non email"), UValdorsoArchivista::Mascherata(TEXT("niente")), FString());
+	// Il codice di 6 cifre usa la stessa impronta dei codici di recupero: le cifre restano cifre.
+	TestEqual(TEXT("6 cifre normalizzate"), ValdorsoRegole::NormalizzaCodiceRecupero(TEXT(" 123 456 ")), FString(TEXT("123456")));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

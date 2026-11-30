@@ -9,6 +9,8 @@
 //                            e, dopo un reset dell'Amministratrice, la scelta della password nuova.
 //   SValdorsoCodiciRecupero  (04/10) gli 8 codici di recupero appena nati, da scrivere: si vedono una volta sola.
 //   In "Prima di entrare", sotto Entra, "Ho perso la password": nome, codice di recupero e password nuova.
+//   (30/11, v0.2.8) Al posto del codice di recupero va bene anche il codice di 6 cifre mandato all'email dell'account
+//   ("Mandami un codice per email"); l'email si aggiunge in gioco, dalla pausa (SValdorsoEmail).
 //
 // Tastiera: Invio conferma, Esc torna indietro, Tab passa al campo dopo. Controller: frecce e croce.
 
@@ -84,6 +86,8 @@ private:
 	void Invia();
 	void ScegliScheda(bool bPrimo);
 	void ScegliRecupero(bool bSi);
+	/** (30/11, v0.2.8) "Mandami un codice per email": parte una richiesta solo con il nome (il server risponde e chiude). */
+	void ChiediCodiceEmail();
 	bool Controlla(FValdorsoRichiestaAccesso& Out, FText& OutErrore) const;
 	void SuInvio(const FText& Testo, ETextCommit::Type Tipo);
 	TSharedRef<SWidget> Scheda(const FText& Testo, bool bPrimo);

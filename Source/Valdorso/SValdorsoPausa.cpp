@@ -22,6 +22,7 @@ void SValdorsoPausa::Construct(const FArguments& InArgs)
 	Stile = MakeShared<FValdorsoStileAccesso>();
 	OnRiprendi = InArgs._OnRiprendi;
 	OnImpostazioni = InArgs._OnImpostazioni;
+	OnEmail = InArgs._OnEmail;
 	OnEsci = InArgs._OnEsci;
 	OnAnnulla = InArgs._OnAnnulla;
 
@@ -48,6 +49,12 @@ void SValdorsoPausa::Construct(const FArguments& InArgs)
 
 	if (InArgs._bConPersonaggi)
 	{
+		// (30/11, v0.2.8) l'email dell'account, per il recupero della password: si apre sopra la pausa
+		Pulsanti->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.f, 5.f))
+		[
+			Riga(Stile->Pulsante(LOCTEXT("Email", "La tua email"),
+				FSimpleDelegate::CreateLambda([this]() { OnEmail.ExecuteIfBound(); }), 20.f, Liberi))
+		];
 		Pulsanti->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(FMargin(0.f, 5.f))
 		[
 			Riga(Stile->Pulsante(LOCTEXT("Personaggi", "Torna ai personaggi"),

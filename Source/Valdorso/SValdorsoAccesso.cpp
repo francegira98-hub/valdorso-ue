@@ -16,6 +16,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -342,25 +343,47 @@ void SValdorsoPrimaDiEntrare::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(STextBlock)
-							.Text(LOCTEXT("SpiegaRecupero", "Scrivi il nome e uno dei codici di recupero che hai ricevuto al primo ingresso: vale una volta sola. Poi scegli una password nuova."))
+							.Text(LOCTEXT("SpiegaRecupero3", "Scrivi il nome e un codice di recupero, o quello di 6 cifre arrivato per email: vale una volta sola. Poi scegli una password nuova."))
 							.Font(Stile->Caratteri->Testo(19.f, TEXT("Italic")))
 							.ColorAndOpacity(ValdorsoTema::TestoSecondario())
 							.AutoWrapText(true)
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.f, 10.f, 0.f, 0.f)) [ Riga(LOCTEXT("EtNomeRec", "NOME"), NomeRecupero.ToSharedRef()) ]
-						+ SVerticalBox::Slot().AutoHeight() [ Riga(LOCTEXT("EtCodiceRec", "CODICE DI RECUPERO"), CodiceRecupero.ToSharedRef()) ]
+						+ SVerticalBox::Slot().AutoHeight() [ Riga(LOCTEXT("EtCodiceRec2", "CODICE DI RECUPERO O DELL'EMAIL"), CodiceRecupero.ToSharedRef()) ]
 						+ SVerticalBox::Slot().AutoHeight() [ Riga(LOCTEXT("EtPwRec", "PASSWORD NUOVA"), PasswordRecupero.ToSharedRef()) ]
 						+ SVerticalBox::Slot().AutoHeight() [ Riga(LOCTEXT("EtPwRecRipeti", "RIPETI LA PASSWORD NUOVA"), PasswordRecuperoRipetuta.ToSharedRef()) ]
-						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(FMargin(0.f, -6.f, 0.f, 6.f))
+						// (30/11, v0.2.8) sulla stessa riga: a sinistra il codice per email, a destra "torna a Entra"
+						// (una riga in piu' faceva uscire dallo schermo i pulsanti in basso a 1280x720: test PrimaDiEntrare)
+						+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0.f, -6.f, 0.f, 6.f))
 						[
-							SNew(SButton)
-							.ButtonStyle(&FCoreStyle::Get(), "NoBorder")
-							.OnClicked_Lambda([this]() { ScegliRecupero(false); return FReply::Handled(); })
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().HAlign(HAlign_Left)
 							[
-								SNew(STextBlock)
-								.Text(LOCTEXT("Ricordata", "Me la ricordo: torna a Entra"))
-								.Font(Stile->Caratteri->Testo(18.f, TEXT("Italic")))
-								.ColorAndOpacity(ValdorsoTema::Oro().CopyWithNewOpacity(0.8f))
+								SNew(SButton)
+								.ButtonStyle(&FCoreStyle::Get(), "NoBorder")
+								.OnClicked_Lambda([this]() { ChiediCodiceEmail(); return FReply::Handled(); })
+								[
+									SNew(STextBlock)
+									.Text(LOCTEXT("CodiceEmail2", "Mandami un codice per email"))
+									.Font(Stile->Caratteri->Testo(18.f, TEXT("Italic")))
+									.ColorAndOpacity(ValdorsoTema::Oro().CopyWithNewOpacity(0.8f))
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.f)
+							[
+								SNullWidget::NullWidget
+							]
+							+ SHorizontalBox::Slot().AutoWidth().HAlign(HAlign_Right)
+							[
+								SNew(SButton)
+								.ButtonStyle(&FCoreStyle::Get(), "NoBorder")
+								.OnClicked_Lambda([this]() { ScegliRecupero(false); return FReply::Handled(); })
+								[
+									SNew(STextBlock)
+									.Text(LOCTEXT("Ricordata", "Me la ricordo: torna a Entra"))
+									.Font(Stile->Caratteri->Testo(18.f, TEXT("Italic")))
+									.ColorAndOpacity(ValdorsoTema::Oro().CopyWithNewOpacity(0.8f))
+								]
 							]
 						]
 					]
@@ -624,9 +647,18 @@ bool SValdorsoPrimaDiEntrare::Controlla(FValdorsoRichiestaAccesso& Out, FText& O
 			OutErrore = LOCTEXT("RecNome", "Scrivi il nome dell'account.");
 			return false;
 		}
-		if (Caratteri != 16)
+		// (30/11, v0.2.8) 16 caratteri = codice di recupero; 6 cifre = codice arrivato per email
+		bool bSoloCifre = true;
+		for (const TCHAR C : Out.CodiceRecupero)
 		{
-			OutErrore = LOCTEXT("RecForma", "Il codice di recupero ha questa forma: XXXX-XXXX-XXXX-XXXX.");
+			if (FChar::IsAlnum(C) && !FChar::IsDigit(C))
+			{
+				bSoloCifre = false;
+			}
+		}
+		if (Caratteri != 16 && !(Caratteri == 6 && bSoloCifre))
+		{
+			OutErrore = LOCTEXT("RecForma2", "Il codice di recupero ha questa forma: XXXX-XXXX-XXXX-XXXX; quello dell'email ha 6 cifre.");
 			return false;
 		}
 		const FText Problema = ProblemaPasswordSchermata(Out.Password, Out.Nome);
@@ -714,6 +746,24 @@ void SValdorsoPrimaDiEntrare::Invia()
 	PasswordRecuperoRipetuta->SetText(FText::GetEmpty());
 
 	Attendi(LOCTEXT("InCammino", "In cammino verso la valle..."));
+	OnRichiesta.ExecuteIfBound(Richiesta);
+}
+
+void SValdorsoPrimaDiEntrare::ChiediCodiceEmail()
+{
+	if (bInAttesa)
+	{
+		return;
+	}
+	FValdorsoRichiestaAccesso Richiesta;
+	Richiesta.Modo = EValdorsoModoAccesso::CodiceEmail;
+	Richiesta.Nome = NomeRecupero.IsValid() ? NomeRecupero->GetText().ToString().TrimStartAndEnd() : FString();
+	if (Richiesta.Nome.IsEmpty())
+	{
+		MostraMessaggio(LOCTEXT("EmailNome", "Scrivi prima il nome dell'account: il codice va all'email che hai verificato in gioco."), true);
+		return;
+	}
+	Attendi(LOCTEXT("ChiedoCodice", "Chiedo il codice al server..."));
 	OnRichiesta.ExecuteIfBound(Richiesta);
 }
 

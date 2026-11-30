@@ -215,7 +215,10 @@ bool FValdorsoTestPngColpa::RunTest(const FString& Parameters)
 	TestTrue(TEXT("si puo' pagare la multa"), bMulta);
 	TestTrue(TEXT("si puo' scegliere la cella"), bCella);
 	TestTrue(TEXT("c'e' il nodo di chi non ha le monete"), bNonBasta);
-	TestTrue(TEXT("il prezzo e' scritto giusto"), FString::Join(Arresto->Trova(Arresto->Inizio)->Righe, TEXT(" ")).Contains(TEXT("venti Aureus")) && ValdorsoFiducia::Multa == 20);
+	// (30/11) con le tre monete della 0.2.7.1 la guardia dice "un Aureus di multa, venti Lucio se li hai spicci": il test
+	// cercava ancora "venti Aureus" (le prove di quella tappa non erano state lanciate)
+	const FString Battuta = FString::Join(Arresto->Trova(Arresto->Inizio)->Righe, TEXT(" "));
+	TestTrue(TEXT("il prezzo e' scritto giusto"), Battuta.Contains(TEXT("un Aureus di multa")) && Battuta.Contains(TEXT("venti Lucio")) && ValdorsoFiducia::Multa == 20);
 	return true;
 }
 

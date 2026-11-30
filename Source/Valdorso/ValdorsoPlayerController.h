@@ -19,6 +19,7 @@ class AValdorsoPalcoRegistro;
 class UUserWidget;
 class SValdorsoPausa;
 class SValdorsoImpostazioni;
+class SValdorsoEmail;
 class SValdorsoBacheca;
 class SValdorsoMappa;
 class SValdorsoDialogo;
@@ -181,6 +182,29 @@ public:
 	/** Dopo un reset dell'Amministratrice: la password temporanea va cambiata prima di entrare. */
 	UFUNCTION(Server, Reliable)
 	void ServerCambiaPassword(const FString& Attuale, const FString& Nuova);
+
+	// --- (30/11, v0.2.8 voce 2) L'email dell'account ------------------------------------------------
+
+	/** Prima di entrare ("Ho perso la password" -> "Mandami un codice per email"): il server manda il codice, se l'account
+	 *  ha un'email verificata, e chiude il collegamento con un messaggio (sempre lo stesso). */
+	UFUNCTION(Server, Reliable)
+	void ServerChiediCodiceEmail(const FString& Nome);
+
+	/** In gioco: com'e' l'email dell'account (risponde ClientStatoEmail). */
+	UFUNCTION(Server, Reliable)
+	void ServerStatoEmail();
+
+	/** In gioco: l'email nuova, a cui mandare il codice per verificarla. */
+	UFUNCTION(Server, Reliable)
+	void ServerImpostaEmail(const FString& Email);
+
+	/** In gioco: il codice arrivato all'email nuova. */
+	UFUNCTION(Server, Reliable)
+	void ServerVerificaEmail(const FString& Codice);
+
+	/** L'email dell'account (mascherata), se e' verificata, quella che aspetta il codice e un messaggio da mostrare. */
+	UFUNCTION(Client, Reliable)
+	void ClientStatoEmail(const FString& Email, bool bVerificata, const FString& InAttesa, const FString& Messaggio, bool bErrore);
 
 	// --- La pausa e l'uscita con attesa (v0.1.2, passo 6) ---------------------------------------------
 
@@ -420,6 +444,14 @@ private:
 	void ApriImpostazioni();
 	void ChiudiImpostazioni();
 	TSharedPtr<SValdorsoImpostazioni> SchermataImpostazioni;
+	/** (30/11, v0.2.8) Client: "La tua email", aperta dalla pausa. */
+	void ApriEmail();
+	void ChiudiEmail();
+	TSharedPtr<SValdorsoEmail> SchermataEmail;
+	/** Server: quante richieste sull'email in questo collegamento (al massimo 30, poi si ignorano). */
+	int32 RichiesteEmail = 0;
+	/** Server: risponde al client con lo stato dell'email e un messaggio. */
+	void MandaStatoEmail(const FString& Messaggio, bool bErrore);
 	/** Client: il colono è entrato con un account (dalla scelta dei personaggi): si può tornare ai personaggi. */
 	bool bColonoDelRegistro = false;
 

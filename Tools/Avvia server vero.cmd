@@ -10,4 +10,6 @@ if not exist "%SERVER%" (
   pause
   exit /b 1
 )
+rem (30/11) con il server si accende anche il postino, che spedisce le email del server (se la posta e' impostata)
+if exist "V:\Valdorso\Saved\Server\Posta\credenziali.xml" start "Valdorso - postino" /min "%~dp0Postino.cmd"
 start "Valdorso - server vero" "%SERVER%" /Game/Prove/L_Valle -log -port=7777 -UserDir="V:/Valdorso" -abslog="V:/Valdorso/Saved/Logs/ServerVero.log" -ExecCmds="net.SkipMissingLevelDisconnect 1"

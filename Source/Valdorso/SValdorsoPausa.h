@@ -30,6 +30,8 @@ public:
 		SLATE_ARGUMENT(bool, bConPersonaggi)
 		SLATE_EVENT(FSimpleDelegate, OnRiprendi)
 		SLATE_EVENT(FSimpleDelegate, OnImpostazioni)
+		/** (30/11, v0.2.8) "La tua email" (solo con un account). */
+		SLATE_EVENT(FSimpleDelegate, OnEmail)
 		SLATE_EVENT(FValdorsoSuUscita, OnEsci)
 		SLATE_EVENT(FSimpleDelegate, OnAnnulla)
 	SLATE_END_ARGS()
@@ -59,6 +61,7 @@ private:
 	TSharedPtr<FValdorsoStileAccesso> Stile;
 	FSimpleDelegate OnRiprendi;
 	FSimpleDelegate OnImpostazioni;
+	FSimpleDelegate OnEmail;
 	FValdorsoSuUscita OnEsci;
 	FSimpleDelegate OnAnnulla;
 	TSharedPtr<SWidget> PrimoPulsante;

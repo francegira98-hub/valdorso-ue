@@ -10,6 +10,8 @@ setlocal EnableDelayedExpansion
 set REG=V:\Valdorso\Saved\Claude\server_guardiano.log
 if not exist "V:\Valdorso\Saved\Claude" mkdir "V:\Valdorso\Saved\Claude"
 title Valdorso - guardiano del server (chiudi QUESTA per prima)
+rem (30/11) con il server si accende anche il postino, che spedisce le email del server (se la posta e' impostata)
+if exist "V:\Valdorso\Saved\Server\Posta\credenziali.xml" start "Valdorso - postino" /min "%~dp0Postino.cmd"
 set CADUTE=0
 set PRIMA=
 :giro

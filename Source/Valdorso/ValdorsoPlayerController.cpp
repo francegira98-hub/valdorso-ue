@@ -25,6 +25,7 @@
 #include "SValdorsoPersonaggi.h"
 #include "SValdorsoRegistro.h"
 #include "SValdorsoPausa.h"
+#include "SValdorsoEmail.h"
 #include "SValdorsoImpostazioni.h"
 #include "ValdorsoImpostazioni.h"
 #include "ValdorsoPalcoRegistro.h"
@@ -169,6 +170,11 @@ void AValdorsoPlayerController::BeginPlay()
 			else if (Richiesta.Modo == EValdorsoModoAccesso::Recupero)
 			{
 				ServerRecupera(Richiesta.Nome, Richiesta.CodiceRecupero, Richiesta.Password);
+			}
+			else if (Richiesta.Modo == EValdorsoModoAccesso::CodiceEmail)
+			{
+				// (30/11, v0.2.8) il codice per la password via email: il server risponde e chiude il collegamento
+				ServerChiediCodiceEmail(Richiesta.Nome);
 			}
 			else
 			{
@@ -361,6 +367,13 @@ void AValdorsoPlayerController::ApriPausa()
 				Controllore->ApriImpostazioni();
 			}
 		}))
+		.OnEmail(FSimpleDelegate::CreateLambda([Debole]()
+		{
+			if (AValdorsoPlayerController* Controllore = Debole.Get())
+			{
+				Controllore->ApriEmail();
+			}
+		}))
 		.OnEsci(FValdorsoSuUscita::CreateLambda([Debole](EValdorsoUscita Dove)
 		{
 			if (AValdorsoPlayerController* Controllore = Debole.Get())
@@ -425,9 +438,68 @@ void AValdorsoPlayerController::ChiudiImpostazioni()
 	}
 }
 
+// (30/11, v0.2.8) "La tua email": si apre sopra la pausa, come le impostazioni
+void AValdorsoPlayerController::ApriEmail()
+{
+	UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (SchermataEmail.IsValid() || SchermataImpostazioni.IsValid() || !Viewport)
+	{
+		return;
+	}
+	TWeakObjectPtr<AValdorsoPlayerController> Debole(this);
+	SAssignNew(SchermataEmail, SValdorsoEmail)
+		.OnManda(FValdorsoSuTestoEmail::CreateLambda([Debole](const FString& Email)
+		{
+			if (AValdorsoPlayerController* Controllore = Debole.Get())
+			{
+				Controllore->ServerImpostaEmail(Email);
+			}
+		}))
+		.OnConferma(FValdorsoSuTestoEmail::CreateLambda([Debole](const FString& Codice)
+		{
+			if (AValdorsoPlayerController* Controllore = Debole.Get())
+			{
+				Controllore->ServerVerificaEmail(Codice);
+			}
+		}))
+		.OnChiudi(FSimpleDelegate::CreateLambda([Debole]()
+		{
+			if (AValdorsoPlayerController* Controllore = Debole.Get())
+			{
+				Controllore->ChiudiEmail();
+			}
+		}));
+	Viewport->AddViewportWidgetContent(SchermataEmail.ToSharedRef(), 61);
+	FInputModeUIOnly Modo;
+	Modo.SetWidgetToFocus(SchermataEmail->FuocoIniziale());
+	SetInputMode(Modo);
+	bShowMouseCursor = true;
+	ServerStatoEmail();
+}
+
+void AValdorsoPlayerController::ChiudiEmail()
+{
+	if (!SchermataEmail.IsValid())
+	{
+		return;
+	}
+	if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+	{
+		Viewport->RemoveViewportWidgetContent(SchermataEmail.ToSharedRef());
+	}
+	SchermataEmail.Reset();
+	if (Pausa.IsValid())
+	{
+		FInputModeUIOnly Modo;
+		Modo.SetWidgetToFocus(Pausa->FuocoIniziale());
+		SetInputMode(Modo);
+	}
+}
+
 void AValdorsoPlayerController::ChiudiPausa()
 {
 	ChiudiImpostazioni();
+	ChiudiEmail();
 	if (!Pausa.IsValid())
 	{
 		return;
@@ -1496,6 +1568,70 @@ void AValdorsoPlayerController::ServerCambiaPassword_Implementation(const FStrin
 			Controllore->RispostaArchivista(Esito);
 		}
 	});
+}
+
+// (30/11, v0.2.8 voce 2) L'email dell'account
+void AValdorsoPlayerController::ServerChiediCodiceEmail_Implementation(const FString& Nome)
+{
+	if (!PuoChiedere(Nome, FString()))
+	{
+		return;
+	}
+	UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(this);
+	// Sempre lo stesso messaggio (non si scopre chi ha un'email), poi il collegamento si chiude: si torna al menu.
+	Espelli(Archivista ? Archivista->ChiediCodiceEmail(Nome, Indirizzo()) : FString(TEXT("Il server non ha l'archivio degli account.")));
+}
+
+void AValdorsoPlayerController::MandaStatoEmail(const FString& Messaggio, bool bErrore)
+{
+	FString Email, InAttesa;
+	bool bVerificata = false;
+	if (UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(this))
+	{
+		Archivista->StatoEmail(AccountId, Email, bVerificata, InAttesa);
+	}
+	ClientStatoEmail(Email, bVerificata, InAttesa, Messaggio, bErrore);
+}
+
+void AValdorsoPlayerController::ServerStatoEmail_Implementation()
+{
+	if (!bAutenticato || AccountId.IsEmpty() || ++RichiesteEmail > 30)
+	{
+		return;
+	}
+	MandaStatoEmail(FString(), false);
+}
+
+void AValdorsoPlayerController::ServerImpostaEmail_Implementation(const FString& Email)
+{
+	if (!bAutenticato || AccountId.IsEmpty() || ++RichiesteEmail > 30 || Email.Len() > 254)
+	{
+		return;
+	}
+	UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(this);
+	FString Messaggio;
+	const bool bOk = Archivista && Archivista->ImpostaEmail(AccountId, Email, Indirizzo(), Messaggio);
+	MandaStatoEmail(Messaggio, !bOk);
+}
+
+void AValdorsoPlayerController::ServerVerificaEmail_Implementation(const FString& Codice)
+{
+	if (!bAutenticato || AccountId.IsEmpty() || ++RichiesteEmail > 30 || Codice.Len() > 16)
+	{
+		return;
+	}
+	UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(this);
+	FString Messaggio;
+	const bool bOk = Archivista && Archivista->VerificaEmail(AccountId, Codice, Indirizzo(), Messaggio);
+	MandaStatoEmail(Messaggio, !bOk);
+}
+
+void AValdorsoPlayerController::ClientStatoEmail_Implementation(const FString& Email, bool bVerificata, const FString& InAttesa, const FString& Messaggio, bool bErrore)
+{
+	if (SchermataEmail.IsValid())
+	{
+		SchermataEmail->MostraStato(Email, bVerificata, InAttesa, FText::FromString(Messaggio), bErrore);
+	}
 }
 
 void AValdorsoPlayerController::RispostaArchivista(const FValdorsoEsitoAccount& Esito)

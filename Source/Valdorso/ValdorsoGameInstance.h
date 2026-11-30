@@ -29,7 +29,9 @@ enum class EValdorsoModoAccesso : uint8
 	/** Rientro senza password dopo un collegamento interrotto (con il biglietto del server). */
 	Rientro,
 	/** Password dimenticata: nome, codice di recupero e password nuova. */
-	Recupero
+	Recupero,
+	/** (30/11, v0.2.8) Password dimenticata: chiede un codice all'email dell'account (solo il nome); il server risponde e chiude. */
+	CodiceEmail
 };
 
 struct FValdorsoRichiestaAccesso

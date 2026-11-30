@@ -10,9 +10,11 @@ if exist "Content\Python\nuovi\crea_tempo.py" git mv "Content/Python/nuovi/crea_
 if exist "Content\Python\nuovi\crea_valle_viva.py" git mv "Content/Python/nuovi/crea_valle_viva.py" "Content/Python/usati/crea_valle_viva.py"
 if exist "Content\Python\nuovi\porta_movenze.py" git mv "Content/Python/nuovi/porta_movenze.py" "Content/Python/usati/porta_movenze.py"
 if exist "Content\Python\nuovi\rocce_collisione_vera.py" git mv "Content/Python/nuovi/rocce_collisione_vera.py" "Content/Python/usati/rocce_collisione_vera.py"
+rem (30/11) gira_leva_passo.py: usato una volta il 30/11, mai entrato in git, quindi si sposta con move (non git mv)
+if exist "Content\Python\nuovi\gira_leva_passo.py" move /y "Content\Python\nuovi\gira_leva_passo.py" "Content\Python\usati\gira_leva_passo.py"
 echo.
 echo Fatto. Ecco cosa e' cambiato (deve dire renamed per ognuno):
 git status --short Content/Python
 echo.
-echo Ora il push: git commit -m "Script vecchi in usati, menu delle armi" e git push
+echo Ora il push: git add -A, git commit -m "Script vecchi in usati" e git push
 pause

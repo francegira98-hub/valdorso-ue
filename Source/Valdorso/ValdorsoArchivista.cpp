@@ -9,6 +9,9 @@
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "JsonObjectConverter.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
@@ -217,6 +220,8 @@ void UValdorsoArchivista::Initialize(FSubsystemCollectionBase& Collection)
 	FileInviti = Cartella / TEXT("Inviti.json");
 	FileRegistro = Cartella / TEXT("Registro_accessi.log");
 	IFileManager::Get().MakeDirectory(*CartellaAccount, true);
+	// (30/11, v0.2.8) le lettere per il postino (Tools/Postino.cmd)
+	CartellaPosta = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Server/Posta/InUscita"));
 
 	Scrittore = MakeUnique<UE::Tasks::FPipe>(TEXT("ValdorsoArchivista"));
 	ValdorsoSicurezza::BytesCasuali(SaleFinto, ValdorsoSicurezza::LunghezzaSale);
@@ -1751,7 +1756,24 @@ void UValdorsoArchivista::RecuperaConCodice(const FString& Nome, const FString& 
 			}
 		}
 	}
-	if (Trovato == INDEX_NONE)
+	// (30/11, v0.2.8) se non e' un codice di recupero, puo' essere il codice di 6 cifre mandato all'email dell'account
+	bool bCodiceEmail = false;
+	if (Trovato == INDEX_NONE && Dati)
+	{
+		if (FCodiceEmail* Atteso = CodiciEmailRecupero.Find(NomeChiave))
+		{
+			if (Atteso->ScadeIl > Ora && Atteso->Tentativi < 5 && CodiceEmailGiusto(*Atteso, Codice))
+			{
+				bCodiceEmail = true;
+				CodiciEmailRecupero.Remove(NomeChiave);
+			}
+			else if (Atteso->ScadeIl <= Ora || ++Atteso->Tentativi >= 5)
+			{
+				CodiciEmailRecupero.Remove(NomeChiave);
+			}
+		}
+	}
+	if (Trovato == INDEX_NONE && !bCodiceEmail)
 	{
 		ErroreDaIndirizzo(Indirizzo, Ora);
 		if (Dati)
@@ -1776,13 +1798,18 @@ void UValdorsoArchivista::RecuperaConCodice(const FString& Nome, const FString& 
 	}
 
 	// Il codice si consuma subito (così non si usa due volte nello stesso istante); se il calcolo fallisce, torna al suo posto.
-	const FString CodiceUsato = Dati->CodiciRecupero[Trovato];
-	Dati->CodiciRecupero.RemoveAt(Trovato);
+	// (30/11) Il codice dell'email e' gia' stato tolto sopra: CodiceUsato resta vuoto.
+	FString CodiceUsato;
+	if (!bCodiceEmail)
+	{
+		CodiceUsato = Dati->CodiciRecupero[Trovato];
+		Dati->CodiciRecupero.RemoveAt(Trovato);
+	}
 
-	const bool bAccodato = Accoda([this, NomeChiave, Nuova, Indirizzo, Risposta, CodiceUsato]() -> TFunction<void()>
+	const bool bAccodato = Accoda([this, NomeChiave, Nuova, Indirizzo, Risposta, CodiceUsato, bCodiceEmail]() -> TFunction<void()>
 	{
 		const FImprontaNuova NuovaImpronta = CreaImpronta(Nuova);
-		return [this, NomeChiave, Indirizzo, Risposta, CodiceUsato, NuovaImpronta]()
+		return [this, NomeChiave, Indirizzo, Risposta, CodiceUsato, NuovaImpronta, bCodiceEmail]()
 		{
 			FValdorsoAccount* Aggiornato = Account.Find(NomeChiave);
 			if (!Aggiornato)
@@ -1792,8 +1819,11 @@ void UValdorsoArchivista::RecuperaConCodice(const FString& Nome, const FString& 
 			}
 			if (!NuovaImpronta.bOk)
 			{
-				Aggiornato->CodiciRecupero.Add(CodiceUsato);
-				SalvaAccount(*Aggiornato);
+				if (!CodiceUsato.IsEmpty())
+				{
+					Aggiornato->CodiciRecupero.Add(CodiceUsato);
+					SalvaAccount(*Aggiornato);
+				}
 				Risposta(ErroreInterno());
 				return;
 			}
@@ -1827,16 +1857,285 @@ void UValdorsoArchivista::RecuperaConCodice(const FString& Nome, const FString& 
 				Risultato.CodiciRecupero = CreaCodiciRecupero(*Aggiornato);
 			}
 			SalvaAccount(*Aggiornato);
-			Annota(FString::Printf(TEXT("RECUPERO | %s | %d codici rimasti | ip %s"), *Aggiornato->Nome, Aggiornato->CodiciRecupero.Num(), *Indirizzo));
-			Risultato.Messaggio = FString::Printf(TEXT("Password cambiata. Bentornato nella valle, %s. Codici di recupero rimasti: %d."),
-				*Aggiornato->Nome, Aggiornato->CodiciRecupero.Num());
+			Annota(FString::Printf(TEXT("RECUPERO%s | %s | %d codici rimasti | ip %s"), bCodiceEmail ? TEXT("_EMAIL") : TEXT(""),
+				*Aggiornato->Nome, Aggiornato->CodiciRecupero.Num(), *Indirizzo));
+			Risultato.Messaggio = bCodiceEmail
+				? FString::Printf(TEXT("Password cambiata con il codice dell'email. Bentornato nella valle, %s."), *Aggiornato->Nome)
+				: FString::Printf(TEXT("Password cambiata. Bentornato nella valle, %s. Codici di recupero rimasti: %d."),
+					*Aggiornato->Nome, Aggiornato->CodiciRecupero.Num());
 			Risposta(Risultato);
 		};
 	});
 	if (!bAccodato)
 	{
-		Dati->CodiciRecupero.Insert(CodiceUsato, Trovato);
+		if (!bCodiceEmail)
+		{
+			Dati->CodiciRecupero.Insert(CodiceUsato, Trovato);
+		}
 		Risposta(ServerOccupato());
+	}
+}
+
+
+// ------------------------------------------------------------------------------------------------
+// (30/11, v0.2.8 voce 2) L'email dell'account e il recupero della password via email
+// ------------------------------------------------------------------------------------------------
+
+namespace
+{
+	constexpr int64 DurataCodiceEmail = 30 * 60;
+	constexpr int32 EmailAllOra = 3;
+}
+
+bool UValdorsoArchivista::EmailValida(const FString& Email)
+{
+	if (Email.Len() < 6 || Email.Len() > 254)
+	{
+		return false;
+	}
+	int32 Chiocciola = INDEX_NONE;
+	for (int32 i = 0; i < Email.Len(); ++i)
+	{
+		const TCHAR C = Email[i];
+		if (FChar::IsWhitespace(C) || C < 33 || C > 126 || C == TEXT('<') || C == TEXT('>') || C == TEXT('"') || C == TEXT(',') || C == TEXT(';'))
+		{
+			return false;
+		}
+		if (C == TEXT('@'))
+		{
+			if (Chiocciola != INDEX_NONE)
+			{
+				return false;
+			}
+			Chiocciola = i;
+		}
+	}
+	if (Chiocciola <= 0 || Chiocciola >= Email.Len() - 1)
+	{
+		return false;
+	}
+	const FString Dominio = Email.Mid(Chiocciola + 1);
+	int32 Punto = INDEX_NONE;
+	return Dominio.FindLastChar(TEXT('.'), Punto) && Punto > 0 && Punto < Dominio.Len() - 2
+		&& !Dominio.Contains(TEXT("..")) && !Dominio.StartsWith(TEXT("-"));
+}
+
+FString UValdorsoArchivista::Mascherata(const FString& Email)
+{
+	int32 Chiocciola = INDEX_NONE;
+	if (!Email.FindChar(TEXT('@'), Chiocciola) || Chiocciola <= 0)
+	{
+		return FString();
+	}
+	return Email.Left(1) + TEXT("***") + Email.Mid(Chiocciola);
+}
+
+bool UValdorsoArchivista::PuoMandareEmail(const FString& Chi, int64 Ora)
+{
+	TArray<int64>& Invii = InviiEmail.FindOrAdd(Chi);
+	Invii.RemoveAll([Ora](int64 Quando) { return Ora - Quando >= 3600; });
+	if (Invii.Num() >= EmailAllOra)
+	{
+		return false;
+	}
+	Invii.Add(Ora);
+	return true;
+}
+
+FString UValdorsoArchivista::NuovoCodiceEmail(FCodiceEmail& Out, int64 Ora)
+{
+	const FString Codice = ValdorsoSicurezza::TestoCasuale(TEXT("0123456789"), 6);
+	TArray<uint8> Sale;
+	if (Codice.Len() != 6 || !ValdorsoSicurezza::BytesCasuali(Sale, ValdorsoSicurezza::LunghezzaSale))
+	{
+		return FString();
+	}
+	Out.Sale = FBase64::Encode(Sale);
+	Out.Impronta = ValdorsoRegole::ImprontaCodiceRecupero(Codice, Out.Sale);
+	Out.ScadeIl = Ora + DurataCodiceEmail;
+	Out.Tentativi = 0;
+	return Codice;
+}
+
+bool UValdorsoArchivista::CodiceEmailGiusto(const FCodiceEmail& Atteso, const FString& Codice)
+{
+	const FString Cercata = ValdorsoRegole::ImprontaCodiceRecupero(Codice, Atteso.Sale);
+	const FTCHARToUTF8 A(*Cercata);
+	const FTCHARToUTF8 B(*Atteso.Impronta);
+	const TArray<uint8> ByteA(reinterpret_cast<const uint8*>(A.Get()), A.Length());
+	const TArray<uint8> ByteB(reinterpret_cast<const uint8*>(B.Get()), B.Length());
+	return ValdorsoSicurezza::UgualiTempoCostante(ByteA, ByteB);
+}
+
+void UValdorsoArchivista::ScriviLettera(const FString& A, const FString& Oggetto, const FString& Testo)
+{
+	if (bArchivioSolo || CartellaPosta.IsEmpty())
+	{
+		return;
+	}
+	TSharedRef<FJsonObject> Lettera = MakeShared<FJsonObject>();
+	Lettera->SetStringField(TEXT("a"), A);
+	Lettera->SetStringField(TEXT("oggetto"), Oggetto);
+	Lettera->SetStringField(TEXT("testo"), Testo);
+	FString Json;
+	const TSharedRef<TJsonWriter<>> Scrittore_ = TJsonWriterFactory<>::Create(&Json);
+	FJsonSerializer::Serialize(Lettera, Scrittore_);
+	IFileManager::Get().MakeDirectory(*CartellaPosta, true);
+	const FString Nome = FDateTime::UtcNow().ToString(TEXT("%Y%m%d_%H%M%S_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8) + TEXT(".json");
+	// Scrittura atomica (prima un file temporaneo, poi il nome vero): il postino non legge mai una lettera a meta'
+	Scrivi(CartellaPosta / Nome, Json);
+}
+
+FString UValdorsoArchivista::ChiediCodiceEmail(const FString& Nome, const FString& Indirizzo)
+{
+	check(IsInGameThread());
+	// Sempre la stessa risposta: non si scopre se il nome esiste o se ha un'email.
+	const FString Risposta = TEXT("Se l'account ha un'email verificata, ti abbiamo mandato un codice di 6 cifre (vale 30 minuti). "
+		"Scrivilo in \"Ho perso la password\" al posto del codice di recupero.");
+	const int64 Ora = ArchivistaAdesso();
+	int64 Rimasti = 0;
+	if (IndirizzoBloccato(Indirizzo, Ora, Rimasti))
+	{
+		return Risposta;
+	}
+	const FString NomeChiave = Chiave(Nome).Left(32);
+	FValdorsoAccount* Dati = Account.Find(NomeChiave);
+	if (!Dati || !Dati->bEmailVerificata || !EmailValida(Dati->Email) || Dati->Stato == EValdorsoStatoAccount::Bandito)
+	{
+		// Conta come un errore: chi prova nomi a caso si blocca come per le password sbagliate.
+		ErroreDaIndirizzo(Indirizzo, Ora);
+		Annota(FString::Printf(TEXT("CODICE_EMAIL_NON_MANDATO | %s | ip %s"), *NomeChiave, *Indirizzo));
+		return Risposta;
+	}
+	if (!PuoMandareEmail(NomeChiave, Ora))
+	{
+		Annota(FString::Printf(TEXT("CODICE_EMAIL_TROPPI | %s | ip %s"), *Dati->Nome, *Indirizzo));
+		return TEXT("Ti abbiamo gia' mandato tre codici nell'ultima ora: usa l'ultimo arrivato, o riprova piu' tardi.");
+	}
+	FCodiceEmail Nuovo;
+	const FString Codice = NuovoCodiceEmail(Nuovo, Ora);
+	if (Codice.IsEmpty())
+	{
+		return Risposta;
+	}
+	CodiciEmailRecupero.Add(NomeChiave, Nuovo);
+	ScriviLettera(Dati->Email, TEXT("Valdorso: il codice per la tua password"),
+		FString::Printf(TEXT("Ciao %s,\n\nqualcuno ha chiesto di cambiare la password del tuo account di Valdorso.\n\n"
+			"Il codice e': %s\n\nScrivilo nel gioco, in \"Ho perso la password\", al posto del codice di recupero. Vale 30 minuti e una volta sola.\n\n"
+			"Se non sei stato tu, non fare niente: la tua password resta quella di prima.\n\n-- Valdorso"), *Dati->Nome, *Codice));
+	Annota(FString::Printf(TEXT("CODICE_EMAIL_MANDATO | %s | %s | ip %s"), *Dati->Nome, *Mascherata(Dati->Email), *Indirizzo));
+	return Risposta;
+}
+
+bool UValdorsoArchivista::ImpostaEmail(const FString& AccountId, const FString& Email, const FString& Indirizzo, FString& OutMessaggio)
+{
+	check(IsInGameThread());
+	FValdorsoAccount* Dati = AccountPerId(AccountId);
+	const FString Pulita = Email.TrimStartAndEnd().ToLower();
+	if (!Dati || bArchivioSolo)
+	{
+		OutMessaggio = TEXT("L'email si aggiunge solo giocando sul server della valle.");
+		return false;
+	}
+	if (!EmailValida(Pulita))
+	{
+		OutMessaggio = TEXT("Questa non sembra un'email: controlla che sia scritta bene (nome@esempio.it).");
+		return false;
+	}
+	if (Dati->bEmailVerificata && Dati->Email == Pulita)
+	{
+		OutMessaggio = TEXT("Questa e' gia' la tua email, ed e' verificata.");
+		return false;
+	}
+	const int64 Ora = ArchivistaAdesso();
+	if (!PuoMandareEmail(Dati->NomeChiave, Ora))
+	{
+		OutMessaggio = TEXT("Ti abbiamo gia' mandato tre codici nell'ultima ora: usa l'ultimo arrivato, o riprova piu' tardi.");
+		return false;
+	}
+	FCodiceEmail Nuovo;
+	const FString Codice = NuovoCodiceEmail(Nuovo, Ora);
+	if (Codice.IsEmpty())
+	{
+		OutMessaggio = TEXT("Qualcosa non ha funzionato sul server: riprova tra poco.");
+		return false;
+	}
+	Nuovo.EmailNuova = Pulita;
+	CodiciEmailVerifica.Add(AccountId, Nuovo);
+	ScriviLettera(Pulita, TEXT("Valdorso: conferma la tua email"),
+		FString::Printf(TEXT("Ciao %s,\n\nper collegare questa email al tuo account di Valdorso, scrivi nel gioco questo codice:\n\n%s\n\n"
+			"Lo trovi in pausa (Esc) -> La tua email. Vale 30 minuti.\n\nCon un'email verificata, se un giorno dimentichi la password, "
+			"il gioco ti manda qui un codice per sceglierne una nuova.\n\nSe non sei stato tu, non fare niente.\n\n-- Valdorso"), *Dati->Nome, *Codice));
+	Annota(FString::Printf(TEXT("EMAIL_DA_VERIFICARE | %s | %s | ip %s"), *Dati->Nome, *Mascherata(Pulita), *Indirizzo));
+	OutMessaggio = FString::Printf(TEXT("Ti abbiamo mandato un codice di 6 cifre a %s. Scrivilo qui sotto (vale 30 minuti)."), *Mascherata(Pulita));
+	return true;
+}
+
+bool UValdorsoArchivista::VerificaEmail(const FString& AccountId, const FString& Codice, const FString& Indirizzo, FString& OutMessaggio)
+{
+	check(IsInGameThread());
+	FValdorsoAccount* Dati = AccountPerId(AccountId);
+	FCodiceEmail* Atteso = CodiciEmailVerifica.Find(AccountId);
+	const int64 Ora = ArchivistaAdesso();
+	if (!Dati || !Atteso || Atteso->ScadeIl <= Ora)
+	{
+		if (Atteso)
+		{
+			CodiciEmailVerifica.Remove(AccountId);
+		}
+		OutMessaggio = TEXT("Non c'e' un codice valido: chiedine uno nuovo.");
+		return false;
+	}
+	if (!CodiceEmailGiusto(*Atteso, Codice))
+	{
+		if (++Atteso->Tentativi >= 5)
+		{
+			CodiciEmailVerifica.Remove(AccountId);
+			OutMessaggio = TEXT("Codice sbagliato troppe volte: chiedine uno nuovo.");
+		}
+		else
+		{
+			OutMessaggio = TEXT("Codice sbagliato: controlla l'ultima email arrivata.");
+		}
+		Annota(FString::Printf(TEXT("EMAIL_CODICE_SBAGLIATO | %s | ip %s"), *Dati->Nome, *Indirizzo));
+		return false;
+	}
+	const FString Prima = Dati->Email;
+	Dati->Email = Atteso->EmailNuova;
+	Dati->bEmailVerificata = true;
+	CodiciEmailVerifica.Remove(AccountId);
+	SalvaAccount(*Dati);
+	if (EmailValida(Prima) && Prima != Dati->Email)
+	{
+		// L'email vecchia viene avvisata: se non era il proprietario, lo sa.
+		ScriviLettera(Prima, TEXT("Valdorso: l'email del tuo account e' cambiata"),
+			FString::Printf(TEXT("Ciao %s,\n\nl'email del tuo account di Valdorso adesso e' %s.\n\n"
+				"Se non sei stato tu, scrivi subito allo staff su Discord.\n\n-- Valdorso"), *Dati->Nome, *Mascherata(Dati->Email)));
+	}
+	Annota(FString::Printf(TEXT("EMAIL_VERIFICATA | %s | %s | ip %s"), *Dati->Nome, *Mascherata(Dati->Email), *Indirizzo));
+	OutMessaggio = FString::Printf(TEXT("Fatto: %s e' la tua email. Se dimentichi la password, il codice arriva li'."), *Mascherata(Dati->Email));
+	return true;
+}
+
+void UValdorsoArchivista::StatoEmail(const FString& AccountId, FString& OutEmail, bool& bOutVerificata, FString& OutInAttesa) const
+{
+	OutEmail.Empty();
+	OutInAttesa.Empty();
+	bOutVerificata = false;
+	if (const FValdorsoAccount* Dati = AccountPerId(AccountId))
+	{
+		if (Dati->bEmailVerificata && EmailValida(Dati->Email))
+		{
+			OutEmail = Mascherata(Dati->Email);
+			bOutVerificata = true;
+		}
+	}
+	if (const FCodiceEmail* Atteso = CodiciEmailVerifica.Find(AccountId))
+	{
+		if (Atteso->ScadeIl > ArchivistaAdesso())
+		{
+			OutInAttesa = Mascherata(Atteso->EmailNuova);
+		}
 	}
 }
 

@@ -3036,14 +3036,17 @@ def fai_passo():
     lv = gr.get("leva", {}).get("perno")
     if grata and lv and pezzi.get("SM_Leva"):
         try:
+            # (30/11, foto di Fra) tirata, l'asta entrava nella torre: col modello specchiato (scala Y -1) il verso della
+            # rotazione era al contrario di quello della chat 3D ("si tira verso la valle"). Attore girato di 180 gradi in
+            # piu' e modello di 180 in meno: si vede uguale, ma l'asta gira dall'altra parte.
             leva = attori.spawn_actor_from_class(classe_leva, v(lv["mondo_cm"]),
-                                                 unreal.Rotator(roll=0.0, pitch=0.0, yaw=float(lv["yaw_mondo"]) + 90.0))
+                                                 unreal.Rotator(roll=0.0, pitch=0.0, yaw=float(lv["yaw_mondo"]) + 270.0))
             if leva:
                 leva.set_editor_property("grata", grata)
                 # il lucchetto: una chiave che nessun colono ha (la grata la muovono le guardie del Re, con l'ora)
                 leva.set_editor_property("chiave", unreal.Name("Chiave_Passo"))
                 leva.get_editor_property("perno").set_relative_location(unreal.Vector(0.0, 0.0, 0.0), False, False)
-                mesh_su(leva.get_editor_property("asta"), pezzi["SM_Leva"], sy, -90.0)
+                mesh_su(leva.get_editor_property("asta"), pezzi["SM_Leva"], sy, 90.0)
                 base = leva.get_editor_property("base")
                 base.set_relative_location(unreal.Vector(0.0, 0.0, -25.0), False, False)
                 base.set_relative_scale3d(unreal.Vector(0.4, 0.3, 0.5))

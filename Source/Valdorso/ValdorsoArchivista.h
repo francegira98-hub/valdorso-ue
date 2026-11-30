@@ -162,7 +162,7 @@ struct FValdorsoAccount
 	UPROPERTY()
 	int64 CodiciCreatiIl = 0;
 
-	/** Predisposti per la registrazione con l'email (roadmap): per ora restano vuoti. */
+	/** (30/11, v0.2.8) L'email dell'account: si scrive solo quando e' verificata (ImpostaEmail + VerificaEmail). */
 	UPROPERTY()
 	FString Email;
 
@@ -560,6 +560,31 @@ public:
 	 */
 	FString CancellaAccount(const FString& Nome, const FString& Conferma, const FString& Autore);
 
+	// --- (30/11, v0.2.8 voce 2) L'email dell'account e il recupero della password via email -------------
+	// Il server non spedisce: scrive ogni lettera in Saved/Server/Posta/InUscita (un .json) e il postino
+	// (Tools/Postino.cmd) la spedisce da valdorsogame@gmail.com. I codici di 6 cifre stanno solo in memoria (impronta),
+	// valgono 30 minuti e una volta sola, 5 tentativi; al massimo 3 email l'ora per account.
+
+	/** Password dimenticata: se l'account ha un'email verificata, le manda un codice per "Ho perso la password".
+	 *  Risponde sempre con lo stesso messaggio, che l'account esista o no (non si scopre chi ha un'email). */
+	FString ChiediCodiceEmail(const FString& Nome, const FString& Indirizzo);
+
+	/** In gioco: aggiunge o cambia l'email dell'account e le manda un codice per verificarla. L'email vale (e si salva)
+	 *  solo dopo VerificaEmail. Vero se la lettera e' partita; OutMessaggio e' sempre da mostrare. */
+	bool ImpostaEmail(const FString& AccountId, const FString& Email, const FString& Indirizzo, FString& OutMessaggio);
+
+	/** In gioco: il codice arrivato all'email nuova. Vero se e' giusto (da adesso l'email e' quella dell'account). */
+	bool VerificaEmail(const FString& AccountId, const FString& Codice, const FString& Indirizzo, FString& OutMessaggio);
+
+	/** Per la schermata "La tua email": l'email (mascherata), se e' verificata, e quella in attesa del codice. */
+	void StatoEmail(const FString& AccountId, FString& OutEmail, bool& bOutVerificata, FString& OutInAttesa) const;
+
+	/** Forma di un'email: una @, qualcosa prima, un dominio con un punto, niente spazi, al massimo 254 caratteri. */
+	static bool EmailValida(const FString& Email);
+
+	/** f***@gmail.com: per mostrarla senza scriverla tutta. */
+	static FString Mascherata(const FString& Email);
+
 	/** Oscura gli indirizzi IP più vecchi di 30 giorni nel registro (all'avvio e poi ogni 6 ore, da solo). */
 	void PulisciRegistro();
 
@@ -689,6 +714,33 @@ private:
 
 	/** Sale per i calcoli finti sui nomi che non esistono. */
 	TArray<uint8> SaleFinto;
+
+	/** (30/11, v0.2.8) Un codice di 6 cifre mandato per email: solo l'impronta, in memoria (un riavvio li annulla). */
+	struct FCodiceEmail
+	{
+		FString Sale;
+		FString Impronta;
+		int64 ScadeIl = 0;
+		int32 Tentativi = 0;
+		/** Solo per la verifica: l'email nuova, che diventa quella dell'account quando il codice e' giusto. */
+		FString EmailNuova;
+	};
+	/** Codici per il recupero della password, per nome dell'account (minuscolo). */
+	TMap<FString, FCodiceEmail> CodiciEmailRecupero;
+	/** Codici per verificare un'email nuova, per Id dell'account. */
+	TMap<FString, FCodiceEmail> CodiciEmailVerifica;
+	/** Quando sono partite le ultime email di ogni account (per il limite di 3 l'ora). */
+	TMap<FString, TArray<int64>> InviiEmail;
+	FString CartellaPosta;
+
+	/** Vero se l'account puo' ricevere un'altra email adesso (e la conta). */
+	bool PuoMandareEmail(const FString& Chi, int64 Ora);
+	/** Un codice nuovo di 6 cifre: restituisce il codice e riempie sale, impronta e scadenza. */
+	FString NuovoCodiceEmail(FCodiceEmail& Out, int64 Ora);
+	/** Vero se il codice e' quello giusto (confronto a tempo costante). */
+	static bool CodiceEmailGiusto(const FCodiceEmail& Atteso, const FString& Codice);
+	/** Scrive una lettera per il postino. */
+	void ScriviLettera(const FString& A, const FString& Oggetto, const FString& Testo);
 
 	/** Il richiamo ogni 6 ore per PulisciRegistro. */
 	FTSTicker::FDelegateHandle ManigliaPulizia;
