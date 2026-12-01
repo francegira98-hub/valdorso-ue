@@ -12,6 +12,7 @@
 //     (le righe che iniziano con # non contano). Si cambia mentre il server gira.
 // Sul server, la porta 7780 (TCP) va aperta nel firewall, come la 7777 (UDP) del gioco.
 // (30/11/2026) Sulla stessa porta c'è anche /segnalazione, dove il launcher manda i crash (vedi sotto).
+// (01/12/2026) E /diario: il diario della serata, di oggi e di ieri (ValdorsoDiario.h).
 
 #pragma once
 
@@ -128,5 +129,10 @@ private:
 	FHttpRouteHandle Maniglia;
 	/** (30/11) La pagina che riceve le segnalazioni dei crash dal launcher. */
 	FHttpRouteHandle ManigliaSegnalazione;
+	/** (01/12, voce 4) Il diario della serata (ValdorsoDiario.h): il JSON pronto per la pagina /diario, rifatto ogni minuto. */
+	void ComponiDiario();
+	TSharedPtr<FString, ESPMode::ThreadSafe> JsonDiario;
+	FHttpRouteHandle ManigliaDiario;
+	float AttesaDiario = 0.f;
 	float Attesa = 0.f;
 };

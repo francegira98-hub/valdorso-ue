@@ -16,6 +16,7 @@
 #include "ValdorsoValleViva.h"
 #include "ValdorsoRovine.h"
 #include "ValdorsoStatoMondo.h"
+#include "ValdorsoDiario.h"
 #include "ValdorsoTerritorio.h"
 #include "ValdorsoModoFoto.h"
 #include "ValdorsoRune.h"
@@ -489,6 +490,65 @@ bool FValdorsoTestFoto::RunTest(const FString& Parameters)
 	TestTrue(TEXT("zoom indietro allarga"), ValdorsoFoto::CampoDopoZoom(60.f, -1.f) > 60.f);
 	TestEqual(TEXT("mai sotto 15 gradi"), ValdorsoFoto::CampoDopoZoom(20.f, 50.f), 15.f);
 	TestEqual(TEXT("mai sopra 100 gradi"), ValdorsoFoto::CampoDopoZoom(90.f, -50.f), 100.f);
+	return true;
+}
+
+// (01/12, v0.2.8 voce 4) Il diario della serata: dal registro eventi a poche righe; i nomi dei personaggi solo per le
+// cose belle, le colpe senza nome, mai chat, dialoghi e staff; gli attori del mondo non sono coloni.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestDiario, "Valdorso.Mondo.Diario", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestDiario::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("Eichi è un colono"), ValdorsoDiario::NomeDiColono(TEXT("Eichi")));
+	TestFalse(TEXT("un PNG non è un colono"), ValdorsoDiario::NomeDiColono(TEXT("ValdorsoPNG_UAID_D85ED330D04FE81203_1787594673")));
+	TestFalse(TEXT("il nome vuoto no"), ValdorsoDiario::NomeDiColono(FString()));
+	TestEqual(TEXT("due nomi"), ValdorsoDiario::Elenco(TArray<FString>{ TEXT("Anna"), TEXT("Bruno") }), FString(TEXT("Anna e Bruno")));
+	TestEqual(TEXT("tre nomi"), ValdorsoDiario::Elenco(TArray<FString>{ TEXT("Anna"), TEXT("Bruno"), TEXT("Carla") }), FString(TEXT("Anna, Bruno e Carla")));
+	TestEqual(TEXT("troppi nomi"), ValdorsoDiario::Elenco(TArray<FString>{ TEXT("A"), TEXT("B"), TEXT("C"), TEXT("D"), TEXT("E") }, 3), FString(TEXT("A, B e altri 3")));
+
+	const FValdorsoDiarioGiorno Vuoto = ValdorsoDiario::Componi(FString(), TEXT("2026-12-01"));
+	TestEqual(TEXT("giorno vuoto: una riga"), Vuoto.Righe.Num(), 1);
+	TestTrue(TEXT("giorno vuoto: quieta"), Vuoto.Righe[0].Contains(TEXT("quieta")));
+
+	auto Riga = [](const TCHAR* Tipo, const TCHAR* Chi, const TCHAR* Dettagli)
+	{
+		return FString::Printf(TEXT("{\"utc\":\"2026-12-01T20:00:00.000Z\",\"mappa\":\"L_Valle\",\"tempo\":1.00,\"tipo\":\"%s\",\"chi\":\"%s\",\"bersaglio\":\"\",\"dove\":[0,0,0],\"territorio\":\"valdorso\",\"dettagli\":\"%s\"}\n"), Tipo, Chi, Dettagli);
+	};
+	FString Registro;
+	Registro += Riga(TEXT("Entra"), TEXT("Eichi"), TEXT(""));
+	Registro += Riga(TEXT("Entra"), TEXT("Alberhed"), TEXT(""));
+	Registro += Riga(TEXT("Entra"), TEXT("Eichi"), TEXT(""));
+	Registro += TEXT("questa riga è rotta\n");
+	Registro += Riga(TEXT("Chat"), TEXT("Eichi"), TEXT("un segreto detto in chat"));
+	Registro += Riga(TEXT("Staff"), TEXT("BP_ThirdPersonPlayerController_C_1"), TEXT("Eichi: tempo Pioggia"));
+	Registro += Riga(TEXT("Gilda"), TEXT("Eichi"), TEXT("compiuto il n. 3: Lupi al mulino (12 Lucio, 2 punti)"));
+	Registro += Riga(TEXT("Gilda"), TEXT("Eichi"), TEXT("stacca il foglio n. 4: Erbe per Lucia"));
+	Registro += Riga(TEXT("Animale"), TEXT("Alberhed"), TEXT("Lupo ucciso"));
+	Registro += Riga(TEXT("Animale"), TEXT("Alberhed"), TEXT("Lupo ucciso"));
+	Registro += Riga(TEXT("ScopreLuogo"), TEXT("Alberhed"), TEXT("Palude"));
+	Registro += Riga(TEXT("Multa"), TEXT("Alberhed"), TEXT("un Aureus di multa"));
+	Registro += Riga(TEXT("Rinascita"), TEXT("Eichi"), TEXT("al Tempio del Cuore"));
+	Registro += Riga(TEXT("Grotta"), TEXT("ValdorsoFrana_UAID_1"), TEXT("la frana del nord e' aperta"));
+	const FValdorsoDiarioGiorno Diario = ValdorsoDiario::Componi(Registro, TEXT("2026-12-01"));
+	const FString Tutto = FString::Join(Diario.Righe, TEXT("\n"));
+	TestEqual(TEXT("due coloni diversi"), Diario.Coloni, 2);
+	TestEqual(TEXT("la riga rotta non conta"), Diario.Eventi, 13);
+	TestTrue(TEXT("chi c'era"), Diario.Righe[0].Contains(TEXT("Eichi e Alberhed")));
+	TestTrue(TEXT("l'incarico compiuto, con il titolo"), Tutto.Contains(TEXT("Eichi ha compiuto: Lupi al mulino.")));
+	TestFalse(TEXT("il foglio staccato non entra"), Tutto.Contains(TEXT("Erbe per Lucia")));
+	TestTrue(TEXT("la caccia, contata"), Tutto.Contains(TEXT("Alberhed (2)")));
+	TestTrue(TEXT("il luogo scoperto"), Tutto.Contains(TEXT("Alberhed ha scoperto: Palude.")));
+	TestTrue(TEXT("la frana"), Tutto.Contains(TEXT("La frana del nord")));
+	TestTrue(TEXT("le guardie, senza nomi"), Tutto.Contains(TEXT("Le guardie hanno avuto da fare.")));
+	TestFalse(TEXT("la multa non porta il nome né la cifra"), Tutto.Contains(TEXT("Aureus")));
+	TestTrue(TEXT("la rinascita, senza nome"), Tutto.Contains(TEXT("Qualcuno è tornato dal Tempio del Cuore.")));
+	TestFalse(TEXT("mai la chat"), Tutto.Contains(TEXT("segreto")));
+	TestFalse(TEXT("mai lo staff"), Tutto.Contains(TEXT("Pioggia")));
+	TestTrue(TEXT("al massimo 14 righe"), Diario.Righe.Num() <= ValdorsoDiario::MassimoRighe);
+
+	const FString Json = ValdorsoDiario::InJson(Diario, Vuoto, TEXT("2026-12-01T21:00:00.000Z"));
+	TestTrue(TEXT("il JSON è di Valdorso"), Json.Contains(TEXT("\"gioco\":\"Valdorso\"")));
+	TestTrue(TEXT("il JSON ha oggi e ieri"), Json.Contains(TEXT("\"oggi\":{")) && Json.Contains(TEXT("\"ieri\":{")));
+	TestTrue(TEXT("il file degli eventi"), ValdorsoDiario::FileEventi(FDateTime(2026, 12, 1)).EndsWith(TEXT("Eventi/Eventi_2026-12-01.jsonl")));
 	return true;
 }
 

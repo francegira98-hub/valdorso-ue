@@ -428,6 +428,18 @@ namespace Valdorso.Launcher
         float Notizie(Graphics g, float x, float y, float w)
         {
             float inizio = y;
+            // (01/12, 1.5) il diario della serata, quando nella valle è passato qualcuno (oggi, o se no ieri)
+            if (diario != null)
+            {
+                y += Etichetta(g, diario.DiIeri ? "IL DIARIO DELLA VALLE · IERI" : "IL DIARIO DELLA VALLE · OGGI", x, y, w, Color.FromArgb(230, Brace));
+                y += 2 * S;
+                foreach (string riga in diario.Righe)
+                {
+                    Rombo(g, x + 5 * S, y + 12 * S, 3 * S, Oro);
+                    y += Scrivi(g, riga, Corsivo(16.5f), Pergamena, x + 18 * S, y, w - 24 * S) + 3 * S;
+                }
+                y += 16 * S;
+            }
             y += Etichetta(g, "NOTIZIE DALLA VALLE", x, y, w, Oro);
             List<Notizia> elenco = contenuti.Notizie.Count > 0 ? contenuti.Notizie : (manifesto != null ? manifesto.Notizie : new List<Notizia>());
             if (elenco.Count == 0)

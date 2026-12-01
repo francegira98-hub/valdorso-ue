@@ -148,6 +148,8 @@ namespace Valdorso.Launcher
         int voce;
         int versioneScelta;
         bool roadmapVista;
+        // (01/12, 1.5) il diario della serata, letto dal server insieme allo stato
+        DiarioValle diario;
         // (30/11, 1.4) la segnalazione dei crash (Segnalazioni.cs)
         bool crashControllato;
         int crashInViaggio;
@@ -1250,9 +1252,26 @@ namespace Valdorso.Launcher
                 catch (Exception)
                 {
                 }
+                // (01/12, 1.5) il diario della serata: solo se il server risponde (un server più vecchio non ce l'ha: niente)
+                DiarioValle lettoDiario = null;
+                if (letto != null)
+                {
+                    try
+                    {
+                        string pagina = Segnalazioni.Indirizzo(url);
+                        if (pagina.Length > 0)
+                        {
+                            lettoDiario = DiarioValle.DaJson(Rete.Pagina(pagina.Substring(0, pagina.Length - "/segnalazione".Length) + "/diario", 5000));
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
                 Interlocked.Exchange(ref statoInViaggio, 0);
                 Sulla(delegate
                 {
+                    diario = lettoDiario;
                     mondo = letto;
                     mondoLetto = DateTime.UtcNow;
                     mondoChiesto = true;

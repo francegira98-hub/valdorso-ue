@@ -2,6 +2,7 @@
 
 #include "ValdorsoStatoMondo.h"
 #include "ValdorsoCielo.h"
+#include "ValdorsoDiario.h"
 #include "ValdorsoTempo.h"
 #include "ValdorsoVersione.h"
 #include "Valdorso.h"
@@ -375,6 +376,7 @@ AValdorsoStatoMondo::AValdorsoStatoMondo()
 	bReplicates = false;
 	SetCanBeDamaged(false);
 	JsonPronto = MakeShared<FString, ESPMode::ThreadSafe>();
+	JsonDiario = MakeShared<FString, ESPMode::ThreadSafe>();
 }
 
 void AValdorsoStatoMondo::BeginPlay()
@@ -392,6 +394,7 @@ void AValdorsoStatoMondo::BeginPlay()
 		return;
 	}
 	Componi();
+	ComponiDiario();
 	ApriPagina();
 }
 
@@ -410,6 +413,34 @@ void AValdorsoStatoMondo::Tick(float DeltaSeconds)
 		Attesa = 0.f;
 		Componi();
 	}
+	// (01/12) il diario della serata si rifà ogni minuto: legge il registro eventi di oggi e di ieri
+	AttesaDiario += DeltaSeconds;
+	if (AttesaDiario >= 60.f)
+	{
+		AttesaDiario = 0.f;
+		ComponiDiario();
+	}
+}
+
+void AValdorsoStatoMondo::ComponiDiario()
+{
+	const UWorld* Mondo = GetWorld();
+	if (!Mondo || !Mondo->IsGameWorld())
+	{
+		return;
+	}
+	const FDateTime Adesso = FDateTime::UtcNow();
+	const FValdorsoDiarioGiorno Oggi = ValdorsoDiario::DelGiorno(Adesso);
+	const FValdorsoDiarioGiorno Ieri = ValdorsoDiario::DelGiorno(Adesso - FTimespan::FromDays(1.0));
+	const FString Json = ValdorsoDiario::InJson(Oggi, Ieri, Adesso.ToIso8601());
+	if (JsonDiario.IsValid())
+	{
+		*JsonDiario = Json;
+	}
+	// una copia su disco, un file al giorno (la legge il bot di Discord; resta anche dopo che il registro è vecchio)
+	const FString Cartella = ValdorsoDiario::CartellaDiari();
+	IFileManager::Get().MakeDirectory(*Cartella, true);
+	FFileHelper::SaveStringToFile(Json, *(Cartella / FString::Printf(TEXT("Diario_%s.json"), *Oggi.Giorno)), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
 void AValdorsoStatoMondo::Componi()
@@ -503,13 +534,33 @@ void AValdorsoStatoMondo::ApriPagina()
 	{
 		UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Stato del mondo: la pagina /segnalazione non si apre sulla porta %d"), PortaStato);
 	}
+	// (01/12) Il diario della serata: sola lettura, come /stato.
+	TSharedPtr<FString, ESPMode::ThreadSafe> Diario = JsonDiario;
+	ManigliaDiario = Router->BindRoute(FHttpPath(TEXT("/diario")), EHttpServerRequestVerbs::VERB_GET,
+		FHttpRequestHandler::CreateLambda([Diario](const FHttpServerRequest& Richiesta, const FHttpResultCallback& Fatto)
+		{
+			TUniquePtr<FHttpServerResponse> Risposta = FHttpServerResponse::Create(Diario.IsValid() && !Diario->IsEmpty() ? *Diario : FString(TEXT("{}")), TEXT("application/json"));
+			Risposta->Headers.Add(TEXT("Access-Control-Allow-Origin"), { TEXT("*") });
+			Risposta->Headers.Add(TEXT("Cache-Control"), { TEXT("no-store") });
+			Fatto(MoveTemp(Risposta));
+			return true;
+		}));
+	if (!ManigliaDiario.IsValid())
+	{
+		UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Stato del mondo: la pagina /diario non si apre sulla porta %d"), PortaStato);
+	}
 	Modulo.StartAllListeners();
-	UE_LOG(LogValdorso, Log, TEXT("[Valdorso] Stato del mondo: pagina aperta su http://<questo PC>:%d/stato (e /segnalazione per i crash, in %s)"),
+	UE_LOG(LogValdorso, Log, TEXT("[Valdorso] Stato del mondo: pagina aperta su http://<questo PC>:%d/stato (e /diario; /segnalazione per i crash, in %s)"),
 		PortaStato, *ValdorsoStatoMondo::CartellaSegnalazioni());
 }
 
 void AValdorsoStatoMondo::ChiudiPagina()
 {
+	if (Router.IsValid() && ManigliaDiario.IsValid())
+	{
+		Router->UnbindRoute(ManigliaDiario);
+	}
+	ManigliaDiario.Reset();
 	if (Router.IsValid() && ManigliaSegnalazione.IsValid())
 	{
 		Router->UnbindRoute(ManigliaSegnalazione);

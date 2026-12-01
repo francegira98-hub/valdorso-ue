@@ -278,6 +278,58 @@ namespace Valdorso.Launcher
         }
     }
 
+    /// <summary>(01/12, launcher 1.5) Il diario della serata che il server dà su http://server:7780/diario
+    /// (ValdorsoDiario.cpp): gioco, aggiornato, oggi {giorno, coloni, righe}, ieri {...}. I giorni sono UTC.</summary>
+    public class DiarioValle
+    {
+        public string Giorno = "";
+        public int Coloni;
+        public bool DiIeri;
+        public List<string> Righe = new List<string>();
+
+        /// <summary>Il diario da mostrare: quello di oggi se è passato qualcuno, se no quello di ieri; null se la valle
+        /// è stata vuota tutti e due i giorni (o se il testo non è un diario di Valdorso).</summary>
+        public static DiarioValle DaJson(string testo)
+        {
+            Dictionary<string, object> d = Json.Leggi(testo);
+            if (d == null || Json.Testo(d, "gioco", "") != "Valdorso")
+            {
+                return null;
+            }
+            DiarioValle oggi = Giornata(Json.Oggetto(d, "oggi"));
+            if (oggi != null)
+            {
+                return oggi;
+            }
+            DiarioValle ieri = Giornata(Json.Oggetto(d, "ieri"));
+            if (ieri != null)
+            {
+                ieri.DiIeri = true;
+            }
+            return ieri;
+        }
+
+        static DiarioValle Giornata(Dictionary<string, object> g)
+        {
+            if (g == null)
+            {
+                return null;
+            }
+            DiarioValle v = new DiarioValle();
+            v.Giorno = Json.Testo(g, "giorno", "");
+            v.Coloni = Math.Max(0, (int)Json.Numero(g, "coloni", 0));
+            foreach (string riga in Json.Testi(g, "righe"))
+            {
+                string r = (riga ?? "").Trim();
+                if (r.Length > 0 && v.Righe.Count < 14)
+                {
+                    v.Righe.Add(r.Length > 200 ? r.Substring(0, 200) : r);
+                }
+            }
+            return v.Coloni > 0 && v.Righe.Count > 0 ? v : null;
+        }
+    }
+
     /// <summary>Le richieste in rete (HTTPS con TLS 1.2, tempi brevi per le pagine piccole).</summary>
     public static class Rete
     {
