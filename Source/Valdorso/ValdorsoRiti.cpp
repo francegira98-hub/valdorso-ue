@@ -4,6 +4,7 @@
 #include "Valdorso.h"
 #include "ValdorsoArchivista.h"
 #include "ValdorsoPlayerController.h"
+#include "ValdorsoPrimaOra.h"
 #include "ValdorsoRegistroEventi.h"
 #include "ValdorsoTaccuino.h"
 #include "Components/SphereComponent.h"
@@ -120,6 +121,8 @@ namespace ValdorsoRiti
 		{
 			Taccuino->MettiSegno(Sacerdote, FName(SegnoAnno));
 		}
+		// (02/12, v0.2.8 voce 7) la prima ora guidata: comincia per il colono nuovo, si ricorda a chi l'ha a meta'
+		ValdorsoPrimaOra::Entra(Chi, bPrima);
 		if (!bPrima && !bAnno)
 		{
 			return;

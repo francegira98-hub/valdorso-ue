@@ -18,6 +18,7 @@
 #include "ValdorsoStatoMondo.h"
 #include "ValdorsoDiario.h"
 #include "ValdorsoNovita.h"
+#include "ValdorsoPrimaOra.h"
 #include "ValdorsoVoci.h"
 #include "ValdorsoVersione.h"
 #include "ValdorsoTerritorio.h"
@@ -594,6 +595,46 @@ bool FValdorsoTestNovita::RunTest(const FString& Parameters)
 		TestFalse(TEXT("nessun segnaposto resta"), Riga.StartsWith(TEXT("{")));
 	}
 	TestEqual(TEXT("la prima e l'ultima restano"), Righe.Last(), FString(TEXT("Domani chissà.")));
+	return true;
+}
+
+// (02/12, v0.2.8 voce 7) La prima ora guidata: cinque passi, ognuno con il suo evento, in qualunque ordine; le parole
+// dicono il passo fatto e quello dopo, e alla fine salutano.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestPrimaOra, "Valdorso.Mondo.PrimaOra", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestPrimaOra::RunTest(const FString& Parameters)
+{
+	const int32 N = ValdorsoPrimaOra::Quanti();
+	TestEqual(TEXT("cinque passi"), N, 5);
+	TArray<FString> Segni;
+	for (int32 I = 0; I < N; ++I)
+	{
+		TestFalse(FString::Printf(TEXT("il passo %d ha il segno"), I), ValdorsoPrimaOra::Segno(I).IsEmpty());
+		TestFalse(FString::Printf(TEXT("il passo %d ha il consiglio"), I), ValdorsoPrimaOra::Consiglio(I).IsEmpty());
+		TestFalse(FString::Printf(TEXT("il passo %d ha il fatto"), I), ValdorsoPrimaOra::Fatto(I).IsEmpty());
+		TestTrue(FString::Printf(TEXT("il passo %d: parole corte"), I), ValdorsoPrimaOra::Messaggio(I, I).Len() <= 220);
+		Segni.AddUnique(ValdorsoPrimaOra::Segno(I));
+	}
+	TestEqual(TEXT("i segni sono tutti diversi"), Segni.Num(), N);
+	TestTrue(TEXT("fuori dai passi: niente"), ValdorsoPrimaOra::Consiglio(-1).IsEmpty() && ValdorsoPrimaOra::Consiglio(N).IsEmpty());
+
+	TestEqual(TEXT("parlare"), ValdorsoPrimaOra::PassoDi(TEXT("Dialogo"), TEXT("parla con Ottone")), 0);
+	TestEqual(TEXT("scoprire"), ValdorsoPrimaOra::PassoDi(TEXT("ScopreLuogo"), TEXT("Palude")), 1);
+	TestEqual(TEXT("sedersi"), ValdorsoPrimaOra::PassoDi(TEXT("Siede"), FString()), 2);
+	TestEqual(TEXT("staccare un foglio"), ValdorsoPrimaOra::PassoDi(TEXT("Gilda"), TEXT("stacca il foglio n. 4: Erbe per Lucia")), 3);
+	TestEqual(TEXT("o farselo assegnare"), ValdorsoPrimaOra::PassoDi(TEXT("Gilda"), TEXT("Lucia assegna il n. 2: Lupi (cauzione 5)")), 3);
+	TestEqual(TEXT("rinunciare non conta"), ValdorsoPrimaOra::PassoDi(TEXT("Gilda"), TEXT("rinuncia al n. 4: Erbe")), -1);
+	TestEqual(TEXT("dormire"), ValdorsoPrimaOra::PassoDi(TEXT("Dorme"), FString()), 4);
+	TestEqual(TEXT("un colpo non è un passo"), ValdorsoPrimaOra::PassoDi(TEXT("Colpo"), TEXT("Pugno, danno 10")), -1);
+
+	TestEqual(TEXT("niente fatto: si parte dal primo"), ValdorsoPrimaOra::Prossimo(TArray<bool>()), 0);
+	TestEqual(TEXT("in qualunque ordine"), ValdorsoPrimaOra::Prossimo(TArray<bool>{ true, false, true, false, false }), 1);
+	TestEqual(TEXT("tutti fatti"), ValdorsoPrimaOra::Prossimo(TArray<bool>{ true, true, true, true, true }), -1);
+
+	const FString Promemoria = ValdorsoPrimaOra::Messaggio(-1, 0);
+	TestEqual(TEXT("il promemoria è il consiglio"), Promemoria, ValdorsoPrimaOra::Consiglio(0));
+	const FString Avanti = ValdorsoPrimaOra::Messaggio(0, 3);
+	TestTrue(TEXT("dice il fatto e poi il prossimo"), Avanti.StartsWith(ValdorsoPrimaOra::Fatto(0)) && Avanti.EndsWith(ValdorsoPrimaOra::Consiglio(3)));
+	TestTrue(TEXT("alla fine saluta"), ValdorsoPrimaOra::Messaggio(4, -1).Contains(TEXT("la strada la scegli tu")));
 	return true;
 }
 

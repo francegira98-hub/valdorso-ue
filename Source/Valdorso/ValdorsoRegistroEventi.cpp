@@ -7,6 +7,7 @@
 #include "ValdorsoFiducia.h"
 #include "ValdorsoBattito.h"
 #include "ValdorsoCustode.h"
+#include "ValdorsoPrimaOra.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerState.h"
@@ -135,6 +136,8 @@ namespace ValdorsoRegistroEventi
 		UValdorsoBattito::DopoAnnota(Tipo, Chi, Bersaglio, Dettagli);
 		// (14/11, v0.2.4) il custode del Battito: colpi, colpe, e chi viene spostato di colpo (ValdorsoCustode.h)
 		UValdorsoCustode::DopoAnnota(Tipo, Chi, Bersaglio);
+		// (02/12, v0.2.8 voce 7) la prima ora guidata: certi eventi sono i passi del colono nuovo (ValdorsoPrimaOra.h)
+		ValdorsoPrimaOra::DopoAnnota(Tipo, Chi, Dettagli);
 		const FDateTime Adesso = FDateTime::UtcNow();
 		static bool bCartellaPronta = false;
 		if (!bCartellaPronta)
