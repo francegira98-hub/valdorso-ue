@@ -325,6 +325,14 @@ void UValdorsoCompagniaComponent::Aggiorna()
 			}
 		}
 	}
+	// solo se e' cambiato qualcosa (la schermata lo chiede ogni pochi secondi, per sapere chi c'e' vicino)
+	const FString Riga = FString::Printf(TEXT("%d|%s|%s|%s|%s|%s"), Nuova.Mia.Numero, *Nuova.Mia.Capo, *FString::Join(Nuova.Mia.Compagni, TEXT(",")),
+		*Nuova.InvitoDa, *FString::Join(Nuova.Vicini, TEXT(",")), *FString::Join(Nuova.Presenti, TEXT(",")));
+	if (Riga == UltimaVista)
+	{
+		return;
+	}
+	UltimaVista = Riga;
 	Vede = Nuova;
 	// (giocando da soli il server e il PC sono lo stesso: la schermata guarda questo numero)
 	++NumeroCambiamenti;

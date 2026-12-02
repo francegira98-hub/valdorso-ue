@@ -155,6 +155,8 @@ private:
 	FValdorsoCompagniaVista Vede;
 
 	int32 NumeroCambiamenti = 0;
+	/** Server: la vista di prima, in una riga (la schermata si rifa' solo se cambia qualcosa). */
+	FString UltimaVista;
 	double UltimaRichiesta = 0.0;
 	double UltimaSegnalazione = -100000.0;
 };

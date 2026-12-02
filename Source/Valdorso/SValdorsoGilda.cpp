@@ -4,6 +4,7 @@
 #include "ValdorsoMonete.h"
 #include "SValdorsoZaino.h"
 #include "ValdorsoGilda.h"
+#include "ValdorsoCompagnia.h"
 #include "ValdorsoPlayerController.h"
 #include "ValdorsoTemaUI.h"
 #include "ValdorsoZaino.h"
@@ -15,6 +16,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -58,6 +60,12 @@ void SValdorsoGilda::Construct(const FArguments& InArgs)
 	OnChiudi = InArgs._OnChiudi;
 	Gilda = UValdorsoGildaComponent::Di(Controllore.Get());
 	Zaino = UValdorsoZainoComponent::Di(Controllore.Get());
+	// (02/12, v0.2.8) la compagnia si gestisce dal bancone: si chiede subito al server chi c'e' vicino
+	Compagnia = UValdorsoCompagniaComponent::Di(Controllore.Get());
+	if (bBancone && Compagnia.IsValid())
+	{
+		Compagnia->ServerGuarda();
+	}
 	Caratteri = MakeShared<FValdorsoCaratteri>();
 	Carta = FSlateRoundedBoxBrush(ValdorsoTema::Pergamena(), 4.f, ValdorsoTema::OroScuro(), 2.f);
 	Velo = FSlateColorBrush(ValdorsoTema::Fondo().CopyWithNewOpacity(0.45f));
@@ -169,6 +177,7 @@ void SValdorsoGilda::Rifai()
 	const UValdorsoZainoComponent* Z = Zaino.Get();
 	VistoGilda = G ? G->Cambiamenti() : -1;
 	VistoZaino = Z ? Z->Cambiamenti() : -1;
+	VistoCompagnia = Compagnia.IsValid() ? Compagnia->Cambiamenti() : -1;
 	Contenuto->SetContent(bBancone ? Bancone() : Bacheca());
 }
 
@@ -458,20 +467,246 @@ TSharedRef<SWidget> SValdorsoGilda::Bancone()
 	}
 	const int64 Adesso = G->OraServer();
 	const TArray<FValdorsoIncaricoPreso>& Presi = G->Contenuto().Presi;
+	TSharedRef<SVerticalBox> Lista = SNew(SVerticalBox);
 	if (Presi.IsEmpty())
 	{
-		return SNew(STextBlock)
+		Lista->AddSlot().AutoHeight()
+		[
+			SNew(STextBlock)
 			.Text(LOCTEXT("NienteFogli", "(Lucia alza gli occhi dal registro.) Non hai fogli della Gilda. Gli incarichi sono appesi alla bacheca: scegline uno, staccalo e portamelo."))
 			.Font(Caratteri->Testo(17.f, TEXT("Italic")))
 			.ColorAndOpacity(ValdorsoTema::Inchiostro())
-			.AutoWrapText(true);
+			.AutoWrapText(true)
+		];
 	}
-	TSharedRef<SVerticalBox> Lista = SNew(SVerticalBox);
 	for (const FValdorsoIncaricoPreso& P : Presi)
 	{
 		Lista->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f))[RigaPreso(P, Adesso)];
 	}
-	return SNew(SScrollBox) + SScrollBox::Slot()[Lista];
+	// (02/12, v0.2.8) sopra i fogli (scorrono), sotto la compagnia (sempre in vista)
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.FillHeight(1.f)
+		[
+			SNew(SScrollBox) + SScrollBox::Slot()[Lista]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 8.f, 0.f, 0.f))
+		[
+			PannelloCompagnia()
+		];
+}
+
+TSharedRef<SWidget> SValdorsoGilda::Bottone(const FText& Scritta, TFunction<void()> Cosa, bool bAttivo)
+{
+	return SNew(SButton)
+		.HAlign(HAlign_Center)
+		.IsEnabled(bAttivo)
+		.OnClicked_Lambda([Cosa]()
+		{
+			if (Cosa)
+			{
+				Cosa();
+			}
+			return FReply::Handled();
+		})
+		[
+			SNew(STextBlock)
+			.Text(Scritta)
+			.Font(Caratteri->Testo(13.f))
+		];
+}
+
+TSharedRef<SWidget> SValdorsoGilda::PannelloCompagnia()
+{
+	UValdorsoCompagniaComponent* C = Compagnia.Get();
+	if (!C)
+	{
+		return SNullWidget::NullWidget;
+	}
+	const FValdorsoCompagniaVista Vista = C->Vista();
+	const APlayerController* Chi = Controllore.Get();
+	const FString Io = Chi && Chi->PlayerState ? Chi->PlayerState->GetPlayerName() : FString();
+	const UValdorsoZainoComponent* Z = Zaino.Get();
+	const int32 Monete = Z ? Z->Contenuto().Monete : 0;
+	TWeakObjectPtr<UValdorsoCompagniaComponent> Debole = C;
+	TWeakPtr<SValdorsoGilda> Questa = SharedThis(this);
+
+	TSharedRef<SVerticalBox> Colonna = SNew(SVerticalBox);
+	TSharedRef<SWrapBox> Pulsanti = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.f, 6.f));
+	auto Scrivi = [this, &Colonna](const FText& Testo, bool bTenue)
+	{
+		Colonna->AddSlot().AutoHeight().Padding(FMargin(0.f, 0.f, 0.f, 3.f))
+		[
+			SNew(STextBlock)
+			.Text(Testo)
+			.Font(Caratteri->Testo(14.f, bTenue ? TEXT("Italic") : TEXT("Regular")))
+			.ColorAndOpacity(bTenue ? ValdorsoTema::InchiostroTenue() : ValdorsoTema::Inchiostro())
+			.AutoWrapText(true)
+		];
+	};
+	Colonna->AddSlot().AutoHeight().Padding(FMargin(0.f, 0.f, 0.f, 4.f))
+	[
+		SNew(STextBlock)
+		.Text(LOCTEXT("TitoloCompagnia", "La compagnia"))
+		.Font(Caratteri->Titolo(16.f, TEXT("Bold")))
+		.ColorAndOpacity(ValdorsoTema::Inchiostro())
+	];
+
+	if (Vista.Mia.Numero <= 0)
+	{
+		if (!Vista.InvitoDa.IsEmpty())
+		{
+			Scrivi(FText::Format(LOCTEXT("InvitoDa", "{0} ti invita nella sua compagnia. Se firmi, il suo foglio vale anche per te e la paga la divide lui."),
+				FText::FromString(Vista.InvitoDa)), false);
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("FirmaInvito", "Firma il patto"), [Debole]()
+			{
+				if (UValdorsoCompagniaComponent* La = Debole.Get())
+				{
+					La->ServerRispondi(true);
+				}
+			})];
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("RifiutaInvito", "Non firmo"), [Debole]()
+			{
+				if (UValdorsoCompagniaComponent* La = Debole.Get())
+				{
+					La->ServerRispondi(false);
+				}
+			})];
+		}
+		else
+		{
+			Scrivi(LOCTEXT("SenzaCompagnia", "Non hai una compagnia. Un patto lega da due a sei compagni a un capo: il foglio del capo vale per tutti, e la paga la divide lui."), true);
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("Fonda", "Fonda una compagnia"), [Debole]()
+			{
+				if (UValdorsoCompagniaComponent* La = Debole.Get())
+				{
+					La->ServerFirma();
+				}
+			})];
+		}
+	}
+	else
+	{
+		const bool bCapo = Vista.Mia.Capo == Io;
+		TArray<FString> Nomi;
+		for (const FString& Compagno : Vista.Mia.Compagni)
+		{
+			Nomi.Add(Vista.Presenti.Contains(Compagno) ? Compagno : Compagno + TEXT(" (non c'e')"));
+		}
+		Scrivi(FText::Format(LOCTEXT("LaMia", "Compagnia n. {0} · capo {1} · {2}"), FText::AsNumber(Vista.Mia.Numero), FText::FromString(Vista.Mia.Capo),
+			FText::FromString(FString::Join(Nomi, TEXT(", ")))), false);
+		if (bCapo)
+		{
+			const bool bPosto = Vista.Mia.Compagni.Num() < ValdorsoCompagnia::Massimo;
+			if (bPosto && Vista.Vicini.IsEmpty())
+			{
+				Scrivi(LOCTEXT("NessunoVicino", "Per invitare qualcuno deve essere qui, accanto a te, senza un'altra compagnia."), true);
+			}
+			for (const FString& Vicino : Vista.Vicini)
+			{
+				Pulsanti->AddSlot()[Bottone(FText::Format(LOCTEXT("Invita", "Invita {0}"), FText::FromString(Vicino)), [Debole, Vicino]()
+				{
+					if (UValdorsoCompagniaComponent* La = Debole.Get())
+					{
+						La->ServerInvita(Vicino);
+					}
+				})];
+			}
+			for (const FString& Compagno : Vista.Mia.Compagni)
+			{
+				if (Compagno != Io)
+				{
+					Pulsanti->AddSlot()[Bottone(FText::Format(LOCTEXT("Allontana", "Allontana {0}"), FText::FromString(Compagno)), [Debole, Compagno]()
+					{
+						if (UValdorsoCompagniaComponent* La = Debole.Get())
+						{
+							La->ServerAllontana(Compagno);
+						}
+					})];
+				}
+			}
+			// la paga: il capo sceglie quanto dividere (a passi) e la divide tra i compagni vicini
+			DaDividere = FMath::Clamp(DaDividere, 0, Monete);
+			auto Passo = [Questa, Monete](int32 Quanto, bool bTutto)
+			{
+				return [Questa, Monete, Quanto, bTutto]()
+				{
+					if (TSharedPtr<SValdorsoGilda> La = Questa.Pin())
+					{
+						La->DaDividere = bTutto ? Monete : FMath::Clamp(La->DaDividere + Quanto, 0, Monete);
+						La->bDaRifare = true;
+					}
+				};
+			};
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("Meno10", "-10"), Passo(-10, false), DaDividere > 0)];
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("Piu10", "+10"), Passo(10, false), DaDividere < Monete)];
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("Piu100", "+100"), Passo(100, false), DaDividere < Monete)];
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("Tutto", "Tutto"), Passo(0, true), Monete > 0)];
+			const int32 Quante = DaDividere;
+			Pulsanti->AddSlot()[Bottone(FText::Format(LOCTEXT("Dividi", "Dividi {0} con i compagni vicini"), ValdorsoMonete::Scritto(Quante)), [Debole, Questa, Quante]()
+			{
+				if (UValdorsoCompagniaComponent* La = Debole.Get())
+				{
+					La->ServerDividi(Quante);
+				}
+				if (TSharedPtr<SValdorsoGilda> Lo = Questa.Pin())
+				{
+					Lo->DaDividere = 0;
+					Lo->bDaRifare = true;
+				}
+			}, Quante > 0 && Vista.Mia.Compagni.Num() > 1)];
+			const bool bConferma = FPlatformTime::Seconds() < ScioglieFino;
+			Pulsanti->AddSlot()[Bottone(bConferma ? LOCTEXT("SciogliSicuro", "Sicuro? Sciogli") : LOCTEXT("Sciogli", "Sciogli la compagnia"), [Debole, Questa, bConferma]()
+			{
+				TSharedPtr<SValdorsoGilda> Lo = Questa.Pin();
+				if (!bConferma)
+				{
+					// si chiede due volte: sciogliere vale per tutti
+					if (Lo)
+					{
+						Lo->ScioglieFino = FPlatformTime::Seconds() + 4.0;
+						Lo->bDaRifare = true;
+					}
+					return;
+				}
+				if (UValdorsoCompagniaComponent* La = Debole.Get())
+				{
+					La->ServerSciogli();
+				}
+				if (Lo)
+				{
+					Lo->ScioglieFino = 0.0;
+				}
+			})];
+		}
+		else
+		{
+			Pulsanti->AddSlot()[Bottone(LOCTEXT("SegnalaCapo", "Segnala alla Gilda: il capo non divide la paga"), [Debole]()
+			{
+				if (UValdorsoCompagniaComponent* La = Debole.Get())
+				{
+					La->ServerSegnala();
+				}
+			})];
+		}
+		Pulsanti->AddSlot()[Bottone(LOCTEXT("Lascia", "Lascia la compagnia"), [Debole]()
+		{
+			if (UValdorsoCompagniaComponent* La = Debole.Get())
+			{
+				La->ServerLascia();
+			}
+		})];
+	}
+	Colonna->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f, 0.f, 0.f))[Pulsanti];
+
+	return SNew(SBorder)
+		.BorderImage(&Riquadro)
+		.Padding(FMargin(10.f, 8.f))
+		[
+			Colonna
+		];
 }
 
 TSharedRef<SWidget> SValdorsoGilda::RigaPreso(const FValdorsoIncaricoPreso& P, int64 Adesso)
@@ -656,7 +891,20 @@ void SValdorsoGilda::Tick(const FGeometry& AllottedGeometry, const double InCurr
 	// la Gilda o lo zaino sono cambiati (un foglio staccato, assegnato, pagato): si rifa'
 	const UValdorsoGildaComponent* G = Gilda.Get();
 	const UValdorsoZainoComponent* Z = Zaino.Get();
-	if (bDaRifare || (G && G->Cambiamenti() != VistoGilda) || (Z && Z->Cambiamenti() != VistoZaino)
+	// (02/12, v0.2.8) la compagnia: ogni tre secondi si chiede al server chi c'e' vicino; se cambia qualcosa si rifa'
+	const UValdorsoCompagniaComponent* C = Compagnia.Get();
+	if (bBancone && C && FPlatformTime::Seconds() >= ProssimoGuarda)
+	{
+		ProssimoGuarda = FPlatformTime::Seconds() + 3.0;
+		Compagnia->ServerGuarda();
+	}
+	const bool bScioglieScaduto = ScioglieFino > 0.0 && FPlatformTime::Seconds() >= ScioglieFino;
+	if (bScioglieScaduto)
+	{
+		ScioglieFino = 0.0;
+	}
+	if (bDaRifare || bScioglieScaduto || (G && G->Cambiamenti() != VistoGilda) || (Z && Z->Cambiamenti() != VistoZaino)
+		|| (bBancone && C && C->Cambiamenti() != VistoCompagnia)
 		|| (RinunciaChiesta != 0 && FPlatformTime::Seconds() >= RinunciaFino))
 	{
 		bDaRifare = false;
