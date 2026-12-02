@@ -20,6 +20,7 @@
 #include "ValdorsoNovita.h"
 #include "ValdorsoPrimaOra.h"
 #include "ValdorsoCompagniaDati.h"
+#include "ValdorsoLocanda.h"
 #include "ValdorsoVoci.h"
 #include "ValdorsoVersione.h"
 #include "ValdorsoTerritorio.h"
@@ -692,6 +693,38 @@ bool FValdorsoTestCompagnia::RunTest(const FString& Parameters)
 	TestTrue(TEXT("le parti fanno il totale"), Tre.Num() == 3 && Tre[0] + Tre[1] + Tre[2] == 100);
 	TestEqual(TEXT("niente monete, niente parti"), ValdorsoCompagnia::Parti(0, 3).Num(), 0);
 	TestEqual(TEXT("nessuno, niente parti"), ValdorsoCompagnia::Parti(50, 0).Num(), 0);
+	return true;
+}
+
+// (02/12, v0.2.8 voce 14) Il registro delle camere: una camera con una notte ancora valida non e' libera, nemmeno se chi
+// l'ha non e' in gioco; scaduta la notte torna libera; il registro si scrive e si rilegge uguale.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestRegistroCamere, "Valdorso.Mondo.RegistroCamere", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestRegistroCamere::RunTest(const FString& Parameters)
+{
+	const int64 Adesso = 1000000;
+	TArray<FValdorsoCameraPresa> Registro;
+	Registro.SetNum(ValdorsoLocanda::Camere);
+	TestEqual(TEXT("tutto libero: la prima"), ValdorsoLocanda::CameraLibera(Registro, TSet<int32>(), Adesso), 1);
+	Registro[0].Chi = TEXT("Eichi");
+	Registro[0].FinoUtc = Adesso + 3600;
+	TestEqual(TEXT("la 1 è di Eichi, anche se non è in gioco: la seconda"), ValdorsoLocanda::CameraLibera(Registro, TSet<int32>(), Adesso), 2);
+	TestEqual(TEXT("la 2 è di uno in gioco: la terza"), ValdorsoLocanda::CameraLibera(Registro, TSet<int32>({ 2 }), Adesso), 3);
+	TestEqual(TEXT("scaduta la notte, la 1 torna libera"), ValdorsoLocanda::CameraLibera(Registro, TSet<int32>({ 2 }), Adesso + 3600), 1);
+	TestEqual(TEXT("un registro corto vale lo stesso"), ValdorsoLocanda::CameraLibera(TArray<FValdorsoCameraPresa>(), TSet<int32>({ 1 }), Adesso), 2);
+	for (int32 N = 0; N < ValdorsoLocanda::Camere; ++N)
+	{
+		Registro[N].Chi = FString::Printf(TEXT("Colono%d"), N + 1);
+		Registro[N].FinoUtc = Adesso + 100;
+	}
+	TestEqual(TEXT("tutte prese: nessuna"), ValdorsoLocanda::CameraLibera(Registro, TSet<int32>(), Adesso), 0);
+
+	Registro[2].FinoUtc = 1796245000123;
+	const TArray<FValdorsoCameraPresa> Riletto = ValdorsoLocanda::RegistroDaJson(ValdorsoLocanda::RegistroInJson(Registro));
+	TestEqual(TEXT("riletto: cinque camere"), Riletto.Num(), ValdorsoLocanda::Camere);
+	TestTrue(TEXT("riletto: chi"), Riletto.Num() == ValdorsoLocanda::Camere && Riletto[2].Chi == TEXT("Colono3"));
+	TestTrue(TEXT("riletto: fino a quando, senza perdere cifre"), Riletto.Num() == ValdorsoLocanda::Camere && Riletto[2].FinoUtc == 1796245000123);
+	TestEqual(TEXT("un file vuoto: cinque camere libere"), ValdorsoLocanda::CameraLibera(ValdorsoLocanda::RegistroDaJson(FString()), TSet<int32>(), Adesso), 1);
+	TestEqual(TEXT("un file rotto: cinque camere libere"), ValdorsoLocanda::RegistroDaJson(TEXT("<html>")).Num(), ValdorsoLocanda::Camere);
 	return true;
 }
 

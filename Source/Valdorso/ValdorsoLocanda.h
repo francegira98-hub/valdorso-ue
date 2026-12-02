@@ -8,9 +8,12 @@
 //   lo chiude dentro); la puo' anche rendere prima, o pagare un'altra notte quando ce l'ha gia' (si allunga);
 // - le porte le chiude a chiave Content/Python/nuovi/crea_mura.py ("Mura: 10. la locanda nuova"): senza quel lancio le
 //   camere restano aperte e la chiave e' solo un oggetto.
-// Chi ha quale camera sta nello zaino del colono (FValdorsoZaino::CameraLocanda, CameraFinoUtc): niente file a parte.
-// Una camera e' "libera" se nessuno di quelli in gioco adesso ce l'ha: due coloni che non si incontrano mai possono
-// avere la stessa (per ora va bene: le camere sono poche e i coloni anche).
+// Chi ha quale camera sta nello zaino del colono (FValdorsoZaino::CameraLocanda, CameraFinoUtc).
+// (02/12, v0.2.8 voce 14) IL REGISTRO DELLE CAMERE: Bruno ora tiene anche un registro sul server
+// (Saved/Server/Camere.json; da soli Saved/Solo, nell'editor Saved/Prova): per ogni camera chi l'ha e fino a quando.
+// Una camera e' libera solo se il registro non ha una notte ancora valida E nessuno di quelli in gioco ce l'ha: cosi'
+// due coloni non hanno mai la stessa, nemmeno se non si incontrano. Il registro si scrive quando una camera si prende,
+// si allunga, si rende o scade; chi entra in gioco con una notte valida presa prima del registro ci viene scritto.
 //
 // Dialogo (ValdorsoDialoghiTesti.inl, Bruno): eventi LocandaCamera, LocandaRendi.
 // Console (server o da soli): Valdorso.Locanda.Scade [nome]  (la notte finisce subito, per le prove).
@@ -21,6 +24,14 @@
 
 class AActor;
 class APlayerController;
+
+/** (02/12) Una riga del registro delle camere: chi ha la camera (il nome del personaggio) e fino a quando. */
+struct VALDORSO_API FValdorsoCameraPresa
+{
+	FString Chi;
+	/** Secondi Unix (UTC); 0 = libera. */
+	int64 FinoUtc = 0;
+};
 
 namespace ValdorsoLocanda
 {
@@ -37,6 +48,14 @@ namespace ValdorsoLocanda
 
 	/** Vero se Id e' la chiave di una camera della locanda. */
 	VALDORSO_API bool EChiaveDiCamera(FName Id);
+
+	/** (02/12) La prima camera libera (0 = tutte prese): non ha una notte valida nel registro (Registro[N-1], puo'
+	 *  essere piu' corto) e non e' tra quelle di chi e' in gioco adesso. */
+	VALDORSO_API int32 CameraLibera(const TArray<FValdorsoCameraPresa>& Registro, const TSet<int32>& DiChiGioca, int64 Adesso);
+
+	/** (02/12) Il registro delle camere come sta nel file, e riletto (sempre lungo Camere; quello che non si legge e' libero). */
+	VALDORSO_API FString RegistroInJson(const TArray<FValdorsoCameraPresa>& Registro);
+	VALDORSO_API TArray<FValdorsoCameraPresa> RegistroDaJson(const FString& Testo);
 
 	/** Sul server, dal dialogo di Bruno: vero se l'evento era della locanda (allora InOutProssimo e' il nodo dove andare). */
 	VALDORSO_API bool EventoDialogo(FName Evento, APlayerController* Chi, AActor* Png, FName& InOutProssimo);

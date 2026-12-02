@@ -465,6 +465,9 @@ private:
 	void CompletaUscita();
 	float SaluteAttuale() const;
 	bool bInUscita = false;
+	/** (02/12, v0.2.8 voce 11) Server: e' uscito aspettando il conto (CompletaUscita). Chi invece chiude il gioco di
+	 *  colpo lascia il corpo nella valle per qualche secondo (PawnLeavingGame). */
+	bool bUscitaCompletata = false;
 	uint8 UscitaDove = 0;
 	double UscitaFine = 0.0;
 	FVector UscitaPartenza = FVector::ZeroVector;

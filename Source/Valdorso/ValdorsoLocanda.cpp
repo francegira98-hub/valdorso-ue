@@ -1,6 +1,7 @@
 // Valdorso - Le camere della Locanda di Bruno. Vedi ValdorsoLocanda.h. Scritto da Claude il 20/11/2026.
 
 #include "ValdorsoLocanda.h"
+#include "ValdorsoArchivista.h"
 #include "ValdorsoInterazione.h"
 #include "ValdorsoPlayerController.h"
 #include "ValdorsoRegistroEventi.h"
@@ -8,6 +9,13 @@
 #include "ValdorsoZainoDati.h"
 #include "Valdorso.h"
 #include "Containers/Ticker.h"
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -32,6 +40,74 @@ namespace
 	int64 LocandaAdesso()
 	{
 		return FDateTime::UtcNow().ToUnixTimestamp();
+	}
+
+	// --- (02/12, v0.2.8 voce 14) il registro delle camere, sul server ---------------------------------------------
+
+	/** Il registro in memoria e il file da cui viene (se il mondo cambia cartella, per esempio dall'editor, si rilegge). */
+	TArray<FValdorsoCameraPresa> LocandaRegistroCamere;
+	FString LocandaRegistroFile;
+
+	FString LocandaFileRegistro(const UWorld* Mondo)
+	{
+		const UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(Mondo);
+		const TCHAR* Cartella = Mondo && Mondo->IsPlayInEditor() ? TEXT("Prova") : (Archivista && Archivista->ArchivioSolo() ? TEXT("Solo") : TEXT("Server"));
+		return FPaths::ProjectSavedDir() / Cartella / TEXT("Camere.json");
+	}
+
+	TArray<FValdorsoCameraPresa>& LocandaRegistro(const UWorld* Mondo)
+	{
+		const FString File = LocandaFileRegistro(Mondo);
+		if (File != LocandaRegistroFile || LocandaRegistroCamere.Num() != ValdorsoLocanda::Camere)
+		{
+			LocandaRegistroFile = File;
+			FString Testo;
+			FFileHelper::LoadFileToString(Testo, *File);
+			LocandaRegistroCamere = ValdorsoLocanda::RegistroDaJson(Testo);
+		}
+		return LocandaRegistroCamere;
+	}
+
+	void LocandaSalvaRegistro(const UWorld* Mondo)
+	{
+		const FString File = LocandaFileRegistro(Mondo);
+		IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
+		if (!FFileHelper::SaveStringToFile(ValdorsoLocanda::RegistroInJson(LocandaRegistro(Mondo)), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+		{
+			UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Locanda: non riesco a scrivere il registro delle camere in %s"), *File);
+		}
+	}
+
+	FString LocandaNome(const APlayerController* Chi)
+	{
+		return Chi && Chi->PlayerState ? Chi->PlayerState->GetPlayerName() : FString();
+	}
+
+	/** Scrive nel registro che quella camera e' di Chi fino a Fino (Fino 0 = la libera, ma solo se era sua). Vero se e' cambiato. */
+	bool LocandaSegnaCamera(const UWorld* Mondo, int32 Camera, const FString& Chi, int64 Fino)
+	{
+		TArray<FValdorsoCameraPresa>& Registro = LocandaRegistro(Mondo);
+		if (!Registro.IsValidIndex(Camera - 1) || Chi.IsEmpty())
+		{
+			return false;
+		}
+		FValdorsoCameraPresa& Riga = Registro[Camera - 1];
+		if (Fino <= 0)
+		{
+			if (Riga.Chi != Chi)
+			{
+				return false;
+			}
+			Riga = FValdorsoCameraPresa();
+			return true;
+		}
+		if (Riga.Chi == Chi && Riga.FinoUtc == Fino)
+		{
+			return false;
+		}
+		Riga.Chi = Chi;
+		Riga.FinoUtc = Fino;
+		return true;
 	}
 
 	/** Toglie dallo zaino tutte le chiavi di camera tranne quella di Tieni (0 = tutte). Vero se ha tolto qualcosa. */
@@ -103,6 +179,18 @@ namespace
 				const FValdorsoZaino& Dentro = Zaino->Contenuto();
 				const int32 Camera = Dentro.CameraLocanda;
 				const bool bScaduta = Camera > 0 && Adesso >= Dentro.CameraFinoUtc;
+				// (02/12, voce 14) una notte valida presa prima del registro (o dopo un file perso) ci viene scritta,
+				// se la riga e' libera o gia' sua
+				if (Camera > 0 && !bScaduta)
+				{
+					const TArray<FValdorsoCameraPresa>& Registro = LocandaRegistro(Mondo);
+					const FString Nome = LocandaNome(Chi);
+					if (Registro.IsValidIndex(Camera - 1) && (Registro[Camera - 1].Chi == Nome || Registro[Camera - 1].FinoUtc <= Adesso)
+						&& LocandaSegnaCamera(Mondo, Camera, Nome, Dentro.CameraFinoUtc))
+					{
+						LocandaSalvaRegistro(Mondo);
+					}
+				}
 				if (bScaduta && (!Chi->GetPawn() || LocandaAccantoAllaPorta(Chi, ValdorsoLocanda::ChiaveDellaCamera(Camera))))
 				{
 					continue;   // e' in camera (o sulla soglia): Bruno aspetta che esca
@@ -122,6 +210,11 @@ namespace
 				});
 				if (bAvvisa)
 				{
+					// (02/12, voce 14) la camera torna libera anche nel registro
+					if (LocandaSegnaCamera(Mondo, Camera, LocandaNome(Chi), 0))
+					{
+						LocandaSalvaRegistro(Mondo);
+					}
 					LocandaAvvisa(Chi, FText::Format(LOCTEXT("Scaduta", "La notte alla locanda è finita: Bruno si è ripreso la chiave della camera {0}."), FText::AsNumber(Camera)));
 					ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi ? Chi->GetPawn() : nullptr, nullptr, FVector::ZeroVector, FString::Printf(TEXT("camera %d: notte finita"), Camera));
 				}
@@ -154,14 +247,8 @@ namespace
 				}
 			}
 		}
-		for (int32 N = 1; N <= ValdorsoLocanda::Camere; ++N)
-		{
-			if (!Prese.Contains(N))
-			{
-				return N;
-			}
-		}
-		return 0;
+		// (02/12, voce 14) e il registro: anche chi non e' in gioco adesso tiene la sua camera finche' la notte vale
+		return ValdorsoLocanda::CameraLibera(LocandaRegistro(Mondo), Prese, LocandaAdesso());
 	}
 }
 
@@ -175,6 +262,73 @@ namespace ValdorsoLocanda
 	bool EChiaveDiCamera(FName Id)
 	{
 		return Id.ToString().StartsWith(TEXT("Chiave_Camera_"));
+	}
+
+	int32 CameraLibera(const TArray<FValdorsoCameraPresa>& Registro, const TSet<int32>& DiChiGioca, int64 Adesso)
+	{
+		for (int32 N = 1; N <= Camere; ++N)
+		{
+			const bool bNelRegistro = Registro.IsValidIndex(N - 1) && !Registro[N - 1].Chi.IsEmpty() && Registro[N - 1].FinoUtc > Adesso;
+			if (!bNelRegistro && !DiChiGioca.Contains(N))
+			{
+				return N;
+			}
+		}
+		return 0;
+	}
+
+	FString RegistroInJson(const TArray<FValdorsoCameraPresa>& Registro)
+	{
+		TArray<TSharedPtr<FJsonValue>> Righe;
+		for (int32 N = 1; N <= Camere; ++N)
+		{
+			TSharedRef<FJsonObject> Riga = MakeShared<FJsonObject>();
+			Riga->SetNumberField(TEXT("camera"), N);
+			Riga->SetStringField(TEXT("chi"), Registro.IsValidIndex(N - 1) ? Registro[N - 1].Chi : FString());
+			// (come testo: un numero cosi' grande in JSON perderebbe cifre)
+			Riga->SetStringField(TEXT("fino_utc"), LexToString(Registro.IsValidIndex(N - 1) ? Registro[N - 1].FinoUtc : static_cast<int64>(0)));
+			Righe.Add(MakeShared<FJsonValueObject>(Riga));
+		}
+		TSharedRef<FJsonObject> Tutto = MakeShared<FJsonObject>();
+		Tutto->SetNumberField(TEXT("versione"), 1);
+		Tutto->SetArrayField(TEXT("camere"), Righe);
+		FString Testo;
+		const TSharedRef<TJsonWriter<>> Scrittore = TJsonWriterFactory<>::Create(&Testo);
+		FJsonSerializer::Serialize(Tutto, Scrittore);
+		return Testo;
+	}
+
+	TArray<FValdorsoCameraPresa> RegistroDaJson(const FString& Testo)
+	{
+		TArray<FValdorsoCameraPresa> Registro;
+		Registro.SetNum(Camere);
+		TSharedPtr<FJsonObject> Tutto;
+		const TSharedRef<TJsonReader<TCHAR>> Lettore = TJsonReaderFactory<TCHAR>::Create(Testo);
+		const TArray<TSharedPtr<FJsonValue>>* Righe = nullptr;
+		if (Testo.IsEmpty() || !FJsonSerializer::Deserialize(Lettore, Tutto) || !Tutto.IsValid() || !Tutto->TryGetArrayField(TEXT("camere"), Righe) || !Righe)
+		{
+			return Registro;
+		}
+		for (const TSharedPtr<FJsonValue>& Valore : *Righe)
+		{
+			const TSharedPtr<FJsonObject>* Riga = nullptr;
+			if (!Valore.IsValid() || !Valore->TryGetObject(Riga) || !Riga || !Riga->IsValid())
+			{
+				continue;
+			}
+			int32 N = 0;
+			FString Chi;
+			FString Fino;
+			(*Riga)->TryGetNumberField(TEXT("camera"), N);
+			(*Riga)->TryGetStringField(TEXT("chi"), Chi);
+			(*Riga)->TryGetStringField(TEXT("fino_utc"), Fino);
+			if (Registro.IsValidIndex(N - 1) && !Chi.IsEmpty())
+			{
+				Registro[N - 1].Chi = Chi.Left(64);
+				Registro[N - 1].FinoUtc = FCString::Atoi64(*Fino);
+			}
+		}
+		return Registro;
 	}
 
 	bool EventoDialogo(FName Evento, APlayerController* Chi, AActor* Png, FName& InOutProssimo)
@@ -211,6 +365,11 @@ namespace ValdorsoLocanda
 				Z.CameraFinoUtc = 0;
 				return true;
 			});
+			// (02/12, voce 14) la camera torna libera anche nel registro
+			if (LocandaSegnaCamera(Chi->GetWorld(), Sua, LocandaNome(Chi), 0))
+			{
+				LocandaSalvaRegistro(Chi->GetWorld());
+			}
 			ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi->GetPawn(), Png, Png ? Png->GetActorLocation() : FVector::ZeroVector, FString::Printf(TEXT("camera %d: chiave resa"), Sua));
 			InOutProssimo = FName(TEXT("camera_resa"));
 			return true;
@@ -255,6 +414,11 @@ namespace ValdorsoLocanda
 		{
 			InOutProssimo = FName(TEXT("camera_soldi"));
 			return true;
+		}
+		// (02/12, voce 14) Bruno scrive nel registro di chi e' la camera e fino a quando
+		if (LocandaSegnaCamera(Chi->GetWorld(), Camera, LocandaNome(Chi), Zaino->Contenuto().CameraFinoUtc))
+		{
+			LocandaSalvaRegistro(Chi->GetWorld());
 		}
 		if (ValdorsoZaino::Conta(Zaino->Contenuto(), Chiave) == 0 && Zaino->Dai(Chiave, 1, false) < 1)
 		{

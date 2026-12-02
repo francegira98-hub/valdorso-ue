@@ -10,6 +10,7 @@
 #include "ValdorsoCompagnia.h"
 #include "ValdorsoStaff.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "ValdorsoMovementComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -94,6 +95,67 @@ namespace
 
 	/** Oltre questa distanza (cm, in piano) dal punto in cui ha chiesto di uscire, l'uscita si annulla. */
 	constexpr float SpostamentoMassimoUscita = 150.f;
+
+	// --- (02/12, v0.2.8 voce 11) Il corpo che resta ---------------------------------------------------------------
+	// "Chi esce dal gioco resta nel mondo qualche secondo: non si scappa da un pericolo chiudendo il gioco."
+	// Chi esce dalla pausa aspetta gia' venti secondi (SecondiUscita) e l'uscita si annulla se viene colpito. Chi invece
+	// chiude il gioco di colpo (Alt+F4, il cavo staccato) spariva subito: ora il suo corpo resta nella valle, senza
+	// nessuno che lo guida, per gli stessi venti secondi. I lupi e gli altri lo vedono e lo possono colpire. Alla fine
+	// si salva dov'e' e com'e' (posizione e salute) e sparisce. Se il giocatore rientra prima, il corpo si chiude subito
+	// e lui riparte da li'.
+
+	/** Quanto resta nella valle il corpo di chi chiude il gioco di colpo. */
+	constexpr float SecondiCorpoCheResta = 20.f;
+
+	struct FCorpoCheResta
+	{
+		TWeakObjectPtr<APawn> Corpo;
+		FString AccountId;
+		FTimerHandle Timer;
+	};
+
+	/** I corpi rimasti nella valle, per personaggio (solo sul server). */
+	TMap<FString, FCorpoCheResta>& CorpiCheRestano()
+	{
+		static TMap<FString, FCorpoCheResta> Corpi;
+		return Corpi;
+	}
+
+	/** Chiude il corpo rimasto di quel personaggio: lo salva dov'e' e com'e', lo annota e lo toglie dalla valle. */
+	void ChiudiCorpoCheResta(const FString& PersonaggioId)
+	{
+		FCorpoCheResta Suo;
+		if (!CorpiCheRestano().RemoveAndCopyValue(PersonaggioId, Suo))
+		{
+			return;
+		}
+		APawn* Corpo = Suo.Corpo.Get();
+		if (!IsValid(Corpo) || !Corpo->HasAuthority())
+		{
+			return;
+		}
+		if (UWorld* Mondo = Corpo->GetWorld())
+		{
+			Mondo->GetTimerManager().ClearTimer(Suo.Timer);
+		}
+		UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(Corpo);
+		if (FValdorsoPersonaggio* Dati = Archivista ? Archivista->TrovaPersonaggio(Suo.AccountId, PersonaggioId) : nullptr)
+		{
+			Dati->Posizione = Corpo->GetActorLocation();
+			Dati->Direzione = Corpo->GetActorRotation().Yaw;
+			Dati->bHaPosizione = true;
+			IAbilitySystemInterface* ConAbilita = Cast<IAbilitySystemInterface>(Corpo);
+			if (UAbilitySystemComponent* Abilita = ConAbilita ? ConAbilita->GetAbilitySystemComponent() : nullptr)
+			{
+				Dati->Salute = Abilita->GetNumericAttributeBase(UValdorsoAttributeSet::GetSaluteAttribute());
+				Dati->Stamina = Abilita->GetNumericAttributeBase(UValdorsoAttributeSet::GetStaminaAttribute());
+				Dati->Mana = Abilita->GetNumericAttributeBase(UValdorsoAttributeSet::GetManaAttribute());
+			}
+			Archivista->SalvaPersonaggio(*Dati);
+		}
+		UE_LOG(LogValdorso, Log, TEXT("[Valdorso] Il corpo rimasto di %s lascia la valle"), *PersonaggioId);
+		Corpo->Destroy();
+	}
 }
 
 AValdorsoPlayerController::AValdorsoPlayerController()
@@ -1252,6 +1314,8 @@ void AValdorsoPlayerController::AnnullaUscita(const FString& Motivo)
 void AValdorsoPlayerController::CompletaUscita()
 {
 	bInUscita = false;
+	// (02/12, voce 11) ha aspettato il conto: quando la connessione si chiude il corpo sparisce subito
+	bUscitaCompletata = true;
 	GetWorldTimerManager().ClearTimer(TimerUscita);
 	// Prima di tutto si salva dov'era e com'era.
 	SalvaPersonaggio();
@@ -1890,8 +1954,12 @@ void AValdorsoPlayerController::FaiNascere(const FString& Id)
 		return;
 	}
 
+	// (02/12, v0.2.8 voce 11) se aveva chiuso il gioco di colpo e il suo corpo e' ancora nella valle, si chiude adesso
+	// (salvato dov'e' e com'e'): riparte da li', senza due corpi
+	ChiudiCorpoCheResta(Dati->Id);
 	PersonaggioId = Dati->Id;
 	bPersonaggioScelto = true;
+	bUscitaCompletata = false;
 	// (07/11) il taccuino di viaggio del personaggio (luoghi scoperti, iscrizioni lette)
 	if (Taccuino)
 	{
@@ -2059,6 +2127,35 @@ void AValdorsoPlayerController::PawnLeavingGame()
 		Gilda->Esce();
 	}
 	SalvaPersonaggio();
+	// (02/12, v0.2.8 voce 11) chi chiude il gioco di colpo, senza aspettare il conto della pausa, non sparisce: il corpo
+	// resta nella valle per venti secondi (vedi in cima: "Il corpo che resta"). Non quando il server si spegne o cambia
+	// mappa, e non giocando da soli.
+	APawn* Corpo = GetPawn();
+	UWorld* Mondo = GetWorld();
+	if (HasAuthority() && bPersonaggioScelto && !bUscitaCompletata && !PersonaggioId.IsEmpty() && IsValid(Corpo) && Mondo
+		&& !Mondo->bIsTearingDown && GetNetMode() != NM_Standalone)
+	{
+		const FString Id = PersonaggioId;
+		ChiudiCorpoCheResta(Id);
+		ValdorsoRegistroEventi::Annota(TEXT("Esce"), Corpo, nullptr, Corpo->GetActorLocation(), TEXT("di colpo: il corpo resta nella valle"));
+		UE_LOG(LogValdorso, Log, TEXT("[Valdorso] %s chiude il gioco di colpo: il corpo resta %.0f secondi"), *NomeAccount, SecondiCorpoCheResta);
+		// senza nessuno che lo guida il corpo deve comunque cadere e fermarsi, non restare appeso a mezz'aria
+		if (ACharacter* Colono = Cast<ACharacter>(Corpo))
+		{
+			if (UCharacterMovementComponent* Passi = Colono->GetCharacterMovement())
+			{
+				Passi->bRunPhysicsWithNoController = true;
+				Passi->StopMovementImmediately();
+			}
+		}
+		FCorpoCheResta& Suo = CorpiCheRestano().Add(Id);
+		Suo.Corpo = Corpo;
+		Suo.AccountId = AccountId;
+		Mondo->GetTimerManager().SetTimer(Suo.Timer, FTimerDelegate::CreateLambda([Id]() { ChiudiCorpoCheResta(Id); }), SecondiCorpoCheResta, false);
+		// il corpo si stacca da questo controllore (che sta sparendo) e NON si distrugge
+		UnPossess();
+		return;
+	}
 	Super::PawnLeavingGame();
 }
 
