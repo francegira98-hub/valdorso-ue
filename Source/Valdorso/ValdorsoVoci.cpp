@@ -4,6 +4,8 @@
 #include "Valdorso.h"
 #include "ValdorsoArchivista.h"
 #include "ValdorsoGrottaNord.h"
+#include "ValdorsoNovita.h"
+#include "ValdorsoVersione.h"
 #include "ValdorsoPlayerController.h"
 #include "ValdorsoRegistroEventi.h"
 #include "ValdorsoTerritorio.h"
@@ -275,6 +277,20 @@ namespace ValdorsoVoci
 				if (AttoAdesso < 1)
 				{
 					Fuori.Add(Riga.RightChop(SegnoSenza.Len()).TrimStart());
+				}
+			}
+			else if (Riga.StartsWith(TEXT("{novita:")))
+			{
+				// (01/12, v0.2.8 voce 6) "{novita:bruno}": la frase con cui quel personaggio commenta le novita' della
+				// versione che gira adesso (ValdorsoNovita.h); se non ne ha, la riga sparisce
+				FString Chi;
+				if (ValdorsoNovita::Segnaposto(Riga, Chi))
+				{
+					const FString Frase = ValdorsoNovita::Di(Chi, FString(ValdorsoVersione::Numero()));
+					if (!Frase.IsEmpty())
+					{
+						Fuori.Add(Frase);
+					}
 				}
 			}
 			else

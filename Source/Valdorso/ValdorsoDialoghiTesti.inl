@@ -899,6 +899,7 @@ namespace
 		D.Nodo(TEXT("fresche"), {
 			TEXT("(Bruno si guarda intorno, posa lo straccio e si china sul bancone.)"),
 			TEXT("{voci}"),
+			TEXT("{novita:bruno}"),
 			TEXT("Questo è quello che gira adesso. Domani chissà: le voci sono come il pane, buone finché sono fresche."),
 			})
 			.Scelta(TEXT("E le voci di sempre?"), TEXT("voci"))
@@ -1927,6 +1928,7 @@ namespace
 		D.Nodo(TEXT("voci"), {
 			TEXT("(Teodoro si china verso di te, e la voce scende di un tono solo, cioe' la sentono comunque fino alla piazza.)"),
 			TEXT("{voci}"),
+			TEXT("{novita:teodoro}"),
 			TEXT("Ma non dire che te l'ho detto io. Di' che te l'ha detto Agnese: tanto ci crederanno lo stesso."),
 			})
 			.Scelta(TEXT("E Agnese, che ne pensa?"), TEXT("agnese"))
@@ -2013,6 +2015,7 @@ namespace
 		D.Nodo(TEXT("voci"), {
 			TEXT("(Agnese posa il setaccio. Questo, a quanto pare, merita entrambe le mani.)"),
 			TEXT("{voci}"),
+			TEXT("{novita:agnese}"),
 			TEXT("E non ascoltare Teodoro, che le cose le sente a meta' e le racconta doppie."),
 			})
 			.Scelta(TEXT("E Teodoro, dov'e' adesso?"), TEXT("teodoro"))

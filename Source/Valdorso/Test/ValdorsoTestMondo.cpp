@@ -17,6 +17,9 @@
 #include "ValdorsoRovine.h"
 #include "ValdorsoStatoMondo.h"
 #include "ValdorsoDiario.h"
+#include "ValdorsoNovita.h"
+#include "ValdorsoVoci.h"
+#include "ValdorsoVersione.h"
 #include "ValdorsoTerritorio.h"
 #include "ValdorsoModoFoto.h"
 #include "ValdorsoRune.h"
@@ -549,6 +552,48 @@ bool FValdorsoTestDiario::RunTest(const FString& Parameters)
 	TestTrue(TEXT("il JSON è di Valdorso"), Json.Contains(TEXT("\"gioco\":\"Valdorso\"")));
 	TestTrue(TEXT("il JSON ha oggi e ieri"), Json.Contains(TEXT("\"oggi\":{")) && Json.Contains(TEXT("\"ieri\":{")));
 	TestTrue(TEXT("il file degli eventi"), ValdorsoDiario::FileEventi(FDateTime(2026, 12, 1)).EndsWith(TEXT("Eventi/Eventi_2026-12-01.jsonl")));
+	return true;
+}
+
+// (01/12, v0.2.8 voce 6) Gli abitanti commentano le novita': ogni versione con un commento ha la frase di tutti e tre,
+// le frasi sono da dentro il mondo, e il segnaposto nei dialoghi diventa la frase (o sparisce).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestNovita, "Valdorso.Mondo.Novita", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestNovita::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("c'è almeno una versione commentata"), ValdorsoNovita::Versioni().Num() >= 1);
+	for (const FString& Versione : ValdorsoNovita::Versioni())
+	{
+		for (const FString& Chi : ValdorsoNovita::Voci())
+		{
+			const FString Frase = ValdorsoNovita::Di(Chi, Versione);
+			TestFalse(FString::Printf(TEXT("%s ha la sua frase per la %s"), *Chi, *Versione), Frase.IsEmpty());
+			TestTrue(FString::Printf(TEXT("%s, %s: non troppo lunga"), *Chi, *Versione), Frase.Len() <= 260);
+			for (const TCHAR* Vietata : { TEXT("patch"), TEXT("versione"), TEXT("aggiornamento"), TEXT("launcher"), TEXT("server") })
+			{
+				TestFalse(FString::Printf(TEXT("%s, %s: niente parole da fuori del mondo (%s)"), *Chi, *Versione, Vietata), Frase.Contains(Vietata));
+			}
+		}
+	}
+	TestTrue(TEXT("Bruno parla del sidro nella 0.2.7.1"), ValdorsoNovita::Di(TEXT("Bruno"), TEXT("0.2.7.1")).Contains(TEXT("sidro")));
+	TestTrue(TEXT("una versione senza commenti: niente"), ValdorsoNovita::Di(TEXT("bruno"), TEXT("9.9.9")).IsEmpty());
+	TestTrue(TEXT("uno che non commenta: niente"), ValdorsoNovita::Di(TEXT("gaspare"), TEXT("0.2.7.1")).IsEmpty());
+
+	FString Chi;
+	TestTrue(TEXT("il segnaposto si riconosce"), ValdorsoNovita::Segnaposto(TEXT("{novita:Teodoro}"), Chi));
+	TestEqual(TEXT("e dice chi"), Chi, FString(TEXT("teodoro")));
+	TestFalse(TEXT("le voci non sono novità"), ValdorsoNovita::Segnaposto(TEXT("{voci}"), Chi));
+	TestFalse(TEXT("una frase normale no"), ValdorsoNovita::Segnaposto(TEXT("Buongiorno."), Chi));
+
+	// nei dialoghi: la riga diventa la frase della versione di adesso, oppure sparisce; mai resta il segnaposto
+	TArray<FString> Righe = { FString(TEXT("(Bruno posa lo straccio.)")), FString(TEXT("{novita:bruno}")), FString(TEXT("{novita:nessuno}")), FString(TEXT("Domani chissà.")) };
+	ValdorsoVoci::RiempiCon(Righe, 0, TArray<FString>());
+	const bool bCommenta = !ValdorsoNovita::Di(TEXT("bruno"), FString(ValdorsoVersione::Numero())).IsEmpty();
+	TestEqual(TEXT("le righe dopo"), Righe.Num(), bCommenta ? 3 : 2);
+	for (const FString& Riga : Righe)
+	{
+		TestFalse(TEXT("nessun segnaposto resta"), Riga.StartsWith(TEXT("{")));
+	}
+	TestEqual(TEXT("la prima e l'ultima restano"), Righe.Last(), FString(TEXT("Domani chissà.")));
 	return true;
 }
 
