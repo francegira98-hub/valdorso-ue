@@ -9,6 +9,7 @@
 #include "ValdorsoPermessi.h"
 #include "ValdorsoStaff.h"
 #include "ValdorsoChat.h"
+#include "ValdorsoCompagnia.h"
 #include "ValdorsoInterazione.h"
 #include "ValdorsoOggetti.h"
 #include "ValdorsoPlayerController.h"
@@ -639,6 +640,21 @@ void UValdorsoGildaComponent::Preda(AActor* Cacciatore, FName Specie)
 {
 	const APawn* Corpo = Cast<APawn>(Cacciatore);
 	APlayerController* Controllore = Corpo ? Cast<APlayerController>(Corpo->GetController()) : nullptr;
+	if (!Controllore || !Controllore->HasAuthority())
+	{
+		return;
+	}
+	PredaDi(Controllore, Specie);
+	// (02/12, v0.2.8) in compagnia il foglio del capo vale per tutti: la preda di un compagno conta anche per lui,
+	// se e' entro ottanta metri (ValdorsoCompagnia::RaggioInsieme)
+	if (APlayerController* Capo = UValdorsoCompagnie::CapoVicino(Controllore))
+	{
+		PredaDi(Capo, Specie);
+	}
+}
+
+void UValdorsoGildaComponent::PredaDi(APlayerController* Controllore, FName Specie)
+{
 	UValdorsoGildaComponent* Suo = Di(Controllore);
 	if (!Suo || !Controllore->HasAuthority())
 	{

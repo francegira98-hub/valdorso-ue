@@ -19,6 +19,7 @@
 #include "ValdorsoDiario.h"
 #include "ValdorsoNovita.h"
 #include "ValdorsoPrimaOra.h"
+#include "ValdorsoCompagniaDati.h"
 #include "ValdorsoVoci.h"
 #include "ValdorsoVersione.h"
 #include "ValdorsoTerritorio.h"
@@ -635,6 +636,62 @@ bool FValdorsoTestPrimaOra::RunTest(const FString& Parameters)
 	const FString Avanti = ValdorsoPrimaOra::Messaggio(0, 3);
 	TestTrue(TEXT("dice il fatto e poi il prossimo"), Avanti.StartsWith(ValdorsoPrimaOra::Fatto(0)) && Avanti.EndsWith(ValdorsoPrimaOra::Consiglio(3)));
 	TestTrue(TEXT("alla fine saluta"), ValdorsoPrimaOra::Messaggio(4, -1).Contains(TEXT("la strada la scegli tu")));
+	return true;
+}
+
+// (02/12, v0.2.8 voci 8-10) La compagnia, le regole: un patto con un capo, da due a sei, una sola alla volta; chi lascia,
+// a chi passa il comando, come si fanno le parti della paga.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestCompagnia, "Valdorso.Mondo.Compagnia", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestCompagnia::RunTest(const FString& Parameters)
+{
+	FValdorsoCompagnieSalvate Tutte;
+	TestTrue(TEXT("chi non ha compagnia può firmare"), ValdorsoCompagnia::PercheNoFirma(Tutte, TEXT("Eichi")).IsEmpty());
+	TestFalse(TEXT("senza nome no"), ValdorsoCompagnia::PercheNoFirma(Tutte, FString()).IsEmpty());
+	const int32 Numero = ValdorsoCompagnia::Firma(Tutte, TEXT("Eichi"), 1000);
+	TestEqual(TEXT("la prima compagnia è la n. 1"), Numero, 1);
+	TestEqual(TEXT("il capo è chi firma"), ValdorsoCompagnia::CapoDi(Tutte, TEXT("Eichi")), FString(TEXT("Eichi")));
+	TestFalse(TEXT("una compagnia sola alla volta"), ValdorsoCompagnia::PercheNoFirma(Tutte, TEXT("Eichi")).IsEmpty());
+	TestEqual(TEXT("firmare due volte non fa niente"), ValdorsoCompagnia::Firma(Tutte, TEXT("Eichi"), 1001), 0);
+
+	TestTrue(TEXT("il capo può invitare"), ValdorsoCompagnia::PercheNoInvita(Tutte, TEXT("Eichi"), TEXT("Alberhed")).IsEmpty());
+	TestFalse(TEXT("non se stesso"), ValdorsoCompagnia::PercheNoInvita(Tutte, TEXT("Eichi"), TEXT("Eichi")).IsEmpty());
+	TestFalse(TEXT("chi non è capo non invita"), ValdorsoCompagnia::PercheNoInvita(Tutte, TEXT("Alberhed"), TEXT("Prova1")).IsEmpty());
+	TestTrue(TEXT("l'invitato entra"), ValdorsoCompagnia::Entra(Tutte, Numero, TEXT("Alberhed")));
+	TestFalse(TEXT("non due volte"), ValdorsoCompagnia::Entra(Tutte, Numero, TEXT("Alberhed")));
+	TestTrue(TEXT("sono insieme"), ValdorsoCompagnia::Insieme(Tutte, TEXT("Eichi"), TEXT("Alberhed")));
+	TestFalse(TEXT("uno non è insieme a se stesso"), ValdorsoCompagnia::Insieme(Tutte, TEXT("Eichi"), TEXT("Eichi")));
+	TestFalse(TEXT("chi ha già una compagnia non si invita"), ValdorsoCompagnia::PercheNoInvita(Tutte, TEXT("Eichi"), TEXT("Alberhed")).IsEmpty());
+	TestFalse(TEXT("una compagnia che non c'è"), ValdorsoCompagnia::Entra(Tutte, 99, TEXT("Prova1")));
+
+	for (int32 I = 3; I <= ValdorsoCompagnia::Massimo; ++I)
+	{
+		TestTrue(FString::Printf(TEXT("entra il compagno %d"), I), ValdorsoCompagnia::Entra(Tutte, Numero, FString::Printf(TEXT("Colono%d"), I)));
+	}
+	TestFalse(TEXT("il settimo non entra"), ValdorsoCompagnia::Entra(Tutte, Numero, TEXT("Settimo")));
+	TestFalse(TEXT("piena: niente inviti"), ValdorsoCompagnia::PercheNoInvita(Tutte, TEXT("Eichi"), TEXT("Settimo")).IsEmpty());
+
+	FString NuovoCapo;
+	bool bSciolta = false;
+	TestTrue(TEXT("un compagno lascia"), ValdorsoCompagnia::Lascia(Tutte, TEXT("Colono3"), NuovoCapo, bSciolta));
+	TestTrue(TEXT("il capo resta lui"), NuovoCapo.IsEmpty() && !bSciolta);
+	TestTrue(TEXT("il capo lascia"), ValdorsoCompagnia::Lascia(Tutte, TEXT("Eichi"), NuovoCapo, bSciolta));
+	TestEqual(TEXT("comanda il compagno più vecchio"), NuovoCapo, FString(TEXT("Alberhed")));
+	TestEqual(TEXT("e lo sanno tutti"), ValdorsoCompagnia::CapoDi(Tutte, TEXT("Colono4")), FString(TEXT("Alberhed")));
+	TestFalse(TEXT("chi non c'è non lascia"), ValdorsoCompagnia::Lascia(Tutte, TEXT("Eichi"), NuovoCapo, bSciolta));
+	TArray<FString> Chi;
+	TestFalse(TEXT("solo il capo scioglie"), ValdorsoCompagnia::Sciogli(Tutte, TEXT("Colono4"), Chi));
+	TestTrue(TEXT("il capo scioglie"), ValdorsoCompagnia::Sciogli(Tutte, TEXT("Alberhed"), Chi));
+	TestEqual(TEXT("c'erano in quattro"), Chi.Num(), 4);
+	TestEqual(TEXT("nessuna compagnia resta"), Tutte.Compagnie.Num(), 0);
+	TestEqual(TEXT("la prossima è la n. 2"), ValdorsoCompagnia::Firma(Tutte, TEXT("Eichi"), 2000), 2);
+	TestTrue(TEXT("l'ultimo che lascia la scioglie"), ValdorsoCompagnia::Lascia(Tutte, TEXT("Eichi"), NuovoCapo, bSciolta) && bSciolta);
+
+	const TArray<int32> Tre = ValdorsoCompagnia::Parti(100, 3);
+	TestEqual(TEXT("tre parti"), Tre.Num(), 3);
+	TestTrue(TEXT("34, 33, 33: quello che avanza al capo"), Tre.Num() == 3 && Tre[0] == 34 && Tre[1] == 33 && Tre[2] == 33);
+	TestTrue(TEXT("le parti fanno il totale"), Tre.Num() == 3 && Tre[0] + Tre[1] + Tre[2] == 100);
+	TestEqual(TEXT("niente monete, niente parti"), ValdorsoCompagnia::Parti(0, 3).Num(), 0);
+	TestEqual(TEXT("nessuno, niente parti"), ValdorsoCompagnia::Parti(50, 0).Num(), 0);
 	return true;
 }
 

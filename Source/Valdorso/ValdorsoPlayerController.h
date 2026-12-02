@@ -96,6 +96,10 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Valdorso")
 	TObjectPtr<class UValdorsoGildaComponent> Gilda;
 
+	/** (02/12, v0.2.8) La compagnia del colono: il patto, i compagni, gli inviti (ValdorsoCompagnia.h). */
+	UPROPERTY(VisibleAnywhere, Category = "Valdorso")
+	TObjectPtr<class UValdorsoCompagniaComponent> Compagnia;
+
 	/** (10/11, v0.1.4) La finestra dello staff (F9) e i suoi permessi (ValdorsoStaff.h). */
 	UPROPERTY(VisibleAnywhere, Category = "Valdorso")
 	TObjectPtr<class UValdorsoStaffComponent> Staff;

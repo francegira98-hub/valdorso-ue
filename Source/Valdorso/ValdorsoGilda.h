@@ -107,8 +107,12 @@ public:
 	/** Lucia apre il bancone (Chi e' Lucia: il colono deve restarle vicino). */
 	void ApriBancone(AActor* Lucia);
 
-	/** Una preda di quella specie uccisa da Cacciatore (il corpo del colono): avanzano le sue cacce. */
+	/** Una preda di quella specie uccisa da Cacciatore (il corpo del colono): avanzano le sue cacce.
+	 *  (02/12, v0.2.8) In compagnia avanzano anche quelle del capo, se e' vicino (ValdorsoCompagnia.h). */
 	static void Preda(AActor* Cacciatore, FName Specie);
+
+	/** (02/12, v0.2.8) Server: vero se il colono e' al bancone di Lucia (la compagnia si firma li': ValdorsoCompagnia.h). */
+	bool VicinoAlBancone() const { return AlBancone(); }
 
 	/** Il colono lascia la valle: i fogli solo prenotati tornano sulla bacheca (la prenotazione e' di mezz'ora, e da
 	 *  fuori non scadrebbe). Quelli assegnati restano suoi. */
@@ -173,6 +177,8 @@ private:
 	bool AllaBacheca() const;
 	bool AlBancone() const;
 	void Avvisa(const FText& Testo, float Secondi = 3.f) const;
+	/** Server: (02/12) la preda conta per le cacce di quel giocatore (lui o il capo della sua compagnia). */
+	static void PredaDi(APlayerController* Controllore, FName Specie);
 	/** Server: (10/11) dice allo staff della Gilda e al capo gilda che questo colono e' pronto a salire. */
 	void AvvisaChiNomina() const;
 	void Annota(const FString& Cosa) const;

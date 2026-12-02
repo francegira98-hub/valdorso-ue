@@ -7,6 +7,7 @@
 #include "SValdorsoScheda.h"
 #include "ValdorsoCrescita.h"
 #include "ValdorsoGilda.h"
+#include "ValdorsoCompagnia.h"
 #include "ValdorsoStaff.h"
 #include "GameFramework/Character.h"
 #include "ValdorsoMovementComponent.h"
@@ -108,6 +109,8 @@ AValdorsoPlayerController::AValdorsoPlayerController()
 	Aggancio = CreateDefaultSubobject<UValdorsoAggancioComponent>(TEXT("Aggancio"));
 	// (10/11, v0.1.4) la Gilda: punti e incarichi (ValdorsoGilda.h)
 	Gilda = CreateDefaultSubobject<UValdorsoGildaComponent>(TEXT("Gilda"));
+	// (02/12, v0.2.8) la compagnia: il patto alla Gilda, i compagni, gli inviti (ValdorsoCompagnia.h)
+	Compagnia = CreateDefaultSubobject<UValdorsoCompagniaComponent>(TEXT("Compagnia"));
 	// (10/11) la finestra dello staff, F9 (ValdorsoStaff.h)
 	Staff = CreateDefaultSubobject<UValdorsoStaffComponent>(TEXT("Staff"));
 	// (10/11, scheletro della v0.1.5) le abilita' e la scheda del personaggio, K (ValdorsoCrescita.h)
@@ -1986,6 +1989,11 @@ void AValdorsoPlayerController::FaiNascere(const FString& Id)
 	ValdorsoRegistroEventi::Annota(TEXT("Entra"), GetPawn(), nullptr, GetPawn()->GetActorLocation());
 	// (11/11, v0.1.7) i riti: la prima ora nella valle, l'anno e un giorno (ValdorsoRiti.h)
 	ValdorsoRiti::Entra(this, Dati->Registro.FirmatoIl);
+	// (02/12, v0.2.8) la sua compagnia, se ne ha una (ValdorsoCompagnia.h)
+	if (Compagnia)
+	{
+		Compagnia->Aggiorna();
+	}
 	GetWorldTimerManager().SetTimer(TimerSalvataggio, this, &AValdorsoPlayerController::SalvaPersonaggio, 60.f, true);
 }
 
