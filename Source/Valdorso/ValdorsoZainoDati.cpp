@@ -84,7 +84,9 @@ namespace ValdorsoZaino
 		if (Id == FName(TEXT("Chiave_Caserma")) || Id == FName(TEXT("Chiave_Torri")) || Id == FName(TEXT("Chiave_Prigione")) || Id == FName(TEXT("Chiave_Passo"))
 			|| Id == FName(TEXT("Chiave_Porta"))
 			// (20/11, v0.2.7.1) e la chiave della camera della locanda: Bruno se la riprende dallo zaino
-			|| Id.ToString().StartsWith(TEXT("Chiave_Camera_")))
+			|| Id.ToString().StartsWith(TEXT("Chiave_Camera_"))
+			// (03/12, v0.2.8) e quella dell'osteria di posta
+			|| Id.ToString().StartsWith(TEXT("Chiave_Osteria_")))
 		{
 			return false;
 		}

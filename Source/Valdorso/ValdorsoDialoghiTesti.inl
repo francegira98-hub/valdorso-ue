@@ -801,6 +801,15 @@ namespace
 			.Scelta(TEXT("Ci ripenso."), TEXT("ancora"))
 			.Scelta(TEXT("(la locanda: non hai le monete)"), TEXT("camera_soldi")).SceltaVisibileSe(TEXT("MiliziaMai"));
 
+		// (03/12, v0.2.8 voce 13) una camera sola alla volta: chi ha la chiave dell'osteria di posta prima la rende là
+		D.Nodo(TEXT("camera_altrove"), {
+			TEXT("(Bruno guarda la chiave che ti spunta dalla bisaccia: ferro nero, uno spago, un pezzo di corno.)"),
+			TEXT("Quella è dell'osteria di posta, la riconosco da qui. Un letto ce l'hai già, fuori dalle mura: due non te ne do, che di schiena ne hai una sola."),
+			TEXT("Rendila a Gemma, o aspetta che la notte finisca. Poi torna, e ti do una camera vera."),
+			})
+			.Scelta(TEXT("Va bene, Bruno."), TEXT("congedo"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
 		D.Nodo(TEXT("camera_presa"), {
 			TEXT("(Bruno sfila una chiave dal mazzo e te la fa scivolare sul bancone.)"),
 			TEXT("Di sopra, il numero è sulla targhetta e sulla porta. Fino a domani a quest'ora è casa tua. Si dorme, si russa piano e si lascia il letto come lo si è trovato."),
@@ -822,7 +831,9 @@ namespace
 			TEXT("Due Lucio, ho detto, e lì non li vedo. Non ti preoccupare: la camerata sotto il tetto è di tutti, e ci si dorme bene lo stesso. Torna quando hai lavorato."),
 			})
 			.Scelta(TEXT("Vado in camerata, allora."), TEXT("buonanotte"))
-			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			// (03/12) qui e non nel nodo "camera": un nodo ha al massimo quattro risposte
+			.Scelta(TEXT("(la locanda: hai già una camera all'osteria)"), TEXT("camera_altrove")).SceltaVisibileSe(TEXT("MiliziaMai"));
 
 		D.Nodo(TEXT("camera_piena"), {
 			TEXT("(Bruno alza il mazzo: i chiodi sono tutti vuoti.)"),
@@ -2256,6 +2267,146 @@ namespace
 		return D;
 	}
 
+	/** (03/12, v0.2.8 voce 13) Gemma, l'ostessa dell'osteria di posta, fuori dalle mura sulla strada: spiccia, di poche
+	 *  parole, abituata ai carrettieri. Tre camere a meta' prezzo (ValdorsoLocanda.h: OsteriaCamera, OsteriaRendi), una
+	 *  camerata e il fienile. Il nome e' provvisorio (da confermare con Fra o con la chat Cronache): l'Id resta "Ostessa". */
+	FValdorsoDialogo DialoghiOstessa()
+	{
+		FValdorsoDialogo D;
+		D.Id = TEXT("Ostessa");
+		D.NomeBreve = TEXT("Gemma");
+		D.Titolo = TEXT("Gemma, l'ostessa della posta");
+		D.Inizio = TEXT("primo");
+		D.Ritorno = TEXT("ritorno");
+
+		D.Nodo(TEXT("primo"), {
+			TEXT("(Una donna dalle braccia forti taglia il pane contro il petto, senza guardare il coltello. Guarda te, invece: gli stivali, poi la faccia.)"),
+			TEXT("Fango fino al ginocchio e niente carro. A piedi, dunque. Entra e chiudi, che il fuoco costa."),
+			TEXT("Questa è la posta: qui si fermano i muli, i carrettieri e chi trova le porte del villaggio chiuse. Si mangia quello che c'è e si dorme dove c'è posto. Che ti serve?"),
+			})
+			.Scelta(TEXT("Un letto per la notte."), TEXT("dormire"))
+			.Scelta(TEXT("Che posto è, questo?"), TEXT("osteria"))
+			.Scelta(TEXT("Niente. Riprendo la strada."), TEXT("congedo"));
+
+		D.Nodo(TEXT("ritorno"), {
+			TEXT("(Gemma alza il mento, senza smettere di lavorare.)"),
+			TEXT("Ancora tu. Bene: chi torna vuol dire che non l'ho avvelenato. Letto, o due parole?"),
+			})
+			.Scelta(TEXT("Un letto per la notte."), TEXT("dormire"))
+			.Scelta(TEXT("Due parole."), TEXT("ancora"))
+			.Scelta(TEXT("Passavo soltanto."), TEXT("congedo"));
+
+		D.Nodo(TEXT("ancora"), {
+			TEXT("(Gemma si asciuga le mani nel grembiule.)"),
+			TEXT("Di' pure. Ma svelto, che la minestra non si gira da sola."),
+			})
+			.Scelta(TEXT("Che posto è, questo?"), TEXT("osteria"))
+			.Scelta(TEXT("E la locanda di Bruno, dentro le mura?"), TEXT("bruno"))
+			.Scelta(TEXT("Mi serve un letto."), TEXT("dormire"))
+			.Scelta(TEXT("Basta così. Ti lascio lavorare."), TEXT("congedo"));
+
+		D.Nodo(TEXT("osteria"), {
+			TEXT("Un'osteria di posta. Di qua la sala, di là la stalla, sopra si dorme. La strada passa davanti alla porta e prima o poi ci porta tutti: chi sale al passo, chi ne scende, chi non sa ancora dove va."),
+			TEXT("I muli stanno nelle poste e bevono alla vasca di fuori. Tu i piedi li asciughi al fuoco, non sul mio tavolo."),
+			TEXT("Non è bella. È asciutta, è calda e costa poco. A chi viaggia basta."),
+			})
+			.Scelta(TEXT("E la locanda di Bruno?"), TEXT("bruno"))
+			.Scelta(TEXT("Mi serve un letto."), TEXT("dormire"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Riprendo la strada."), TEXT("congedo"));
+
+		D.Nodo(TEXT("bruno"), {
+			TEXT("(Per la prima volta, Gemma quasi sorride.)"),
+			TEXT("Bruno dice che la sua è l'unica locanda della valle. Ha ragione: questa è un'osteria. Lui ha le lenzuola che sanno di farina, io ho la paglia fresca e il prezzo giusto."),
+			TEXT("Quando le sue camere sono piene manda la gente da me. Quando da me arriva uno con la borsa pesante e la puzza sotto il naso, lo mando da lui. Andiamo d'accordo così."),
+			})
+			.Scelta(TEXT("Mi serve un letto."), TEXT("dormire"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Riprendo la strada."), TEXT("congedo"));
+
+		D.Nodo(TEXT("dormire"), {
+			TEXT("Di sopra c'è la camerata: brande di paglia, non si paga, e chi russa lo sveglia il vicino. Sopra la stalla c'è il fieno: ci dormono i carrettieri, per stare vicino alle bestie."),
+			TEXT("Poi ho tre camere con la porta e la chiave. Quelle si pagano. Poco, ma si pagano."),
+			})
+			.Scelta(TEXT("Vado su in camerata. Buonanotte."), TEXT("buonanotte"))
+			.Scelta(TEXT("Parlami delle camere."), TEXT("camera"))
+			.Scelta(TEXT("Prima ho qualche domanda."), TEXT("ancora"));
+
+		D.Nodo(TEXT("camera"), {
+			TEXT("(Gemma tira fuori dalla tasca del grembiule tre chiavi di ferro nero, ognuna legata a un pezzo di corno.)"),
+			TEXT("Un Lucio a notte. Da Bruno ne paghi due e hai lo scrittoio: qui hai un letto, un baule e una porta che si chiude. La chiave è tua fino a domani a quest'ora, poi torna in questa tasca."),
+			TEXT("Se resti, paghi un'altra notte prima che scada."),
+			})
+			.Scelta(TEXT("Prendo una camera. (1 Lucio)"), TEXT("camera_presa"), TEXT("OsteriaCamera"))
+			.Scelta(TEXT("Ti rendo la chiave."), TEXT("camera_resa"), TEXT("OsteriaRendi"))
+			.Scelta(TEXT("Ci ripenso."), TEXT("ancora"))
+			.Scelta(TEXT("(l'osteria: non hai le monete)"), TEXT("camera_soldi")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("camera_presa"), {
+			TEXT("(Gemma ti mette la chiave in mano e te la chiude nel pugno.)"),
+			TEXT("Di sopra, in fondo al corridoio. Le tacche sul corno sono il numero: lo stesso che c'è sulla porta. Fino a domani a quest'ora è tua. Gli stivali fuori dal letto."),
+			})
+			.Scelta(TEXT("Grazie. Buonanotte."), TEXT("congedo"))
+			.Scelta(TEXT("Grazie. Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("(l'osteria: tutto pieno)"), TEXT("camera_piena")).SceltaVisibileSe(TEXT("MiliziaMai"))
+			.Scelta(TEXT("(l'osteria: un'altra notte)"), TEXT("camera_ancora")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("camera_ancora"), {
+			TEXT("(Gemma fa sparire la moneta nel grembiule.)"),
+			TEXT("Un'altra notte, stessa porta. Se ti fermi ancora ti metto a spaccare legna."),
+			})
+			.Scelta(TEXT("Grazie, Gemma."), TEXT("congedo"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("camera_soldi"), {
+			TEXT("(Gemma guarda la tua mano vuota e torna al pane.)"),
+			TEXT("Un Lucio, e non ce l'hai. Non fa niente: la camerata è di tutti e il fieno pure. Nessuno dorme per strada, davanti a casa mia."),
+			})
+			.Scelta(TEXT("Vado in camerata, allora."), TEXT("buonanotte"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("(l'osteria: hai già una camera da Bruno)"), TEXT("camera_altrove")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("camera_piena"), {
+			TEXT("(Gemma rovescia la tasca del grembiule: vuota.)"),
+			TEXT("Tre camere, tre chiavi in giro. Stanotte c'è la camerata, o il fieno. Oppure provi da Bruno, se le porte sono ancora aperte."),
+			})
+			.Scelta(TEXT("Vado in camerata, allora."), TEXT("buonanotte"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("camera_resa"), {
+			TEXT("(Gemma conta le tacche sul corno e rimette la chiave in tasca.)"),
+			TEXT("A posto. La moneta resta a me: la notte l'hai comprata intera, se ne usi mezza è affar tuo."),
+			})
+			.Scelta(TEXT("Giusto. Buona giornata."), TEXT("congedo"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("(l'osteria: non hai una camera)"), TEXT("camera_nessuna")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("camera_nessuna"), {
+			TEXT("Quale chiave? Le mie le conosco una per una, e tu non ne hai."),
+			})
+			.Scelta(TEXT("Allora ne prendo una. (1 Lucio)"), TEXT("camera_presa"), TEXT("OsteriaCamera"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("camera_altrove"), {
+			TEXT("(Gemma indica col coltello la targhetta di legno che ti pende dalla cintura.)"),
+			TEXT("Quella è una chiave di Bruno. Hai già un letto dentro le mura, e pure migliore del mio. Due non te ne do."),
+			TEXT("Rendigliela, o aspetta che la notte finisca. Poi ne riparliamo."),
+			})
+			.Scelta(TEXT("Va bene."), TEXT("congedo"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("buonanotte"), {
+			TEXT("Buonanotte. La scala è lungo il muro. E se di notte senti ragliare, non è un fantasma: è il mulo del Rosso, che sogna."),
+			}).Fine();
+
+		D.Nodo(TEXT("congedo"), {
+			TEXT("Va'. La strada è quella, in tutti e due i versi."),
+			TEXT("(Gemma è già tornata al suo pane.)"),
+			}).Fine();
+
+		return D;
+	}
+
 	TArray<FValdorsoDialogo> DialoghiScritti()
 	{
 		TArray<FValdorsoDialogo> Tutti;
@@ -2280,6 +2431,8 @@ namespace
 		Tutti.Add(DialoghiSibilla());
 		// (14/11, v0.2.4) l'arresto delle guardie
 		Tutti.Add(DialoghiArresto());
+		// (03/12, v0.2.8 voce 13) l'ostessa dell'osteria di posta
+		Tutti.Add(DialoghiOstessa());
 		return Tutti;
 	}
 
@@ -2344,6 +2497,11 @@ namespace
 		{ TEXT("Arresto"), 0, TEXT("Circolare. La Corona ti guarda.") },
 		{ TEXT("Arresto"), 1, TEXT("Tieni le mani a posto, stasera.") },
 		{ TEXT("Arresto"), 2, TEXT("Di notte le guardie hanno il sonno leggero.") },
+		// (03/12, v0.2.8 voce 13) l'ostessa dell'osteria di posta
+		{ TEXT("Ostessa"), 0, TEXT("Se entri, chiudi la porta. Se resti fuori, non star li' impalato.") },
+		{ TEXT("Ostessa"), 0, TEXT("I muli alla vasca, i piedi al fuoco. In quest'ordine.") },
+		{ TEXT("Ostessa"), 1, TEXT("Le porte del villaggio chiudono presto. La mia no.") },
+		{ TEXT("Ostessa"), 2, TEXT("Piano sulla scala, che di sopra dormono.") },
 	};
 
 }

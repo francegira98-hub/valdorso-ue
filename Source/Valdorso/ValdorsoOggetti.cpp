@@ -312,6 +312,16 @@ namespace
 		C.Add(OggDaLeggere(OggRicordo(TEXT("Chiave_Camera_5"), TEXT("Chiave della camera 5"),
 			TEXT("Di ferro, con una targhetta di legno: il numero 5 inciso a fuoco. Apre la camera 5 della Locanda di Bruno, finche' la notte e' pagata."), 0.2f),
 			TEXT("La chiave della camera 5: la porta, di sopra alla locanda, si apre per te.")));
+		// (03/12, v0.2.8 voce 13) le tre camere dell'osteria di posta: le da' l'ostessa, per una notte
+		C.Add(OggDaLeggere(OggRicordo(TEXT("Chiave_Osteria_1"), TEXT("Chiave dell'osteria, camera 1"),
+			TEXT("Di ferro nero, legata con uno spago a un pezzo di corno: una tacca sola. Apre la camera 1 dell'osteria di posta, finche' la notte e' pagata."), 0.2f),
+			TEXT("La chiave della camera 1: la porta, di sopra all'osteria, si apre per te.")));
+		C.Add(OggDaLeggere(OggRicordo(TEXT("Chiave_Osteria_2"), TEXT("Chiave dell'osteria, camera 2"),
+			TEXT("Di ferro nero, legata con uno spago a un pezzo di corno: due tacche. Apre la camera 2 dell'osteria di posta, finche' la notte e' pagata."), 0.2f),
+			TEXT("La chiave della camera 2: la porta, di sopra all'osteria, si apre per te.")));
+		C.Add(OggDaLeggere(OggRicordo(TEXT("Chiave_Osteria_3"), TEXT("Chiave dell'osteria, camera 3"),
+			TEXT("Di ferro nero, legata con uno spago a un pezzo di corno: tre tacche. Apre la camera 3 dell'osteria di posta, finche' la notte e' pagata."), 0.2f),
+			TEXT("La chiave della camera 3: la porta, di sopra all'osteria, si apre per te.")));
 
 		// (11/11, v0.1.7) la grotta del nord: il piccone per la frana, le monete e il pugnale dei nani, la storia di Lucia
 		C.Add(OggSemplice(TEXT("Piccone"), TEXT("Piccone"),
@@ -984,7 +994,8 @@ namespace
 		}
 		// (16/11, v0.2.6) le chiavi: l'anello, il fusto e i denti (quella della porta grande con la corona)
 		else if (N == TEXT("Chiave_Torri") || N == TEXT("Chiave_Porta") || N == TEXT("Chiave_Caserma")
-			|| N == TEXT("Chiave_Prigione") || N == TEXT("Chiave_Passo") || N.StartsWith(TEXT("Chiave_Camera_")))
+			|| N == TEXT("Chiave_Prigione") || N == TEXT("Chiave_Passo") || N.StartsWith(TEXT("Chiave_Camera_"))
+			|| N.StartsWith(TEXT("Chiave_Osteria_")))
 		{
 			L.Add(OggCerchio(-0.5f, 0.f, 0.28f, 14));
 			L.Add(OggLinea({ { -0.22f, 0.f }, { 0.8f, 0.f } }));

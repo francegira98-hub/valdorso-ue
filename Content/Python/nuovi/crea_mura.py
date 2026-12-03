@@ -26,6 +26,7 @@
 # Tutti i pezzi nuovi delle mura sono della fase 3 (etichetta "ValdorsoFase 3-0"); il tempio ha le sue fasi.
 # Se Unreal specchia la Y (come con la grotta del nord), lo si vede dalla prova degli assi e si corregge da solo
 # (scala Y = -1 sui modelli). Le Z: dal terreno, con il pezzo affondato di 40 cm (la scarpa copre i salti).
+#   "Mura: 15. l'osteria di posta"       (02/12, v0.2.8) vedi piu' sotto, prima di fai_osteria (15b: nello stesso posto).
 # Resoconto in Saved/Claude/mura_rapporto_<voce>.txt (assi, mura, tempio, indietro). Dopo: "PNG: panche, letti e porte" (i PNG imparano le porte nuove).
 
 import json
@@ -3650,6 +3651,663 @@ def fai_texture(accese=True):
               else ("SPENTE", "13. texture vere degli interni e pietra da castello")))
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# (02/12, v0.2.8 voce 13) L'OSTERIA DI POSTA, fuori dalle mura sulla strada (Design: 6 brande, 3 camere, stalla dei
+# muli e fienile; piu' economica e rude). Il modello e' della chat 3D (SM_Osteria_Posta, consegna del 16/11, in
+# V:/Texture/valdorso/locande; dati in Valdorso_locande.json). Voci del menu:
+#   "Mura: 15. l'osteria di posta (dove guardo adesso)"   il CENTRO dell'osteria va sul punto di prato che sta in mezzo
+#                                          allo schermo; la porta e il portone della stalla guardano verso la
+#                                          telecamera. Quindi: ci si mette in volo sopra la strada, si guarda il prato
+#                                          dove la si vuole (dall'alto, in diagonale) e si lancia.
+#   "Mura: 15b. rifai l'osteria nello stesso posto"       come sopra, ma nel posto dell'ultima volta (Saved/Claude/
+#                                          osteria_posto.json): serve quando cambia lo script, non il posto.
+# Che cosa fa: toglie gli alberi del bosco sotto l'edificio e davanti (li segna in Saved/Claude/osteria_alberi.json: al
+# lancio dopo li rimette, cosi' se l'osteria si sposta il prato di prima riha i suoi alberi), appoggia il pavimento 4 cm
+# sopra il punto piu' alto del prato sotto i muri, mette porta, portone, porte delle camere, letti, bauli, due tavoli
+# con le panche e le luci. E' di tutte le fasi del villaggio (non ha l'etichetta di una fase).
+# (03/12) Mette anche l'ostessa dietro il bancone (PNG con il dialogo "Ostessa") e chiude a chiave le tre camere.
+# NON fa ancora: l'erba sotto il pavimento
+# (la maschera T_SenzaErba), i gradini se il prato scende davanti alla porta (lo scrive nel resoconto).
+OSTERIA = "ValdorsoOsteriaPosta"
+OSTERIA_NOME = "Osteria_di_posta"
+OSTERIA_CARTELLA = "Valle/Osteria di posta"
+OSTERIA_POSTO = "osteria_posto.json"
+OSTERIA_ALBERI = "osteria_alberi.json"
+OSTERIA_CONTORNO = "Valdorso_osteria_contorno.json"   # (02/12 notte) insegna, abbeveratoio, palo dei muli (chat 3D)
+OSTERIA_MARGINE = 600.0        # cm senza alberi intorno ai muri (dietro e ai lati)
+OSTERIA_DAVANTI = 1000.0       # cm senza alberi davanti (verso la strada)
+# (03/12) il C++ ora ha gli oggetti Chiave_Osteria_1..3 e l'ostessa che li da' (ValdorsoLocanda.h): le camere si chiudono
+OSTERIA_CHIAVI = True
+OSTERIA_OSTESSA = ("Ostessa", "Gemma, l'ostessa della posta")     # Id del dialogo e nome nell'Outliner (nome provvisorio)
+# (04/12) L'OSTERIA RIFATTA dalla chat 3D (zip Valdorso-osteria-nuova-04-12, dopo il «sembra una scuola» di Fra): pianta
+# non piu' rettangolare (corpo x -950..100, stalla x 100..950 piu' bassa, portico davanti, legnaia dietro), sala con i
+# tavoli, l'oste e le luci nei dati (sala_arredi), camerata da 4 brande, tre camere (grande, 2, 3), e il CORTILE con la
+# staccionata, il cancello, il pozzo e il resto (cortile.pezzi). Insegna, abbeveratoio e palo ora stanno nel cortile:
+# Valdorso_osteria_contorno.json si legge solo se nei dati il cortile non c'e'.
+# Le chiavi: camera «grande» = Chiave_Osteria_1, «2» = _2, «3» = _3 (la camerata resta aperta).
+OSTERIA_CAMERE = {"grande": 1, "1": 1, "2": 2, "3": 3}
+OSTERIA_MASCHERA = (-12247.0, 18570.0, -174.2)      # il posto per cui e' dipinta la macchia in T_SenzaErba.png (x, y, yaw)
+OSTERIA_OSTE = (-550.0, 255.0, -90.0)      # se i dati non lo dicono: dietro il bancone, guarda la sala
+# le luci che i dati non hanno (di sopra e nella stalla); quelle della sala vengono da sala_arredi.luci_cm
+OSTERIA_LUCI = (("stalla", (500.0, 0.0, 240.0)), ("camerata", (-600.0, -260.0, 324.0 + 190.0)),
+                ("corridoio", (-500.0, -10.0, 324.0 + 190.0)))
+
+
+def file_claude(nome):
+    cartella = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Claude")
+    os.makedirs(cartella, exist_ok=True)
+    return os.path.join(cartella, nome)
+
+
+def punto_guardato(mondo):
+    """Il punto di paesaggio in mezzo allo schermo dell'editor: (punto, posizione della telecamera) o (None, motivo).
+    Si cammina lungo lo sguardo a passi di 5 metri finche' si finisce sotto il prato, poi si stringe."""
+    ok, pos, rot = camera_editor()
+    if not ok or pos is None or rot is None:
+        return None, "non riesco a leggere la telecamera dell'editor"
+    p, y = math.radians(rot.pitch), math.radians(rot.yaw)
+    d = (math.cos(p) * math.cos(y), math.cos(p) * math.sin(y), math.sin(p))
+    if d[2] > -0.17:
+        return None, "la telecamera guarda troppo in piano (%.0f gradi): guarda il prato dall'alto, in diagonale" % rot.pitch
+
+    def sopra(t):
+        """Di quanti cm lo sguardo, dopo t cm, sta sopra il prato (None = li' non c'e' paesaggio)."""
+        x, yy, z = pos.x + d[0] * t, pos.y + d[1] * t, pos.z + d[2] * t
+        q = terreno(mondo, x, yy, z)
+        return None if q is None else z - q
+
+    prima_t = None
+    t = 0.0
+    while t <= 400000.0:
+        s = sopra(t)
+        if s is not None:
+            if s <= 0.0:
+                if prima_t is None:
+                    return None, "la telecamera e' sotto il prato"
+                a, b = prima_t, t
+                for _ in range(14):
+                    m = (a + b) / 2.0
+                    sm = sopra(m)
+                    if sm is None or sm > 0.0:
+                        a = m
+                    else:
+                        b = m
+                q = terreno(mondo, pos.x + d[0] * b, pos.y + d[1] * b, pos.z + d[2] * b)
+                if q is None:
+                    return None, "non trovo il prato in mezzo allo schermo"
+                return unreal.Vector(pos.x + d[0] * b, pos.y + d[1] * b, q), pos
+            prima_t = t
+        t += 500.0
+    return None, "in mezzo allo schermo non c'e' il prato (entro 4 km)"
+
+
+def osteria_rimetti_alberi():
+    """Rimette nel bosco gli alberi tolti dal lancio di prima (Saved/Claude/osteria_alberi.json)."""
+    f = file_claude(OSTERIA_ALBERI)
+    if not os.path.exists(f):
+        return
+    try:
+        with open(f, "r", encoding="utf-8") as g:
+            tolti = json.load(g)
+    except Exception as ex:  # noqa: BLE001
+        avviso("osteria: non leggo %s (%s): gli alberi di prima non tornano" % (OSTERIA_ALBERI, ex))
+        return
+    boschi = {}
+    for b in attori.get_all_level_actors():
+        if b and "ValdorsoBosco" in b.get_class().get_name():
+            boschi[b.get_actor_label()] = b
+    per_bosco = {}
+    for r in tolti:
+        per_bosco.setdefault(r.get("bosco"), []).append(r)
+    rimessi = 0
+    for nome, lista in per_bosco.items():
+        b = boschi.get(nome)
+        if b is None:
+            avviso("osteria: non trovo piu' '%s': %d alberi non rimessi" % (nome, len(lista)))
+            continue
+        specie = list(b.get_editor_property("specie"))
+        indice = {}
+        for k, sp in enumerate(specie):
+            mo = sp.get_editor_property("modello")
+            if mo is not None:
+                indice[mo.get_path_name()] = k
+        aggiunte = {}
+        for r in lista:
+            k = indice.get(r.get("modello"))
+            v = r.get("t") or []
+            if k is None or len(v) != 10:
+                continue
+            tr = unreal.Transform(location=unreal.Vector(v[0], v[1], v[2]),
+                                  rotation=unreal.Quat(v[3], v[4], v[5], v[6]).rotator(),
+                                  scale=unreal.Vector(v[7], v[8], v[9]))
+            aggiunte.setdefault(k, []).append(tr)
+        if not aggiunte:
+            continue
+        for k, nuovi in aggiunte.items():
+            dove = list(specie[k].get_editor_property("dove"))
+            dove.extend(nuovi)
+            specie[k].set_editor_property("dove", dove)
+            rimessi += len(nuovi)
+        b.modify()
+        b.set_editor_property("specie", specie)
+        b.ricostruisci()
+    os.remove(f)
+    scrivi("alberi tolti l'altra volta rimessi nel bosco: %d su %d" % (rimessi, len(tolti)))
+
+
+def osteria_togli_alberi(o, yaw0, ingombro):
+    """Toglie dal bosco gli alberi sotto l'osteria e intorno (rettangolo nel sistema del pezzo: ingombro = x0, x1, y0, y1
+    di edificio e cortile, piu' i margini) e li segna nel file."""
+    a = math.radians(yaw0)
+    ca, sa = math.cos(a), math.sin(a)
+    x0, x1 = ingombro[0] - OSTERIA_MARGINE, ingombro[1] + OSTERIA_MARGINE
+    y0, y1 = ingombro[2] - OSTERIA_DAVANTI, ingombro[3] + OSTERIA_MARGINE
+    tolti = []
+    for b in attori.get_all_level_actors():
+        if not b or "ValdorsoBosco" not in b.get_class().get_name():
+            continue
+        c = b.get_actor_location()
+        if math.hypot(c.x - o.x, c.y - o.y) > 75000.0:       # un pezzo di bosco e' 750 x 750 m intorno al suo centro
+            continue
+        specie = list(b.get_editor_property("specie"))
+        cambiato = False
+        for sp in specie:
+            mo = sp.get_editor_property("modello")
+            dove = list(sp.get_editor_property("dove"))
+            resta = []
+            for t in dove:
+                l = t.translation
+                dx, dy = c.x + l.x - o.x, c.y + l.y - o.y
+                lx, ly = dx * ca + dy * sa, -dx * sa + dy * ca
+                if x0 <= lx <= x1 and y0 <= ly <= y1:
+                    q, s = t.rotation, t.scale3d
+                    tolti.append({"bosco": b.get_actor_label(), "modello": mo.get_path_name() if mo is not None else "",
+                                  "t": [l.x, l.y, l.z, q.x, q.y, q.z, q.w, s.x, s.y, s.z]})
+                else:
+                    resta.append(t)
+            if len(resta) != len(dove):
+                sp.set_editor_property("dove", resta)
+                cambiato = True
+        if cambiato:
+            b.modify()
+            b.set_editor_property("specie", specie)
+            b.ricostruisci()
+    if tolti:
+        with open(file_claude(OSTERIA_ALBERI), "w", encoding="utf-8") as g:
+            json.dump(tolti, g)
+    scrivi("alberi del bosco tolti sotto e intorno all'osteria: %d (%.0f m ai lati e dietro, %.0f m davanti)"
+           % (len(tolti), OSTERIA_MARGINE / 100.0, OSTERIA_DAVANTI / 100.0))
+
+
+def fai_osteria(dove_guardo):
+    global CARTELLA
+    f = LOCANDE + "/Valdorso_locande.json"
+    if not os.path.exists(f):
+        avviso("osteria: manca %s" % f)
+        return
+    with open(f, "r", encoding="utf-8-sig") as g:
+        dati = json.load(g)
+    e = dati.get("edifici", {}).get("SM_Osteria_Posta")
+    classe_porta = getattr(unreal, "ValdorsoPorta", None)
+    classe_panca = getattr(unreal, "ValdorsoPanca", None)
+    if not e or classe_porta is None or classe_panca is None:
+        avviso("osteria: mancano i dati di SM_Osteria_Posta o le classi C++ ValdorsoPorta / ValdorsoPanca")
+        return
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    if not any(isinstance(a, unreal.Landscape) for a in attori.get_all_level_actors()):
+        avviso("osteria: nel livello aperto non c'e' il paesaggio. Apri L_Valle.")
+        return
+
+    # 0. il posto: dove guarda la telecamera, o quello dell'ultima volta
+    file_posto = file_claude(OSTERIA_POSTO)
+    if dove_guardo:
+        punto, cam = punto_guardato(mondo)
+        if punto is None:
+            avviso("osteria: %s. Non ho messo niente." % cam)
+            return
+        verso_cam = math.degrees(math.atan2(cam.y - punto.y, cam.x - punto.x))
+        # la porta guarda -Y del pezzo, che nel mondo e' la direzione (yaw - 90): deve essere quella della telecamera
+        yaw0 = round(((verso_cam + 90.0 + 180.0) % 360.0) - 180.0, 1)
+        cx, cy = round(punto.x, 0), round(punto.y, 0)
+        z_vicino = punto.z
+        scrivi("posto scelto con la telecamera: centro (%.0f, %.0f), porta verso %.0f gradi (la telecamera era a %.0f m)"
+               % (cx, cy, verso_cam, math.hypot(cam.x - punto.x, cam.y - punto.y) / 100.0))
+    else:
+        if not os.path.exists(file_posto):
+            avviso("osteria: non c'e' ancora un posto salvato: lancia prima «Mura: 15. l'osteria di posta (dove guardo adesso)»")
+            return
+        with open(file_posto, "r", encoding="utf-8") as g:
+            posto = json.load(g)
+        cx, cy, yaw0 = float(posto["x"]), float(posto["y"]), float(posto["yaw"])
+        z_vicino = float(posto.get("z", 5500.0))
+        scrivi("posto dell'ultima volta: centro (%.0f, %.0f), yaw %.1f" % (cx, cy, yaw0))
+
+    # 1. i pezzi: quelli che ci sono gia' (porte, bauli della locanda di Bruno) si usano, gli altri si importano
+    letto = unreal.load_asset("/Game/Fab/Letto/BP_Letto")
+    classe_letto = letto.generated_class() if letto else None
+    mat = materiali()
+    materiali_interni()
+    nomi = {"SM_Osteria_Posta"}
+    for ar in e["arredi"]:
+        if ar.get("ruolo") == "letto":
+            continue                      # i letti sono i nostri (BP_Letto), come alla locanda di Bruno
+        if ar.get("pezzo"):
+            nomi.add(ar["pezzo"])
+            if ar["pezzo"] in COPERCHI:
+                nomi.add(COPERCHI[ar["pezzo"]][0])
+        if ar.get("coperchio"):
+            nomi.add(ar["coperchio"])
+    # il contorno (insegna, abbeveratoio con l'acqua, palo dei muli): pezzi e posti proposti dalla chat 3D. La porta tra
+    # sala e stalla non si prende da qui: sta gia' negli arredi (Valdorso_locande.json, voce porta_sala_stalla).
+    contorno = []
+    fc = LOCANDE + "/" + OSTERIA_CONTORNO
+    cortile = e.get("cortile", {}).get("pezzi", [])
+    if cortile:
+        for c in cortile:
+            if c.get("pezzo") and "posizione_cm" in c:
+                contorno.append((c.get("nome", c["pezzo"]), c))
+                nomi.add(c["pezzo"])
+    elif os.path.exists(fc):
+        try:
+            with open(fc, "r", encoding="utf-8-sig") as g:
+                dc = json.load(g)
+            for chi, c in sorted(dc.get("posizioni_proposte_nell_osteria", {}).items()):
+                if chi == "porta_sala_stalla" or not c.get("pezzo") or "posizione_cm" not in c:
+                    continue
+                contorno.append((chi, c))
+                nomi.add(c["pezzo"])
+        except Exception as ex:  # noqa: BLE001
+            avviso("osteria: non leggo %s (%s): niente insegna, abbeveratoio e palo" % (OSTERIA_CONTORNO, ex))
+    else:
+        scrivi("(%s non c'e': niente insegna, abbeveratoio e palo dei muli)" % OSTERIA_CONTORNO)
+    gia = {}
+    da_importare = []
+    for n in sorted(nomi):
+        # (04/12) il modello dell'osteria si reimporta sempre (la chat 3D lo ha rifatto), come la locanda di Bruno
+        m = None
+        if n != "SM_Osteria_Posta" and libreria.does_asset_exist("%s/%s" % (PEZZI, n)):
+            m = unreal.load_asset("%s/%s" % (PEZZI, n))
+        if isinstance(m, unreal.StaticMesh):
+            gia[n] = m
+        else:
+            da_importare.append(n)
+    pezzi = {}
+    if da_importare:
+        vecchia = CARTELLA
+        CARTELLA = LOCANDE
+        try:
+            pezzi = importa(da_importare, mat)
+        finally:
+            CARTELLA = vecchia
+    pezzi.update(gia)
+    modello = pezzi.get("SM_Osteria_Posta")
+    if modello is None:
+        avviso("osteria: il modello SM_Osteria_Posta non c'e': niente")
+        return
+    sy = numero_specchio() or 1.0
+
+    def mia(a, nome):
+        a.set_actor_label(nome)
+        a.set_folder_path(OSTERIA_CARTELLA)
+        a.set_editor_property("tags", [unreal.Name(OSTERIA)])
+        return a
+
+    # 2. via le cose messe da un lancio di prima, e gli alberi tolti allora tornano al loro posto
+    tolte = 0
+    for a in attori.get_all_level_actors():
+        if a and a.actor_has_tag(OSTERIA):
+            attori.destroy_actor(a)
+            tolte += 1
+    if tolte:
+        scrivi("tolte %d cose messe prima" % tolte)
+    try:
+        osteria_rimetti_alberi()
+    except Exception as ex:  # noqa: BLE001
+        avviso("osteria: alberi di prima non rimessi (%s)" % ex)
+
+    # 3. la quota: il pavimento 4 cm sopra il punto piu' alto del prato sotto i muri
+    # i muri (per la quota): corpo e stalla insieme stanno in x -950..950, y -400..400; l'ingombro vero (portico,
+    # legnaia, gronde) e il cortile servono per gli alberi e per sapere che cosa c'e' sotto
+    mx, my = 950.0, 400.0
+    ing = dati.get("pezzi", {}).get("SM_Osteria_Posta", {}).get("ingombro_cm", {})
+    ix, iy = ing.get("x", [-1040, 1040]), ing.get("y", [-450, 450])
+    ingombro = [float(ix[0]), float(ix[1]), float(iy[0]), float(iy[1])]
+    for c in cortile:
+        p = c.get("posizione_cm")
+        if p:
+            ingombro = [min(ingombro[0], p[0] - 20.0), max(ingombro[1], p[0] + 20.0),
+                        min(ingombro[2], p[1] - 20.0), max(ingombro[3], p[1] + 20.0)]
+    base = unreal.Vector(cx, cy, 0.0)
+    z_centro = terreno(mondo, cx, cy, z_vicino)
+    if z_centro is None:
+        avviso("osteria: non trovo il prato in (%.0f, %.0f). Non ho messo niente." % (cx, cy))
+        return
+    quote = []
+    for i in range(11):
+        for j in range(5):
+            w = al_mondo(base, yaw0, (-mx + 2.0 * mx * i / 10.0, -my + 2.0 * my * j / 4.0, 0.0))
+            q = terreno(mondo, w.x, w.y, z_centro)
+            if q is not None:
+                quote.append(q)
+    if len(quote) < 40:
+        avviso("osteria: non riesco a misurare il prato sotto i muri (%d punti su 55). Non ho messo niente." % len(quote))
+        return
+    pendenza = max(quote) - min(quote)
+    o = unreal.Vector(cx, cy, max(quote) + 4.0)
+    scrivi("prato sotto l'osteria: da %.0f a %.0f (scende di %.0f cm su 19 x 8 m); pavimento a %.0f"
+           % (min(quote), max(quote), pendenza, o.z))
+    if pendenza > 250.0:
+        avviso("osteria: il prato qui scende di %.1f m: e' troppo in pendenza, meglio un posto piu' piano" % (pendenza / 100.0))
+
+    # 4. gli alberi del bosco sotto e intorno
+    try:
+        osteria_togli_alberi(o, yaw0, ingombro)
+    except Exception as ex:  # noqa: BLE001
+        avviso("osteria: alberi non tolti (%s): da togliere a mano" % ex)
+    # che cos'altro c'e' li' (rocce, lanterne, strade...): lo si scrive, non si tocca
+    a0 = math.radians(yaw0)
+    vicine = []
+    for b in attori.get_all_level_actors():
+        if not b or isinstance(b, unreal.Landscape):
+            continue
+        cn = b.get_class().get_name()
+        if "Landscape" in cn or "ValdorsoBosco" in cn or "Light" in cn or "Fog" in cn or "Sky" in cn or "Volume" in cn:
+            continue
+        bo, be = b.get_actor_bounds(False)
+        if max(be.x, be.y) > 3000.0 or max(be.x, be.y, be.z) < 1.0:
+            continue
+        dx, dy = bo.x - o.x, bo.y - o.y
+        lx, ly = dx * math.cos(a0) + dy * math.sin(a0), -dx * math.sin(a0) + dy * math.cos(a0)
+        r = max(be.x, be.y)
+        if ingombro[0] - r < lx < ingombro[1] + r and ingombro[2] - r < ly < ingombro[3] + r and abs(bo.z - o.z) < 3000.0:
+            vicine.append(b.get_actor_label())
+    if vicine:
+        avviso("osteria: sotto l'edificio o nel cortile ci sono gia': %s (da guardare)" % ", ".join(sorted(set(vicine))[:20]))
+
+    # 5. l'edificio
+    casa = metti_mesh(modello, o, yaw0, OSTERIA_NOME, sy)
+    if casa is None:
+        return
+    mia(casa, OSTERIA_NOME)
+    scrivi("%s: SM_Osteria_Posta a (%.0f, %.0f, %.0f), yaw %.1f" % (OSTERIA_NOME, o.x, o.y, o.z, yaw0))
+    # se il prato scende piu' del metro di fondazione del modello, sotto ci va uno zoccolo di pietra
+    if pendenza > 90.0:
+        cubo = unreal.load_asset("/Engine/BasicShapes/Cube")
+        zc = attori.spawn_actor_from_object(cubo, al_mondo(o, yaw0, (0.0, 0.0, -1.0 - ZOCCOLO_FONDO / 2.0)),
+                                            unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0)) if cubo is not None else None
+        if zc:
+            zc.set_actor_scale3d(unreal.Vector((2.0 * mx + 6.0) / 100.0, (2.0 * my + 6.0) / 100.0, ZOCCOLO_FONDO / 100.0))
+            pietra = mat.get("Pietra")
+            if pietra is not None:
+                zc.get_component_by_class(unreal.StaticMeshComponent).set_material(0, pietra)
+            mia(zc, OSTERIA_NOME + " zoccolo")
+            scrivi("zoccolo di pietra sotto l'osteria (il prato scende piu' di 90 cm)")
+    # il salto davanti alla porta e al portone (se e' alto serve un gradino)
+    for chi, dato in sorted(e.get("ingressi", {}).items()):
+        if not isinstance(dato, dict) or "centro_soglia_cm" not in dato:
+            continue
+        sg = dato["centro_soglia_cm"]
+        w = al_mondo(o, yaw0, (sg[0], sg[1] - 80.0, 0.0))
+        q = terreno(mondo, w.x, w.y, o.z)
+        if q is not None:
+            salto = o.z - q
+            scrivi("davanti all'ingresso «%s» il prato e' %.0f cm sotto il pavimento" % (chi, salto))
+            if salto > 25.0:
+                avviso("osteria: davanti all'ingresso «%s» c'e' un salto di %.0f cm: serve un gradino (o un posto piu' piano)"
+                       % (chi, salto))
+
+    # 6. gli arredi dai dati
+    conti = {}
+    letti_messi = []
+    bauli_messi = []
+    for ar in e["arredi"]:
+        ruolo = ar.get("ruolo")
+        nome = "%s %s" % (OSTERIA_NOME, ar["nome"])
+        dove = al_mondo(o, yaw0, ar["posizione_cm"])
+        yaw = yaw0 + float(ar.get("yaw", 0))
+        a = None
+        coperchio_messo = None
+        try:
+            if ruolo == "porta":
+                mp = pezzi.get(ar.get("pezzo"))
+                if mp is None:
+                    avviso("%s: manca il modello %s" % (nome, ar.get("pezzo")))
+                    continue
+                num = re.search(r"da\s*([+-]?\d+(?:\.\d+)?)\s*a\s*([+-]?\d+(?:\.\d+)?)", str(ar.get("apre", "")))
+                verso = 1 if not num or float(num.group(2)) > float(num.group(1)) else -1
+                # (04/12) la camera sta nel campo "camera" della porta: grande, 2, 3 (la camerata non ha chiave)
+                cam_n = OSTERIA_CAMERE.get(str(ar.get("camera", ""))) if str(ar["nome"]).startswith("porta_camera_") else None
+                chiave = "Chiave_Osteria_%d" % cam_n if OSTERIA_CHIAVI and cam_n else None
+                a = porta_vera(classe_porta, mp, dove, yaw, verso, chiave, nome, sy)
+                if chiave and a is not None:
+                    conti["porte a chiave"] = conti.get("porte a chiave", 0) + 1
+                    letto_c = next((x for x in e["arredi"] if x.get("ruolo") == "letto"
+                                    and str(x.get("camera", "")) == str(ar.get("camera", ""))), None)
+                    if letto_c is not None:
+                        try:
+                            a.set_editor_property("punto_dentro", al_mondo(o, yaw0, letto_c["posizione_cm"]))
+                        except Exception:  # noqa: BLE001
+                            avviso("%s: PuntoDentro non messo: da dentro servirebbe la chiave" % nome)
+            elif ruolo == "letto":
+                if classe_letto is None:
+                    avviso("manca /Game/Fab/Letto/BP_Letto: niente letti")
+                    continue
+                a = metti_letto(classe_letto, mondo, dove, yaw, nome)
+            elif ar.get("pezzo"):
+                mp = pezzi.get(ar["pezzo"])
+                if mp is None:
+                    avviso("%s: manca il modello %s" % (nome, ar["pezzo"]))
+                    continue
+                a = metti_mesh(mp, dove, yaw, nome, sy)
+                cop = COPERCHI.get(ar["pezzo"])
+                if cop is None and ar.get("coperchio"):
+                    su = dati.get("pezzi", {}).get(ar["coperchio"], {}).get("posizione_sulla_cassa_cm", [0.0, 0.0, 0.0])
+                    cop = (ar["coperchio"], (float(su[0]), float(su[1]), float(su[2])))
+                if a and cop and pezzi.get(cop[0]):
+                    c2 = metti_mesh(pezzi[cop[0]], al_mondo(dove, yaw, cop[1]), yaw, nome + " coperchio", sy)
+                    if c2:
+                        mia(c2, nome + " coperchio")
+                        coperchio_messo = c2
+            else:
+                conti["solo il posto (%s)" % ruolo] = conti.get("solo il posto (%s)" % ruolo, 0) + 1
+                continue
+        except Exception as ex:  # noqa: BLE001
+            avviso("%s (%s): %s" % (nome, ruolo, ex))
+            if a is not None:
+                try:
+                    attori.destroy_actor(a)
+                except Exception:  # noqa: BLE001
+                    pass
+            continue
+        if a is None:
+            avviso("non riesco a mettere %s" % nome)
+            continue
+        mia(a, nome)
+        conti[ruolo] = conti.get(ruolo, 0) + 1
+        if ruolo == "letto":
+            letti_messi.append(a)
+        elif ruolo == "baule":
+            bauli_messi.append((a, coperchio_messo))
+    # i bauli che entrano in un letto (il nostro letto e' piu' grande di quello dei dati) si scostano, come da Bruno
+    for cassa, cop in bauli_messi:
+        try:
+            co, ce = ingombro_mesh(cassa)
+            for lt in letti_messi:
+                lo, le = ingombro_mesh(lt)
+                if abs(co.z - lo.z) > 150.0:
+                    continue
+                px = (ce.x + le.x) - abs(co.x - lo.x)
+                py = (ce.y + le.y) - abs(co.y - lo.y)
+                if px <= -6.0 or py <= -6.0:
+                    continue
+                if min(px, py) > 80.0:
+                    avviso("%s e' tutto dentro un letto (%.0f cm): lo lascio, da guardare" % (cassa.get_actor_label(), min(px, py)))
+                    continue
+                if px < py:
+                    sposta = unreal.Vector((px + 6.0) * (1.0 if co.x >= lo.x else -1.0), 0.0, 0.0)
+                else:
+                    sposta = unreal.Vector(0.0, (py + 6.0) * (1.0 if co.y >= lo.y else -1.0), 0.0)
+                for pezzo in (cassa, cop):
+                    if pezzo is not None:
+                        q = pezzo.get_actor_location()
+                        pezzo.set_actor_location(unreal.Vector(q.x + sposta.x, q.y + sposta.y, q.z), False, False)
+                scrivi("  %s staccato dal letto di (%+.0f, %+.0f) cm" % (cassa.get_actor_label(), sposta.x, sposta.y))
+                break
+        except Exception as ex:  # noqa: BLE001
+            avviso("baule e letto: %s" % ex)
+
+    # 6b. il contorno: l'insegna sta sul muro (quota dal pavimento); abbeveratoio e palo stanno fuori, sul prato
+    for chi, c in contorno:
+        nome = "%s %s" % (OSTERIA_NOME, chi)
+        try:
+            mp = pezzi.get(c["pezzo"])
+            if mp is None:
+                avviso("%s: manca il modello %s" % (nome, c["pezzo"]))
+                continue
+            p = c["posizione_cm"]
+            dove = al_mondo(o, yaw0, p)
+            # (04/12) tutti i pezzi del cortile stanno fuori: quelli a quota 0 si appoggiano al prato; l'insegna (285) sta
+            # sul muro, alla quota del pavimento
+            if abs(p[2]) < 1.0:
+                q = terreno(mondo, dove.x, dove.y, o.z)
+                if q is not None:
+                    dove = unreal.Vector(dove.x, dove.y, q)
+                    if o.z - q > 60.0:
+                        scrivi("  %s: li' il prato e' %.0f cm sotto il pavimento" % (chi, o.z - q))
+            if c.get("apre"):
+                # le ante del cancello: porte vere (si aprono), con il verso scritto nei dati
+                num = re.search(r"da\s*([+-]?\d+(?:\.\d+)?)\s*a\s*([+-]?\d+(?:\.\d+)?)", str(c.get("apre", "")))
+                verso = 1 if not num or float(num.group(2)) > float(num.group(1)) else -1
+                a = porta_vera(classe_porta, mp, dove, yaw0 + float(c.get("yaw", 0)), verso, None, nome, sy)
+            else:
+                a = metti_mesh(mp, dove, yaw0 + float(c.get("yaw", 0)), nome, sy)
+            if a:
+                mia(a, nome)
+                conti["cortile"] = conti.get("cortile", 0) + 1
+            if c.get("luce_cm"):
+                lp = al_mondo(o, yaw0, (c["luce_cm"][0], c["luce_cm"][1], 0.0))
+                l = luce_calda(unreal.Vector(lp.x, lp.y, dove.z + float(c["luce_cm"][2])), nome + " luce", LUCE_INTENSITA,
+                               LUCE_RAGGIO_FUORI)
+                if l:
+                    mia(l, nome + " luce")
+                    conti["luce"] = conti.get("luce", 0) + 1
+        except Exception as ex:  # noqa: BLE001
+            avviso("%s: %s" % (nome, ex))
+
+    # 7. la sala (04/12): i posti vengono da sala_arredi. Tavolo e panche sono i nostri (quelli della locanda di Bruno):
+    # - il tavolo lungo (280 x 80) sono due dei nostri 140 x 70 di fila, con una panca per parte ciascuno;
+    # - il tavolo del fuoco (tondo da 90 nei dati) e' il nostro stretto a 80 x 80, con due panche corte da 90;
+    # - il tavolo della nicchia (100 x 70, lungo X) non ha panche: la panca a L e' gia' nel modello.
+    tavolo = unreal.load_asset(LOCANDA_TAVOLO)
+    sala = e.get("sala_arredi", {})
+    centri = {t.get("nome"): t.get("centro_cm") for t in sala.get("tavoli", []) if t.get("centro_cm")}
+    cl = centri.get("tavolo_lungo", [-370.0, -60.0, 0.0])
+    cf = centri.get("tavolo_del_fuoco", [-620.0, -100.0, 0.0])
+    cn = centri.get("tavolo_della_nicchia", [-90.0, -275.0, 0.0])
+    # nome, centro x, centro y, lungo, largo, asse del lato lungo, lunghezza delle panche (0 = niente panche)
+    tavoli = (("tavolo_lungo_1", cl[0], cl[1] - 35.0, 140.0, 70.0, "Y", 140.0),
+              ("tavolo_lungo_2", cl[0], cl[1] + 95.0, 140.0, 70.0, "Y", 140.0),
+              ("tavolo_del_fuoco", cf[0], cf[1], 80.0, 80.0, "Y", 90.0),
+              ("tavolo_della_nicchia", cn[0], cn[1], 100.0, 70.0, "X", 0.0))
+    for nome_t, tx, ty, t_lungo, t_largo, asse, panca_lunga in tavoli:
+        dove = al_mondo(o, yaw0, (tx, ty, 0.0))
+        if isinstance(tavolo, unreal.StaticMesh):
+            bb = tavolo.get_bounding_box()
+            lx, ly = max(bb.max.x - bb.min.x, 1.0), max(bb.max.y - bb.min.y, 1.0)
+            # il lato lungo del modello va lungo l'asse chiesto (del pezzo): se serve si gira di 90
+            lungo_in_x = lx > ly
+            gira_tavolo = (90.0 if lungo_in_x else 0.0) if asse == "Y" else (0.0 if lungo_in_x else 90.0)
+            lungo, corto = max(lx, ly), min(lx, ly)
+            s_lungo, s_corto = min(1.0, t_lungo / lungo), min(1.0, t_largo / corto)
+            scala = unreal.Vector(s_lungo, s_corto, 1.0) if lungo_in_x else unreal.Vector(s_corto, s_lungo, 1.0)
+            ccx, ccy = (bb.min.x + bb.max.x) / 2.0 * scala.x, (bb.min.y + bb.max.y) / 2.0 * scala.y
+            a = attori.spawn_actor_from_object(tavolo, al_mondo(dove, yaw0 + gira_tavolo, (-ccx, -ccy, -bb.min.z)),
+                                               unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 + gira_tavolo))
+            if a:
+                a.set_actor_scale3d(scala)
+                mia(a, "%s %s" % (OSTERIA_NOME, nome_t))
+                conti["tavolo"] = conti.get("tavolo", 0) + 1
+        if panca_lunga <= 0.0:
+            continue
+        for lato, segno in (("ovest", -1.0), ("est", 1.0)):
+            # chi siede guarda il tavolo: il davanti della panca e' la sua +X, quindi quella a est si gira
+            a = attori.spawn_actor_from_class(classe_panca, al_mondo(o, yaw0, (tx + segno * PANCA_DAL_TAVOLO, ty, 0.0)),
+                                              unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 + (180.0 if segno > 0 else 0.0)))
+            if a:
+                a.set_actor_scale3d(unreal.Vector(1.0, panca_lunga / 180.0, 1.0))
+                if "Trave" in mat:
+                    for comp in a.get_components_by_class(unreal.StaticMeshComponent):
+                        comp.set_material(0, mat["Trave"])
+                mia(a, "%s %s panca %s" % (OSTERIA_NOME, nome_t, lato))
+                conti["panca"] = conti.get("panca", 0) + 1
+    if not isinstance(tavolo, unreal.StaticMesh):
+        avviso("osteria: manca %s: la sala ha le panche ma non i tavoli" % LOCANDA_TAVOLO)
+
+    # 8. le luci: quelle della sala e del portico dai dati (fuoco, bancone, nicchia, portico), piu' stalla e di sopra
+    luci = [(str(l.get("cosa", "luce")), tuple(l["cm"])) for l in sala.get("luci_cm", []) if l.get("cm")] + list(OSTERIA_LUCI)
+    for chi, p in luci:
+        try:
+            l = luce_calda(al_mondo(o, yaw0, p), "%s luce %s" % (OSTERIA_NOME, chi), LUCE_INTENSITA, 650.0)
+            if l:
+                mia(l, "%s luce %s" % (OSTERIA_NOME, chi))
+                conti["luce"] = conti.get("luce", 0) + 1
+        except Exception as ex:  # noqa: BLE001
+            avviso("osteria: luce %s non messa (%s)" % (chi, ex))
+
+    # 9. l'ostessa dietro il bancone, girata verso la sala (come Bruno in metti_png.py: l'origine del PNG sta 92 cm
+    # sopra i piedi). Ha l'etichetta dell'osteria, non quella dei PNG: cosi' si sposta con l'osteria e metti_png.py
+    # non la toglie.
+    od = sala.get("oste_dietro_il_bancone", {})
+    op = od.get("in_piedi_cm") or [OSTERIA_OSTE[0], OSTERIA_OSTE[1], 0.0]
+    oste_yaw = float(od.get("yaw", OSTERIA_OSTE[2]))
+    oste = al_mondo(o, yaw0, (op[0], op[1], 0.0))
+    classe_png = getattr(unreal, "ValdorsoPNG", None)
+    if classe_png is None:
+        avviso("osteria: manca la classe C++ ValdorsoPNG: niente ostessa")
+    else:
+        try:
+            png = attori.spawn_actor_from_class(classe_png, unreal.Vector(oste.x, oste.y, oste.z + 92.0),
+                                                unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 + oste_yaw))
+            if png is None:
+                avviso("osteria: non riesco a mettere l'ostessa")
+            else:
+                png.set_editor_property("dialogo", unreal.Name(OSTERIA_OSTESSA[0]))
+                for prop, valore in (("donna", True), ("testa", -1)):
+                    try:
+                        png.set_editor_property(prop, valore)
+                    except Exception as ex:  # noqa: BLE001
+                        avviso("ostessa: non riesco a impostare %s (%s)" % (prop, ex))
+                mia(png, OSTERIA_OSTESSA[1])
+                conti["ostessa"] = 1
+        except Exception as ex:  # noqa: BLE001
+            avviso("osteria: ostessa non messa (%s)" % ex)
+    soglia = e.get("ingressi", {}).get("osteria", {}).get("centro_soglia_cm", [-585, -400, 0])
+    ws = al_mondo(o, yaw0, soglia)
+    with open(file_posto, "w", encoding="utf-8") as g:
+        json.dump({"x": o.x, "y": o.y, "z": o.z, "yaw": yaw0,
+                   "oste": {"x": oste.x, "y": oste.y, "z": oste.z, "yaw": yaw0 + oste_yaw},
+                   "soglia": {"x": ws.x, "y": ws.y, "z": ws.z}}, g, indent=1)
+    scrivi("posto dell'oste (dietro il bancone): (%.0f, %.0f, %.0f); soglia: (%.0f, %.0f)" % (oste.x, oste.y, oste.z, ws.x, ws.y))
+    # 10. (04/12) niente erba sotto l'osteria e nel cortile: la maschera T_SenzaErba (V:/Texture/valdorso/villaggio) ha
+    # la macchia dell'osteria, dipinta da Claude per il posto (-12247, 18570), yaw -174,2; il materiale della valle la
+    # rilegge e l'erba si ricalcola (come per il passo). Se l'osteria si sposta, la macchia va ridipinta.
+    if math.hypot(o.x - OSTERIA_MASCHERA[0], o.y - OSTERIA_MASCHERA[1]) > 100.0 or abs(((yaw0 - OSTERIA_MASCHERA[2] + 180.0) % 360.0) - 180.0) > 2.0:
+        avviso("osteria: il posto e' cambiato: la maschera senza erba e' ancora quella del posto di prima (dillo a Claude)")
+    valle = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()),
+                         "Python", "usati", "crea_materiale_valle.py")
+    try:
+        with open(valle, "r", encoding="utf-8") as g:
+            exec(compile(g.read(), valle, "exec"), {"__name__": "__main__"})
+        unreal.SystemLibrary.execute_console_command(mondo, "grass.FlushCache")
+        scrivi("materiale della valle rifatto (T_SenzaErba con l'osteria) ed erba ricalcolata")
+    except Exception as ex:  # noqa: BLE001
+        avviso("osteria: materiale della valle non rifatto (%s): lanciare a mano usati/crea_materiale_valle.py" % ex)
+    scrivi("messi: " + ", ".join("%s %d" % (k, conti[k]) for k in sorted(conti)))
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    scrivi("FATTO e salvato. Da guardare (e mandare due foto a Claude: una da fuori, una della sala): la porta guarda la "
+           "strada? l'erba esce dal pavimento? Se il posto non va: sposta la telecamera e rilancia «Mura: 15».")
+
+
 try:
     if MODO == "assi":
         fai_assi()
@@ -3681,6 +4339,10 @@ try:
         fai_texture(True)
     elif MODO == "texture_via":
         fai_texture(False)
+    elif MODO == "osteria":
+        fai_osteria(True)
+    elif MODO == "osteria_rifai":
+        fai_osteria(False)
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

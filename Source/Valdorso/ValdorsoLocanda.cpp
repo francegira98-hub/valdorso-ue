@@ -42,6 +42,18 @@ namespace
 		return FDateTime::UtcNow().ToUnixTimestamp();
 	}
 
+	/** (03/12) Chi tiene le chiavi di quella camera: Bruno, o l'ostessa dell'osteria di posta. */
+	FText LocandaOste(int32 Camera)
+	{
+		return ValdorsoLocanda::EDellOsteria(Camera) ? LOCTEXT("OsteOsteria", "Gemma") : LOCTEXT("OsteBruno", "Bruno");
+	}
+
+	/** (03/12) Come si scrive la camera nel registro degli eventi: "camera 2" da Bruno, "osteria, camera 2" all'osteria. */
+	FString LocandaCameraScritta(int32 Camera)
+	{
+		return FString::Printf(TEXT("%scamera %d"), ValdorsoLocanda::EDellOsteria(Camera) ? TEXT("osteria, ") : TEXT(""), ValdorsoLocanda::NumeroSullaPorta(Camera));
+	}
+
 	// --- (02/12, v0.2.8 voce 14) il registro delle camere, sul server ---------------------------------------------
 
 	/** Il registro in memoria e il file da cui viene (se il mondo cambia cartella, per esempio dall'editor, si rilegge). */
@@ -58,12 +70,12 @@ namespace
 	TArray<FValdorsoCameraPresa>& LocandaRegistro(const UWorld* Mondo)
 	{
 		const FString File = LocandaFileRegistro(Mondo);
-		if (File != LocandaRegistroFile || LocandaRegistroCamere.Num() != ValdorsoLocanda::Camere)
+		if (File != LocandaRegistroFile || LocandaRegistroCamere.Num() != ValdorsoLocanda::CamereTutte)
 		{
 			LocandaRegistroFile = File;
 			FString Testo;
 			FFileHelper::LoadFileToString(Testo, *File);
-			LocandaRegistroCamere = ValdorsoLocanda::RegistroDaJson(Testo);
+			LocandaRegistroCamere = ValdorsoLocanda::RegistroDaJson(Testo, ValdorsoLocanda::CamereTutte);
 		}
 		return LocandaRegistroCamere;
 	}
@@ -72,7 +84,7 @@ namespace
 	{
 		const FString File = LocandaFileRegistro(Mondo);
 		IFileManager::Get().MakeDirectory(*FPaths::GetPath(File), true);
-		if (!FFileHelper::SaveStringToFile(ValdorsoLocanda::RegistroInJson(LocandaRegistro(Mondo)), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+		if (!FFileHelper::SaveStringToFile(ValdorsoLocanda::RegistroInJson(LocandaRegistro(Mondo), ValdorsoLocanda::CamereTutte), *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 		{
 			UE_LOG(LogValdorso, Warning, TEXT("[Valdorso] Locanda: non riesco a scrivere il registro delle camere in %s"), *File);
 		}
@@ -114,7 +126,7 @@ namespace
 	bool LocandaTogliChiavi(FValdorsoZaino& Zaino, int32 Tieni)
 	{
 		bool bTolto = false;
-		for (int32 N = 1; N <= ValdorsoLocanda::Camere; ++N)
+		for (int32 N = 1; N <= ValdorsoLocanda::CamereTutte; ++N)
 		{
 			if (N == Tieni)
 			{
@@ -215,8 +227,11 @@ namespace
 					{
 						LocandaSalvaRegistro(Mondo);
 					}
-					LocandaAvvisa(Chi, FText::Format(LOCTEXT("Scaduta", "La notte alla locanda è finita: Bruno si è ripreso la chiave della camera {0}."), FText::AsNumber(Camera)));
-					ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi ? Chi->GetPawn() : nullptr, nullptr, FVector::ZeroVector, FString::Printf(TEXT("camera %d: notte finita"), Camera));
+					LocandaAvvisa(Chi, FText::Format(ValdorsoLocanda::EDellOsteria(Camera)
+						? LOCTEXT("ScadutaOsteria", "La notte all'osteria è finita: {1} si è ripresa la chiave della camera {0}.")
+						: LOCTEXT("Scaduta", "La notte alla locanda è finita: {1} si è ripreso la chiave della camera {0}."),
+						FText::AsNumber(ValdorsoLocanda::NumeroSullaPorta(Camera)), LocandaOste(Camera)));
+					ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi ? Chi->GetPawn() : nullptr, nullptr, FVector::ZeroVector, LocandaCameraScritta(Camera) + TEXT(": notte finita"));
 				}
 			}
 		}
@@ -230,7 +245,7 @@ namespace
 
 	/** La prima camera che nessuno di quelli in gioco ha (0 = tutte prese). (secondo controllo) Conta anche chi ha la
 	 *  notte scaduta ma e' ancora in camera con la chiave: finche' Bruno non se la riprende, la camera e' sua. */
-	int32 LocandaCameraLibera(UWorld* Mondo)
+	int32 LocandaCameraLibera(UWorld* Mondo, bool bOsteria)
 	{
 		TSet<int32> Prese;
 		if (Mondo)
@@ -248,7 +263,9 @@ namespace
 			}
 		}
 		// (02/12, voce 14) e il registro: anche chi non e' in gioco adesso tiene la sua camera finche' la notte vale
-		return ValdorsoLocanda::CameraLibera(LocandaRegistro(Mondo), Prese, LocandaAdesso());
+		// (03/12, voce 13) da Bruno si cerca tra le sue cinque, all'osteria tra le sue tre
+		return ValdorsoLocanda::CameraLibera(LocandaRegistro(Mondo), Prese, LocandaAdesso(),
+			bOsteria ? ValdorsoLocanda::Camere + 1 : 1, bOsteria ? ValdorsoLocanda::CamereTutte : ValdorsoLocanda::Camere);
 	}
 }
 
@@ -256,17 +273,22 @@ namespace ValdorsoLocanda
 {
 	FName ChiaveDellaCamera(int32 Camera)
 	{
+		if (EDellOsteria(Camera))
+		{
+			return FName(*FString::Printf(TEXT("Chiave_Osteria_%d"), NumeroSullaPorta(Camera)));
+		}
 		return Camera >= 1 && Camera <= Camere ? FName(*FString::Printf(TEXT("Chiave_Camera_%d"), Camera)) : FName();
 	}
 
 	bool EChiaveDiCamera(FName Id)
 	{
-		return Id.ToString().StartsWith(TEXT("Chiave_Camera_"));
+		const FString Nome = Id.ToString();
+		return Nome.StartsWith(TEXT("Chiave_Camera_")) || Nome.StartsWith(TEXT("Chiave_Osteria_"));
 	}
 
-	int32 CameraLibera(const TArray<FValdorsoCameraPresa>& Registro, const TSet<int32>& DiChiGioca, int64 Adesso)
+	int32 CameraLibera(const TArray<FValdorsoCameraPresa>& Registro, const TSet<int32>& DiChiGioca, int64 Adesso, int32 Da, int32 A)
 	{
-		for (int32 N = 1; N <= Camere; ++N)
+		for (int32 N = FMath::Max(1, Da); N <= FMath::Min(A, CamereTutte); ++N)
 		{
 			const bool bNelRegistro = Registro.IsValidIndex(N - 1) && !Registro[N - 1].Chi.IsEmpty() && Registro[N - 1].FinoUtc > Adesso;
 			if (!bNelRegistro && !DiChiGioca.Contains(N))
@@ -277,10 +299,11 @@ namespace ValdorsoLocanda
 		return 0;
 	}
 
-	FString RegistroInJson(const TArray<FValdorsoCameraPresa>& Registro)
+	FString RegistroInJson(const TArray<FValdorsoCameraPresa>& Registro, int32 Quante)
 	{
+		Quante = FMath::Clamp(Quante, 1, CamereTutte);
 		TArray<TSharedPtr<FJsonValue>> Righe;
-		for (int32 N = 1; N <= Camere; ++N)
+		for (int32 N = 1; N <= Quante; ++N)
 		{
 			TSharedRef<FJsonObject> Riga = MakeShared<FJsonObject>();
 			Riga->SetNumberField(TEXT("camera"), N);
@@ -298,10 +321,10 @@ namespace ValdorsoLocanda
 		return Testo;
 	}
 
-	TArray<FValdorsoCameraPresa> RegistroDaJson(const FString& Testo)
+	TArray<FValdorsoCameraPresa> RegistroDaJson(const FString& Testo, int32 Quante)
 	{
 		TArray<FValdorsoCameraPresa> Registro;
-		Registro.SetNum(Camere);
+		Registro.SetNum(FMath::Clamp(Quante, 1, CamereTutte));
 		TSharedPtr<FJsonObject> Tutto;
 		const TSharedRef<TJsonReader<TCHAR>> Lettore = TJsonReaderFactory<TCHAR>::Create(Testo);
 		const TArray<TSharedPtr<FJsonValue>>* Righe = nullptr;
@@ -335,10 +358,16 @@ namespace ValdorsoLocanda
 	{
 		static const FName EvCamera(TEXT("LocandaCamera"));
 		static const FName EvRendi(TEXT("LocandaRendi"));
-		if (Evento != EvCamera && Evento != EvRendi)
+		// (03/12, v0.2.8 voce 13) gli stessi due eventi dall'ostessa dell'osteria di posta: tre camere, meta' prezzo
+		static const FName EvCameraOsteria(TEXT("OsteriaCamera"));
+		static const FName EvRendiOsteria(TEXT("OsteriaRendi"));
+		const bool bOsteria = Evento == EvCameraOsteria || Evento == EvRendiOsteria;
+		if (Evento != EvCamera && Evento != EvRendi && !bOsteria)
 		{
 			return false;
 		}
+		const bool bRendi = Evento == EvRendi || Evento == EvRendiOsteria;
+		const int32 Prezzo = bOsteria ? PrezzoNotteOsteria : PrezzoNotte;
 		UValdorsoZainoComponent* Zaino = UValdorsoZainoComponent::Di(Chi);
 		if (!Chi || !Zaino)
 		{
@@ -350,10 +379,12 @@ namespace ValdorsoLocanda
 		// la sua camera (anche con la notte scaduta, finche' Bruno non si e' ripreso la chiave) e se la notte vale ancora
 		const int32 Sua = Dentro.CameraLocanda;
 		const bool bVale = Sua > 0 && Adesso < Dentro.CameraFinoUtc;
+		// (03/12) una camera sola alla volta: quella che ha e' dell'altra locanda?
+		const bool bAltrove = Sua > 0 && EDellOsteria(Sua) != bOsteria;
 
-		if (Evento == EvRendi)
+		if (bRendi)
 		{
-			if (Sua == 0)
+			if (Sua == 0 || bAltrove)
 			{
 				InOutProssimo = FName(TEXT("camera_nessuna"));
 				return true;
@@ -370,11 +401,17 @@ namespace ValdorsoLocanda
 			{
 				LocandaSalvaRegistro(Chi->GetWorld());
 			}
-			ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi->GetPawn(), Png, Png ? Png->GetActorLocation() : FVector::ZeroVector, FString::Printf(TEXT("camera %d: chiave resa"), Sua));
+			ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi->GetPawn(), Png, Png ? Png->GetActorLocation() : FVector::ZeroVector, LocandaCameraScritta(Sua) + TEXT(": chiave resa"));
 			InOutProssimo = FName(TEXT("camera_resa"));
 			return true;
 		}
 
+		// (03/12) ha gia' una camera dall'altro oste: prima la rende (o aspetta che la notte finisca)
+		if (bAltrove)
+		{
+			InOutProssimo = FName(TEXT("camera_altrove"));
+			return true;
+		}
 		// ha gia' la camera ma non la chiave (lo zaino era pieno, o l'ha svuotato): Bruno gliela rida', senza pagare
 		if (bVale && ValdorsoZaino::Conta(Dentro, ChiaveDellaCamera(Sua)) == 0)
 		{
@@ -383,12 +420,12 @@ namespace ValdorsoLocanda
 			return true;
 		}
 		// una camera: nuova, o un'altra notte in quella che ha gia'
-		if (Dentro.Monete < PrezzoNotte)
+		if (Dentro.Monete < Prezzo)
 		{
 			InOutProssimo = FName(TEXT("camera_soldi"));
 			return true;
 		}
-		const int32 Camera = Sua > 0 ? Sua : LocandaCameraLibera(Chi->GetWorld());
+		const int32 Camera = Sua > 0 ? Sua : LocandaCameraLibera(Chi->GetWorld(), bOsteria);
 		if (Camera == 0)
 		{
 			InOutProssimo = FName(TEXT("camera_piena"));
@@ -396,13 +433,13 @@ namespace ValdorsoLocanda
 		}
 		const FName Chiave = ChiaveDellaCamera(Camera);
 		bool bPagato = false;
-		Zaino->Cambia([Camera, Sua, Adesso, &bPagato](FValdorsoZaino& Z)
+		Zaino->Cambia([Camera, Sua, Adesso, Prezzo, &bPagato](FValdorsoZaino& Z)
 		{
-			if (Z.Monete < PrezzoNotte)
+			if (Z.Monete < Prezzo)
 			{
 				return false;
 			}
-			Z.Monete -= PrezzoNotte;
+			Z.Monete -= Prezzo;
 			Z.CameraLocanda = static_cast<uint8>(Camera);
 			// un'altra notte si aggiunge a quella che resta
 			Z.CameraFinoUtc = (Sua > 0 ? FMath::Max(Z.CameraFinoUtc, Adesso) : Adesso) + SecondiPerNotte;
@@ -423,18 +460,18 @@ namespace ValdorsoLocanda
 		if (ValdorsoZaino::Conta(Zaino->Contenuto(), Chiave) == 0 && Zaino->Dai(Chiave, 1, false) < 1)
 		{
 			// zaino pieno: la notte e' pagata e segnata, la chiave la ritira tornando da Bruno (qui sopra)
-			LocandaAvvisa(Chi, LOCTEXT("ZainoPieno", "Lo zaino è pieno: fai posto e torna da Bruno, la chiave ti aspetta."));
+			LocandaAvvisa(Chi, FText::Format(LOCTEXT("ZainoPieno", "Lo zaino è pieno: fai posto e torna da {0}, la chiave ti aspetta."), LocandaOste(Camera)));
 		}
 		else if (Sua > 0)
 		{
-			LocandaAvvisa(Chi, FText::Format(LOCTEXT("Allungata", "Camera {0}: un'altra notte pagata."), FText::AsNumber(Camera)));
+			LocandaAvvisa(Chi, FText::Format(LOCTEXT("Allungata", "Camera {0}: un'altra notte pagata."), FText::AsNumber(NumeroSullaPorta(Camera))));
 		}
 		else
 		{
-			LocandaAvvisa(Chi, FText::Format(LOCTEXT("Presa", "Camera {0}, al piano di sopra: è tua fino a domani a quest'ora."), FText::AsNumber(Camera)));
+			LocandaAvvisa(Chi, FText::Format(LOCTEXT("Presa", "Camera {0}, al piano di sopra: è tua fino a domani a quest'ora."), FText::AsNumber(NumeroSullaPorta(Camera))));
 		}
 		ValdorsoRegistroEventi::Annota(TEXT("Locanda"), Chi->GetPawn(), Png, Png ? Png->GetActorLocation() : FVector::ZeroVector,
-			FString::Printf(TEXT("camera %d: %s, %d Lucio"), Camera, Sua > 0 ? TEXT("un'altra notte") : TEXT("presa"), PrezzoNotte));
+			FString::Printf(TEXT("%s: %s, %d Lucio"), *LocandaCameraScritta(Camera), Sua > 0 ? TEXT("un'altra notte") : TEXT("presa"), Prezzo));
 		InOutProssimo = FName(Sua > 0 ? TEXT("camera_ancora") : TEXT("camera_presa"));
 		return true;
 	}

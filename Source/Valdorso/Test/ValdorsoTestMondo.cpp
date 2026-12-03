@@ -21,6 +21,7 @@
 #include "ValdorsoPrimaOra.h"
 #include "ValdorsoCompagniaDati.h"
 #include "ValdorsoLocanda.h"
+#include "ValdorsoOggetti.h"
 #include "ValdorsoVoci.h"
 #include "ValdorsoVersione.h"
 #include "ValdorsoTerritorio.h"
@@ -725,6 +726,61 @@ bool FValdorsoTestRegistroCamere::RunTest(const FString& Parameters)
 	TestTrue(TEXT("riletto: fino a quando, senza perdere cifre"), Riletto.Num() == ValdorsoLocanda::Camere && Riletto[2].FinoUtc == 1796245000123);
 	TestEqual(TEXT("un file vuoto: cinque camere libere"), ValdorsoLocanda::CameraLibera(ValdorsoLocanda::RegistroDaJson(FString()), TSet<int32>(), Adesso), 1);
 	TestEqual(TEXT("un file rotto: cinque camere libere"), ValdorsoLocanda::RegistroDaJson(TEXT("<html>")).Num(), ValdorsoLocanda::Camere);
+	return true;
+}
+
+// (03/12, v0.2.8 voce 13) L'osteria di posta: tre camere in piu' (6..8 nello zaino, 1..3 sulla porta) con le loro chiavi,
+// cercate a parte da quelle di Bruno; il registro di otto righe si rilegge uguale e un file vecchio da cinque vale ancora.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestOsteriaPosta, "Valdorso.Mondo.OsteriaPosta", ValdorsoTestMondo::Bandiere)
+bool FValdorsoTestOsteriaPosta::RunTest(const FString& Parameters)
+{
+	using namespace ValdorsoLocanda;
+	const int64 Adesso = 1000000;
+	TestEqual(TEXT("otto camere in tutto"), CamereTutte, 8);
+	TestTrue(TEXT("l'osteria costa meno di Bruno"), PrezzoNotteOsteria > 0 && PrezzoNotteOsteria < PrezzoNotte);
+	TestFalse(TEXT("la 5 è di Bruno"), EDellOsteria(5));
+	TestTrue(TEXT("la 6 è dell'osteria"), EDellOsteria(6));
+	TestFalse(TEXT("la 9 non c'è"), EDellOsteria(9));
+	TestEqual(TEXT("sulla porta della 6 c'è scritto 1"), NumeroSullaPorta(6), 1);
+	TestEqual(TEXT("sulla porta della 8 c'è scritto 3"), NumeroSullaPorta(8), 3);
+	TestEqual(TEXT("sulla porta della 4 c'è scritto 4"), NumeroSullaPorta(4), 4);
+	TestTrue(TEXT("la chiave della 5"), ChiaveDellaCamera(5) == FName(TEXT("Chiave_Camera_5")));
+	TestTrue(TEXT("la chiave della 6"), ChiaveDellaCamera(6) == FName(TEXT("Chiave_Osteria_1")));
+	TestTrue(TEXT("la chiave della 8"), ChiaveDellaCamera(8) == FName(TEXT("Chiave_Osteria_3")));
+	TestTrue(TEXT("la 9 e la 0 non hanno chiave"), ChiaveDellaCamera(9).IsNone() && ChiaveDellaCamera(0).IsNone());
+	TestTrue(TEXT("le chiavi dell'osteria sono chiavi di camera"), EChiaveDiCamera(FName(TEXT("Chiave_Osteria_2"))) && EChiaveDiCamera(FName(TEXT("Chiave_Camera_2"))));
+	TestFalse(TEXT("la chiave delle torri no"), EChiaveDiCamera(FName(TEXT("Chiave_Torri"))));
+	for (int32 N = 1; N <= CamereTutte; ++N)
+	{
+		TestNotNull(FString::Printf(TEXT("l'oggetto della chiave %d c'è"), N), ValdorsoOggetti::Trova(ChiaveDellaCamera(N)));
+	}
+
+	TArray<FValdorsoCameraPresa> Registro;
+	Registro.SetNum(CamereTutte);
+	TestEqual(TEXT("osteria vuota: la prima è la 6"), CameraLibera(Registro, TSet<int32>(), Adesso, Camere + 1, CamereTutte), 6);
+	Registro[5].Chi = TEXT("Eichi");
+	Registro[5].FinoUtc = Adesso + 3600;
+	TestEqual(TEXT("la 6 è presa: la 7"), CameraLibera(Registro, TSet<int32>(), Adesso, Camere + 1, CamereTutte), 7);
+	TestEqual(TEXT("da Bruno non cambia niente: la 1"), CameraLibera(Registro, TSet<int32>(), Adesso), 1);
+	TestEqual(TEXT("la 7 e la 8 di chi gioca: osteria piena"), CameraLibera(Registro, TSet<int32>({ 7, 8 }), Adesso, Camere + 1, CamereTutte), 0);
+	TestEqual(TEXT("Bruno pieno non riempie l'osteria"), CameraLibera(Registro, TSet<int32>({ 1, 2, 3, 4, 5 }), Adesso, Camere + 1, CamereTutte), 7);
+	TestEqual(TEXT("oltre le otto non si cerca"), CameraLibera(Registro, TSet<int32>({ 6, 7, 8 }), Adesso + 7200, Camere + 1, 20), 0);
+
+	Registro[7].Chi = TEXT("Colono8");
+	Registro[7].FinoUtc = 1796245000123;
+	const TArray<FValdorsoCameraPresa> Riletto = RegistroDaJson(RegistroInJson(Registro, CamereTutte), CamereTutte);
+	TestEqual(TEXT("riletto: otto camere"), Riletto.Num(), CamereTutte);
+	TestTrue(TEXT("riletto: la 6 e la 8"), Riletto.Num() == CamereTutte && Riletto[5].Chi == TEXT("Eichi") && Riletto[7].Chi == TEXT("Colono8") && Riletto[7].FinoUtc == 1796245000123);
+	// un file di prima dell'osteria (cinque righe) letto a otto: le tre in piu' sono libere
+	TArray<FValdorsoCameraPresa> Vecchio;
+	Vecchio.SetNum(Camere);
+	Vecchio[0].Chi = TEXT("Eichi");
+	Vecchio[0].FinoUtc = Adesso + 100;
+	const TArray<FValdorsoCameraPresa> DaVecchio = RegistroDaJson(RegistroInJson(Vecchio), CamereTutte);
+	TestTrue(TEXT("file vecchio: otto righe, la 1 resta di Eichi"), DaVecchio.Num() == CamereTutte && DaVecchio[0].Chi == TEXT("Eichi"));
+	TestEqual(TEXT("file vecchio: l'osteria è libera"), CameraLibera(DaVecchio, TSet<int32>(), Adesso, Camere + 1, CamereTutte), 6);
+	// un file a otto righe letto a cinque (come fa il test di prima): le righe dell'osteria si ignorano senza danni
+	TestEqual(TEXT("otto righe lette a cinque"), RegistroDaJson(RegistroInJson(Registro, CamereTutte)).Num(), Camere);
 	return true;
 }
 
