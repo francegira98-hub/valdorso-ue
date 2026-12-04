@@ -4052,9 +4052,26 @@ def fai_osteria(dove_guardo):
         if q is not None:
             salto = o.z - q
             scrivi("davanti all'ingresso «%s» il prato e' %.0f cm sotto il pavimento" % (chi, salto))
-            if salto > 25.0:
-                avviso("osteria: davanti all'ingresso «%s» c'e' un salto di %.0f cm: serve un gradino (o un posto piu' piano)"
-                       % (chi, salto))
+            # (04/12) se il salto e' alto ci vanno dei gradoni di pietra larghi come il vano piu' 40 cm, profondi 45,
+            # con alzate uguali di non piu' di 20 cm (blocchi dritti che scendono un metro e mezzo sotto terra)
+            salto_vero = salto + float(sg[2])          # dal pavimento di quell'ingresso (la stalla sta 5 cm piu' giu')
+            if salto_vero > 25.0:
+                quanti = max(1, int(math.ceil(salto_vero / 20.0)) - 1)
+                alzata = salto_vero / (quanti + 1)
+                largo = float(dato.get("larghezza_cm", 120)) + 40.0
+                cubo_g = unreal.load_asset("/Engine/BasicShapes/Cube")
+                messi_g = 0
+                for k in range(quanti):
+                    cima = float(sg[2]) - alzata * (k + 1)
+                    pg = al_mondo(o, yaw0, (sg[0], sg[1] - 45.0 * k - 22.5, cima - 75.0))
+                    g = attori.spawn_actor_from_object(cubo_g, pg, unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0)) if cubo_g else None
+                    if g:
+                        g.set_actor_scale3d(unreal.Vector(largo / 100.0, 0.45, 1.5))
+                        if mat.get("Pietra") is not None:
+                            g.get_component_by_class(unreal.StaticMeshComponent).set_material(0, mat["Pietra"])
+                        mia(g, "%s gradone %s %d" % (OSTERIA_NOME, chi, k + 1))
+                        messi_g += 1
+                scrivi("davanti all'ingresso «%s»: %d gradoni di pietra, alzate di %.0f cm" % (chi, messi_g, alzata))
 
     # 6. gli arredi dai dati
     conti = {}
