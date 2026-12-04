@@ -4,6 +4,14 @@
  "_come": "Le notizie del launcher, dalla più nuova. data AAAA-MM-GG; etichetta (facoltativa) es. Patch; link: un indirizzo web oppure #patch #roadmap #cronache #opzioni; immagine: un file in immagini/ (jpg o png, al massimo 3 MB). voci: le frasi che girano nel riquadro 'Voci dalla locanda'.",
  "notizie": [
   {
+   "data": "2026-12-04",
+   "etichetta": "Patch",
+   "titolo": "Le fondamenta: v0.2.8",
+   "immagine": "valle.jpg",
+   "link": "#patch",
+   "testo": "La valle ha un server vero, sempre acceso. Alla Gilda si può fondare una compagnia, da due a sei coloni con un patto firmato; chi arriva ha una prima ora guidata; e fuori dalle mura, sulla strada, ha aperto l'osteria di posta di Gemma: tre camere a un Lucio a notte, la metà che da Bruno."
+  },
+  {
    "data": "2026-12-01",
    "etichetta": "Launcher",
    "titolo": "Il launcher 1.4: se il gioco si chiude da solo",

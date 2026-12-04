@@ -4,6 +4,55 @@
  "_come": "Le note delle patch, dalla versione più nuova. data AAAA-MM-GG (se è vuota, prepara_aggiornamento.py ci mette la data del giorno in cui pubblichi quella versione). gruppi: titolo e voci; i gruppi che cominciano con 'Sistem' sono d'oro, gli altri di brace.",
  "versioni": [
   {
+   "versione": "0.2.8",
+   "nome": "Le fondamenta",
+   "data": "",
+   "sommario": "La valle ha un server vero, sempre acceso. Ci si registra con l'email, i nuovi coloni hanno una prima ora guidata, e alla Gilda si può fondare una compagnia: da due a sei, con un patto firmato. Fuori dalle mura, sulla strada, ha aperto l'osteria di posta.",
+   "gruppi": [
+    {
+     "titolo": "Novità: la compagnia",
+     "voci": [
+      "Alla Gilda, al bancone di Lucia, si può fondare una compagnia: un patto firmato da due a sei coloni, con un capo. Se ne può avere una sola alla volta.",
+      "Il capo invita chi gli sta vicino al bancone; chi è invitato firma o rifiuta. Si può lasciare la compagnia, e il capo può allontanare un compagno o scioglierla.",
+      "Gli incarichi di caccia presi dal capo valgono per tutta la compagnia: contano le prede di chi caccia accanto a lui.",
+      "La paga la divide il capo, a mano. Se non lo fa, i compagni lo possono segnalare al bancone della Gilda."
+     ]
+    },
+    {
+     "titolo": "Novità: l'osteria di posta",
+     "voci": [
+      "Fuori dalle mura, lungo la strada a ovest del villaggio, c'è un'osteria di posta: pietra sotto, travi a vista sopra, il portico sulla strada e un cortile con il pozzo e la stalla dei muli.",
+      "La tiene Gemma, l'ostessa. Di sopra c'è una camerata dove si dorme senza pagare, e tre camere con la chiave a 1 Lucio a notte: la metà che da Bruno.",
+      "Si può avere una camera sola alla volta, da Bruno o da Gemma. Chi vuole cambiare rende prima la chiave.",
+      "Bruno adesso tiene un registro delle camere: due coloni non ricevono mai la stessa, nemmeno se non si incontrano."
+     ]
+    },
+    {
+     "titolo": "Novità: per chi arriva",
+     "voci": [
+      "Ci si registra con l'email. Se dimentichi la password, la valle ti manda un codice di sei cifre per sceglierne una nuova.",
+      "Il nuovo colono ha una prima ora guidata: cinque piccoli passi per parlare con qualcuno, scoprire un luogo, sedersi, passare dalla Gilda e dormire.",
+      "Bruno, Teodoro e Agnese commentano le novità di ogni versione, ognuno a modo suo."
+     ]
+    },
+    {
+     "titolo": "Novità: la valle sempre accesa",
+     "voci": [
+      "La valle gira su un server vero, acceso giorno e notte, con una copia di tutto ogni notte.",
+      "Nel launcher, sopra le notizie, c'è il diario della valle: quello che è successo oggi e ieri, riga per riga. Arresti e multe ci finiscono senza il nome.",
+      "Su Discord un messaggio dice se la valle è sveglia e quanti coloni ci sono.",
+      "Se il gioco si chiude da solo, il launcher alla prossima apertura propone di mandare una segnalazione. Prima di mandarla puoi leggere tutto quello che parte."
+     ]
+    },
+    {
+     "titolo": "Sistemato",
+     "voci": [
+      "Chi chiude il gioco di colpo resta nel mondo per venti secondi: non si scappa più da un pericolo staccando la spina."
+     ]
+    }
+   ]
+  },
+  {
    "versione": "0.2.7.1",
    "nome": "Le rifiniture",
    "data": "",
