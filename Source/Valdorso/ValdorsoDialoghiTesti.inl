@@ -2269,7 +2269,8 @@ namespace
 
 	/** (03/12, v0.2.8 voce 13) Gemma, l'ostessa dell'osteria di posta, fuori dalle mura sulla strada: spiccia, di poche
 	 *  parole, abituata ai carrettieri. Tre camere a meta' prezzo (ValdorsoLocanda.h: OsteriaCamera, OsteriaRendi), una
-	 *  camerata e il fienile. Il nome e' provvisorio (da confermare con Fra o con la chat Cronache): l'Id resta "Ostessa". */
+	 *  camerata e il fienile. (05/12) Il nome e' definitivo (deciso con Fra); l'Id del dialogo resta "Ostessa". Da mangiare si ordina al
+	 *  bancone (il banco "Osteria", ValdorsoBotteghe.h), non dal dialogo. */
 	FValdorsoDialogo DialoghiOstessa()
 	{
 		FValdorsoDialogo D;
@@ -2308,7 +2309,7 @@ namespace
 		D.Nodo(TEXT("osteria"), {
 			TEXT("Un'osteria di posta. Di qua la sala, di là la stalla, sopra si dorme. La strada passa davanti alla porta e prima o poi ci porta tutti: chi sale al passo, chi ne scende, chi non sa ancora dove va."),
 			TEXT("I muli stanno nelle poste e bevono alla vasca di fuori. Tu i piedi li asciughi al fuoco, non sul mio tavolo."),
-			TEXT("Non è bella. È asciutta, è calda e costa poco. A chi viaggia basta."),
+			TEXT("Non è bella. È asciutta, è calda e costa poco. A chi viaggia basta. Se hai fame, il pane e il sidro stanno sul bancone: si paga prima."),
 			})
 			.Scelta(TEXT("E la locanda di Bruno?"), TEXT("bruno"))
 			.Scelta(TEXT("Mi serve un letto."), TEXT("dormire"))

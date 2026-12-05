@@ -35,6 +35,9 @@ enum class EValdorsoTipoBanco : uint8
 	Locanda,
 	/** (12/11, v0.2.0) La carovana di Sibilla: il banco e' lei, quando c'e' (ValdorsoCarovana.h). */
 	Carovana,
+	/** (05/12, v0.2.8.1) L'osteria di posta di Gemma: da mangiare povero e a poco (il banco lo mette crea_mura.py,
+	 *  "Mura: 15", sul bancone). In fondo, cosi' i banchi gia' salvati nel livello non cambiano numero. */
+	Osteria,
 };
 
 /** Un ingrediente: quale oggetto e quanti. */

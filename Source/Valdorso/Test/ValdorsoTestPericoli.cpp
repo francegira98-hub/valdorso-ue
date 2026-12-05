@@ -440,9 +440,25 @@ bool FValdorsoTestBotteghe::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	for (uint8 b = 0; b <= static_cast<uint8>(EValdorsoTipoBanco::Carovana); ++b)
+	for (uint8 b = 0; b <= static_cast<uint8>(EValdorsoTipoBanco::Osteria); ++b)
 	{
 		TestTrue(TEXT("ogni banco ha le sue ricette"), ValdorsoBotteghe::Del(static_cast<EValdorsoTipoBanco>(b)).Num() > 0);
+	}
+	// (05/12, v0.2.8.1) l'osteria di posta: il pane e il sidro di Gemma costano meno di quelli di Bruno
+	{
+		const FValdorsoRicetta* PaneGemma = ValdorsoBotteghe::Trova(TEXT("Osteria_Pane"));
+		const FValdorsoRicetta* PaneBruno = ValdorsoBotteghe::Trova(TEXT("Compra_Pane"));
+		const FValdorsoRicetta* SidroGemma = ValdorsoBotteghe::Trova(TEXT("Osteria_Sidro"));
+		const FValdorsoRicetta* SidroBruno = ValdorsoBotteghe::Trova(TEXT("Compra_Sidro"));
+		TestTrue(TEXT("le ricette dell'osteria ci sono"), PaneGemma && PaneBruno && SidroGemma && SidroBruno);
+		if (PaneGemma && PaneBruno && SidroGemma && SidroBruno)
+		{
+			TestTrue(TEXT("il pane di Gemma costa meno"), PaneGemma->Costo * 10 + PaneGemma->CostoGhiande < PaneBruno->Costo * 10 + PaneBruno->CostoGhiande);
+			TestTrue(TEXT("il sidro di Gemma costa meno"), SidroGemma->Costo * 10 + SidroGemma->CostoGhiande < SidroBruno->Costo * 10 + SidroBruno->CostoGhiande);
+			TestTrue(TEXT("e sono dell'osteria"), PaneGemma->Banco == EValdorsoTipoBanco::Osteria);
+		}
+		TestEqual(TEXT("l'osteria ha quattro ricette"), ValdorsoBotteghe::Del(EValdorsoTipoBanco::Osteria).Num(), 4);
+		TestFalse(TEXT("l'osteria ha il suo nome"), ValdorsoBotteghe::Titolo(EValdorsoTipoBanco::Osteria).EqualTo(ValdorsoBotteghe::Titolo(EValdorsoTipoBanco::Locanda)));
 	}
 	FValdorsoZaino Zaino;
 	ValdorsoZaino::Sistema(Zaino);

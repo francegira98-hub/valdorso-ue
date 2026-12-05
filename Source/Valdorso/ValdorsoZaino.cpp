@@ -701,7 +701,7 @@ void UValdorsoZainoComponent::ServerFirmaContratto_Implementation(FName Tipo, co
 void UValdorsoZainoComponent::ClientApriBottega_Implementation(uint8 Banco)
 {
 	ValdorsoBottegaSchermo::Apri(Cast<APlayerController>(GetOwner()),
-		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Carovana))));
+		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Osteria))));
 }
 
 void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)

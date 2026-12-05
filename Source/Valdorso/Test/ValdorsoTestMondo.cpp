@@ -638,6 +638,13 @@ bool FValdorsoTestPrimaOra::RunTest(const FString& Parameters)
 	const FString Avanti = ValdorsoPrimaOra::Messaggio(0, 3);
 	TestTrue(TEXT("dice il fatto e poi il prossimo"), Avanti.StartsWith(ValdorsoPrimaOra::Fatto(0)) && Avanti.EndsWith(ValdorsoPrimaOra::Consiglio(3)));
 	TestTrue(TEXT("alla fine saluta"), ValdorsoPrimaOra::Messaggio(4, -1).Contains(TEXT("la strada la scegli tu")));
+	// (05/12, v0.2.8.1) il regalo di Bruno alla fine: cose che esistono, e l'avviso lo dice
+	TestTrue(TEXT("alla fine c'è il regalo di Bruno"), ValdorsoPrimaOra::Messaggio(4, -1).Contains(TEXT("Bruno")));
+	TestTrue(TEXT("il regalo non è vuoto"), ValdorsoPrimaOra::Regalo().Num() > 0);
+	for (const ValdorsoPrimaOra::FRegalo& Cosa : ValdorsoPrimaOra::Regalo())
+	{
+		TestTrue(FString::Printf(TEXT("il regalo %s esiste"), Cosa.Id), Cosa.Quanti > 0 && ValdorsoOggetti::Trova(Cosa.Id) != nullptr);
+	}
 	return true;
 }
 

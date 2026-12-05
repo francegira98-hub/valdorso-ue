@@ -41,6 +41,15 @@ namespace ValdorsoPrimaOra
 	/** Le parole dell'avviso: Appena = il passo appena fatto (-1 se e' solo un promemoria), Dopo = quello da fare (-1 = finita). */
 	VALDORSO_API FString Messaggio(int32 Appena, int32 Dopo);
 
+	/** (05/12, v0.2.8.1) Il regalo di Bruno a chi finisce la guida: una mela e un boccale di sidro, una volta sola (la
+	 *  guida finisce una volta sola). Arrivano nello zaino con l'avviso «Ricevi»; se non c'e' posto, pazienza. */
+	struct FRegalo
+	{
+		const TCHAR* Id = nullptr;
+		int32 Quanti = 0;
+	};
+	VALDORSO_API TArrayView<const FRegalo> Regalo();
+
 	/** Solo sul server, quando il colono entra (da ValdorsoRiti::Entra): comincia la guida se e' nuovo, la ricorda se e' a meta'. */
 	VALDORSO_API void Entra(APlayerController* Chi, bool bNuovo);
 

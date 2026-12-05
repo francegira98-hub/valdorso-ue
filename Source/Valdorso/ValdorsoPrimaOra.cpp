@@ -4,6 +4,7 @@
 #include "ValdorsoPrimaOra.h"
 #include "ValdorsoPlayerController.h"
 #include "ValdorsoTaccuino.h"
+#include "ValdorsoZaino.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -90,6 +91,15 @@ namespace ValdorsoPrimaOra
 		return static_cast<int32>(UE_ARRAY_COUNT(GPrimaOraPassi));
 	}
 
+	TArrayView<const FRegalo> Regalo()
+	{
+		static const FRegalo Cose[] = {
+			{ TEXT("Mela"), 1 },
+			{ TEXT("Sidro"), 1 },
+		};
+		return MakeArrayView(Cose);
+	}
+
 	FString Segno(int32 Passo)
 	{
 		return Passo >= 0 && Passo < Quanti() ? FString(GPrimaOraPassi[Passo].Segno) : FString();
@@ -149,7 +159,7 @@ namespace ValdorsoPrimaOra
 		if (Dopo < 0)
 		{
 			return (Prima.IsEmpty() ? FString() : Prima + TEXT(" "))
-				+ TEXT("La tua prima giornata da colono è fatta: da qui la strada la scegli tu.");
+				+ TEXT("La tua prima giornata da colono è fatta: da qui la strada la scegli tu. Bruno ti manda una mela e un boccale di sidro: per una volta offre la casa.");
 		}
 		return (Prima.IsEmpty() ? FString() : Prima + TEXT(" ")) + Consiglio(Dopo);
 	}
@@ -214,6 +224,14 @@ namespace ValdorsoPrimaOra
 		if (Dopo < 0)
 		{
 			Taccuino->MettiSegno(Guida, FName(SegnoFinita));
+			// (05/12, v0.2.8.1) il regalo di Bruno
+			if (UValdorsoZainoComponent* Zaino = UValdorsoZainoComponent::Di(Controllore))
+			{
+				for (const FRegalo& Cosa : Regalo())
+				{
+					Zaino->Dai(FName(Cosa.Id), Cosa.Quanti);
+				}
+			}
 		}
 		PrimaOraAvviso(Controllore, Messaggio(Passo, Dopo));
 	}

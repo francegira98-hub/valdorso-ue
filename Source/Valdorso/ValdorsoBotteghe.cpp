@@ -218,6 +218,19 @@ namespace
 		T.Add(BottegaVendi(TEXT("Vendi_Funghi"), B::Locanda, TEXT("Funghi"), 1));
 		T.Add(BottegaVendi(TEXT("Vendi_Cozze"), B::Locanda, TEXT("Cozze"), 1));
 		T.Add(BottegaVendi(TEXT("Vendi_Perla"), B::Locanda, TEXT("Perla"), 20));
+		// --- (05/12, v0.2.8.1) l'osteria di posta di Gemma: poche cose e meno care che da Bruno (pane 2 Lucio da lui,
+		// 1 Lucio e 5 ghiande da lei; formaggio 3 e 2; sidro 5 ghiande e 4); niente zuppa, niente stufato: quelli
+		// restano di Bruno. Al suo fuoco la carne si cuoce da se'.
+		{
+			FValdorsoRicetta Pane = BottegaCompra(TEXT("Osteria_Pane"), B::Osteria, TEXT("Pane_Nero"), 1);
+			Pane.CostoGhiande = 5;
+			T.Add(Pane);
+			FValdorsoRicetta Sidro = BottegaCompra(TEXT("Osteria_Sidro"), B::Osteria, TEXT("Sidro"), 0);
+			Sidro.CostoGhiande = 4;
+			T.Add(Sidro);
+		}
+		T.Add(BottegaCompra(TEXT("Osteria_Formaggio"), B::Osteria, TEXT("Formaggio"), 2));
+		T.Add(BottegaServe(BottegaRicetta(TEXT("Osteria_Carne"), B::Osteria, TEXT("Cuoci"), TEXT("Carne_Cotta")), TEXT("Carne_Cruda"), 1));
 		return T;
 	}
 
@@ -378,6 +391,7 @@ namespace ValdorsoBotteghe
 		case EValdorsoTipoBanco::Fucina: return LOCTEXT("TitoloFucina", "La fucina di Marta");
 		case EValdorsoTipoBanco::Falegname: return LOCTEXT("TitoloFalegname", "Il falegname");
 		case EValdorsoTipoBanco::Carovana: return LOCTEXT("TitoloCarovana", "La carovana di Sibilla");
+		case EValdorsoTipoBanco::Osteria: return LOCTEXT("TitoloOsteria", "L'osteria di posta");
 		default: return LOCTEXT("TitoloLocanda", "La locanda di Bruno");
 		}
 	}
@@ -391,6 +405,7 @@ namespace ValdorsoBotteghe
 		case EValdorsoTipoBanco::Fucina: return LOCTEXT("InvitoFucina", "Compra da Marta");
 		case EValdorsoTipoBanco::Falegname: return LOCTEXT("InvitoFalegname", "Compra dal falegname");
 		case EValdorsoTipoBanco::Carovana: return LOCTEXT("InvitoCarovana", "Guarda le merci di Sibilla");
+		case EValdorsoTipoBanco::Osteria: return LOCTEXT("InvitoOsteria", "Ordina da Gemma");
 		default: return LOCTEXT("InvitoLocanda", "Ordina da Bruno");
 		}
 	}

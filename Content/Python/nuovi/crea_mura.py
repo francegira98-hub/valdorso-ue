@@ -3678,7 +3678,7 @@ OSTERIA_MARGINE = 600.0        # cm senza alberi intorno ai muri (dietro e ai la
 OSTERIA_DAVANTI = 1000.0       # cm senza alberi davanti (verso la strada)
 # (03/12) il C++ ora ha gli oggetti Chiave_Osteria_1..3 e l'ostessa che li da' (ValdorsoLocanda.h): le camere si chiudono
 OSTERIA_CHIAVI = True
-OSTERIA_OSTESSA = ("Ostessa", "Gemma, l'ostessa della posta")     # Id del dialogo e nome nell'Outliner (nome provvisorio)
+OSTERIA_OSTESSA = ("Ostessa", "Gemma, l'ostessa della posta")     # Id del dialogo e nome nell'Outliner
 # (04/12) L'OSTERIA RIFATTA dalla chat 3D (zip Valdorso-osteria-nuova-04-12, dopo il «sembra una scuola» di Fra): pianta
 # non piu' rettangolare (corpo x -950..100, stalla x 100..950 piu' bassa, portico davanti, legnaia dietro), sala con i
 # tavoli, l'oste e le luci nei dati (sala_arredi), camerata da 4 brande, tre camere (grande, 2, 3), e il CORTILE con la
@@ -4300,6 +4300,24 @@ def fai_osteria(dove_guardo):
             avviso("osteria: ostessa non messa (%s)" % ex)
     soglia = e.get("ingressi", {}).get("osteria", {}).get("centro_soglia_cm", [-585, -400, 0])
     ws = al_mondo(o, yaw0, soglia)
+    # 9b. (05/12, v0.2.8.1) il banco dell'osteria: un AValdorsoBanco invisibile sul bancone, davanti a Gemma (E vicino:
+    # «Ordina da Gemma»). Serve il C++ con il tipo Osteria: se non c'e' ancora, lo dice e va avanti.
+    classe_banco = getattr(unreal, "ValdorsoBanco", None)
+    tipo_osteria = getattr(getattr(unreal, "ValdorsoTipoBanco", None), "OSTERIA", None)
+    if classe_banco is None or tipo_osteria is None:
+        avviso("osteria: manca il banco di tipo Osteria nel C++ (compilare Valdorso, poi rilanciare «Mura: 15b»): "
+               "da Gemma per ora non si ordina")
+    else:
+        try:
+            verso_sala = math.radians(oste_yaw)
+            pb = al_mondo(o, yaw0, (op[0] + 75.0 * math.cos(verso_sala), op[1] + 75.0 * math.sin(verso_sala), 95.0))
+            banco = attori.spawn_actor_from_class(classe_banco, pb, unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0))
+            if banco:
+                banco.set_editor_property("banco", tipo_osteria)
+                mia(banco, "%s banco" % OSTERIA_NOME)
+                conti["banco"] = 1
+        except Exception as ex:  # noqa: BLE001
+            avviso("osteria: banco non messo (%s)" % ex)
     with open(file_posto, "w", encoding="utf-8") as g:
         json.dump({"x": o.x, "y": o.y, "z": o.z, "yaw": yaw0,
                    "oste": {"x": oste.x, "y": oste.y, "z": oste.z, "yaw": yaw0 + oste_yaw},
