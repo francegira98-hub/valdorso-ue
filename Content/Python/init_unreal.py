@@ -203,6 +203,7 @@ def crea_menu_valdorso():
                                   ("MuraTextureVia", "Mura: 14. texture vere: torna a quelle di prima", "texture_via"),
                                   ("MuraOsteria", "Mura: 15. l'osteria di posta (dove guardo adesso)", "osteria"),
                                   ("MuraOsteriaRifai", "Mura: 15b. rifai l'osteria nello stesso posto", "osteria_rifai"),
+                                  ("MuraLegno", "Mura: 16. il legno nuovo delle travi", "legno"),
                                   ("MuraIndietro", "Mura: torna come prima", "indietro")):
         voce = unreal.ToolMenuEntry(name=nome, type=unreal.MultiBlockType.MENU_ENTRY)
         voce.set_label(etichetta)

@@ -4343,6 +4343,53 @@ def fai_osteria(dove_guardo):
            "strada? l'erba esce dal pavimento? Se il posto non va: sposta la telecamera e rilancia «Mura: 15».")
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# (08/12, verso la 0.2.8.1) «Mura: 16. il legno nuovo delle travi». T_Trave (la texture di Claude per travi, porte e
+# mobili: MI_Villaggio_Trave) aveva la venatura ad anelli larghi, «a onde», brutta su banconi, pilastri e bauli (foto di
+# Fra del 04/12). Claude l'ha rifatta a fibra dritta (T_Trave.png e T_Trave_N.png in V:/Texture/valdorso/villaggio; le
+# vecchie sono T_Trave_prima_08-12.png e T_Trave_N_prima_08-12.png). Questa voce le reimporta sopra quelle che ci sono in
+# /Game/Valle/Villaggio/Texture: il materiale non cambia, quindi cambia tutto il legno del villaggio insieme.
+# Per tornare indietro: rimettere i due file «prima» con il loro nome e rilanciare.
+LEGNO_CARTELLA = "V:/Texture/valdorso/villaggio"
+LEGNO_DEST = "/Game/Valle/Villaggio/Texture"
+
+
+def fai_legno():
+    compiti = []
+    for n in ("T_Trave", "T_Trave_N"):
+        f = "%s/%s.png" % (LEGNO_CARTELLA, n)
+        if not os.path.exists(f):
+            avviso("legno: manca %s: niente" % f)
+            return
+        if not libreria.does_asset_exist("%s/%s" % (LEGNO_DEST, n)):
+            avviso("legno: in %s non c'e' %s: non so dove sta la texture delle travi. Non ho toccato niente." % (LEGNO_DEST, n))
+            return
+        compiti.append(compito(f, LEGNO_DEST))
+    strumenti.import_asset_tasks(compiti)
+    tn = unreal.load_asset("%s/T_Trave_N" % LEGNO_DEST)
+    if isinstance(tn, unreal.Texture2D):
+        try:
+            tn.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+            tn.set_editor_property("srgb", False)
+            libreria.save_loaded_asset(tn)
+        except Exception as ex:  # noqa: BLE001
+            avviso("legno: T_Trave_N non segnata come rilievo (%s)" % ex)
+    mi = unreal.load_asset("%s/MI_Villaggio_Trave" % MATERIALI)
+    if mi is None:
+        avviso("legno: manca MI_Villaggio_Trave")
+    else:
+        try:
+            usata = unreal.MaterialEditingLibrary.get_material_instance_texture_parameter_value(mi, "Colore")
+            scrivi("MI_Villaggio_Trave usa: %s" % (usata.get_path_name() if usata is not None else "niente"))
+            if usata is not None and not usata.get_path_name().startswith(LEGNO_DEST + "/T_Trave"):
+                avviso("legno: MI_Villaggio_Trave usa un'altra texture (non la nostra T_Trave): il legno nuovo non si vedra'")
+        except Exception as ex:  # noqa: BLE001
+            avviso("legno: non leggo la texture di MI_Villaggio_Trave (%s)" % ex)
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    scrivi("FATTO: T_Trave e T_Trave_N reimportate. Da guardare: il bancone e i pilastri dell'osteria, una porta, le travi "
+           "di una casa del villaggio. Due foto a Claude.")
+
+
 try:
     if MODO == "assi":
         fai_assi()
@@ -4378,6 +4425,8 @@ try:
         fai_osteria(True)
     elif MODO == "osteria_rifai":
         fai_osteria(False)
+    elif MODO == "legno":
+        fai_legno()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001
