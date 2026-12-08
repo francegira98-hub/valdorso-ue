@@ -10,6 +10,7 @@
 #include "ValdorsoZaino.h"
 #include "ValdorsoZainoDati.h"
 #include "ValdorsoCrescita.h"
+#include "ValdorsoAbilitaDati.h"
 #include "ValdorsoPlayerController.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -373,7 +374,18 @@ void AValdorsoRaccolta::Interagisci(APawn* Chi)
 		}
 		return;
 	}
-	const int32 Entrati = Zaino ? Zaino->Dai(Oggetto, Quantita) : 0;
+	// (08/12, v0.2.9 voce 4) gli affinamenti: "la mano" del mestiere (raccogliere, o tagliare la legna con l'accetta) e
+	// "l'occhio" del mondo danno ogni tanto una cosa in piu'
+	int32 DaPrendere = Quantita;
+	if (const UValdorsoCrescitaComponent* Affinato = UValdorsoCrescitaComponent::DelCorpo(Chi))
+	{
+		const FName Mestiere = Attrezzo.IsNone() ? FName(TEXT("Raccolta")) : (Attrezzo == FName(TEXT("Accetta")) ? FName(TEXT("Taglialegna")) : NAME_None);
+		if (FMath::FRand() < ValdorsoCrescere::AffinaInPiu(Affinato->Contenuto(), Mestiere))
+		{
+			++DaPrendere;
+		}
+	}
+	const int32 Entrati = Zaino ? Zaino->Dai(Oggetto, DaPrendere) : 0;
 	if (Entrati > 0 && !Attrezzo.IsNone())
 	{
 		// lavorare con l'attrezzo fa crescere la sua abilita' (08/12, v0.2.9: l'accetta il mestiere del taglialegna, non

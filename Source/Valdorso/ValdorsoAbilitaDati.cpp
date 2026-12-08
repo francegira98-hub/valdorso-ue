@@ -430,6 +430,156 @@ namespace ValdorsoCrescere
 		return T && Evoluzioni >= 0 && Evoluzioni < 4 ? FString(T->Sblocchi[Evoluzioni]) : FString();
 	}
 
+	// --- (08/12, v0.2.9 voce 4) gli affinamenti --------------------------------------------------------------------
+
+	int32 DecineRaggiunte(float Punti)
+	{
+		// (a 50 e a 100 c'e' la svolta: li' niente affinamento)
+		static const float Decine[] = { 10.f, 20.f, 30.f, 40.f, 60.f, 70.f, 80.f, 90.f };
+		int32 Quante = 0;
+		for (const float Decina : Decine)
+		{
+			if (Punti >= Decina - KINDA_SMALL_NUMBER)
+			{
+				++Quante;
+			}
+		}
+		return Quante;
+	}
+
+	const FValdorsoViaAffinamento* Via(FName Id, int32 Quale)
+	{
+		static const FValdorsoViaAffinamento Vie[4][2] = {
+			{ { TEXT("Il fiato"), TEXT("-1% di fatica"), TEXT("Ti stanchi l'1% in meno, correndo e nuotando.") },
+			  { TEXT("La scorza"), TEXT("-1% dai colpi"), TEXT("I colpi che prendi ti fanno l'1% di male in meno.") } },
+			{ { TEXT("Il filo"), TEXT("+1,5% di danno"), TEXT("Con quest'arma fai l'1,5% di danno in piu'.") },
+			  { TEXT("Il polso"), TEXT("+2% di equilibrio tolto"), TEXT("Con quest'arma togli il 2% di equilibrio in piu' a chi colpisci.") } },
+			{ { TEXT("L'occhio"), TEXT("+2% di trovare di piu'"), TEXT("Quando raccogli o tagli hai il 2% di possibilita' in piu' di portare via una cosa in piu'.") },
+			  { TEXT("Il passo"), TEXT("-1% di fatica"), TEXT("Ti stanchi l'1% in meno, correndo e nuotando.") } },
+			{ { TEXT("La mano"), TEXT("+4% di farne una in piu'"), TEXT("In questo mestiere hai il 4% di possibilita' in piu' di ottenere una cosa in piu' (alla fucina: lavori come con 2 punti in piu').") },
+			  { TEXT("La borsa"), TEXT("+5% dai lavori"), TEXT("I lavori del giorno di questo mestiere ti pagano il 5% in piu'.") } },
+		};
+		const FValdorsoAbilitaTipo* Tipo = Trova(Id);
+		if (!Tipo || Tipo->bInArrivo || Quale < 1 || Quale > 2)
+		{
+			return nullptr;
+		}
+		switch (Tipo->Famiglia)
+		{
+		case EValdorsoFamigliaAbilita::Corpo: return &Vie[0][Quale - 1];
+		case EValdorsoFamigliaAbilita::Armi: return &Vie[1][Quale - 1];
+		case EValdorsoFamigliaAbilita::Mondo: return &Vie[2][Quale - 1];
+		case EValdorsoFamigliaAbilita::Mestieri: return &Vie[3][Quale - 1];
+		default: return nullptr;
+		}
+	}
+
+	int32 DaAffinare(const FValdorsoAbilitaColono& Colono, FName Id)
+	{
+		const FValdorsoAbilitaValore* V = Valore(Colono, Id);
+		if (!V || !Via(Id, 1))
+		{
+			return 0;
+		}
+		return FMath::Max(0, DecineRaggiunte(V->Punti) - V->Affinamenti.Num());
+	}
+
+	bool Affina(FValdorsoAbilitaColono& Colono, FName Id, uint8 Quale)
+	{
+		if (Quale < 1 || Quale > 2 || DaAffinare(Colono, Id) <= 0)
+		{
+			return false;
+		}
+		Prendi(Colono, Id).Affinamenti.Add(Quale);
+		return true;
+	}
+
+	int32 Affinati(const FValdorsoAbilitaColono& Colono, FName Id, uint8 Quale)
+	{
+		int32 Quanti = 0;
+		if (const FValdorsoAbilitaValore* V = Valore(Colono, Id))
+		{
+			// (al massimo otto: un file ritoccato a mano non regala niente)
+			for (int32 i = 0; i < V->Affinamenti.Num() && i < MassimoAffinamenti; ++i)
+			{
+				Quanti += V->Affinamenti[i] == Quale ? 1 : 0;
+			}
+		}
+		return Quanti;
+	}
+
+	int32 AffinatiFamiglia(const FValdorsoAbilitaColono& Colono, EValdorsoFamigliaAbilita Famiglia, uint8 Quale)
+	{
+		int32 Quanti = 0;
+		for (const FValdorsoAbilitaValore& V : Colono.Valori)
+		{
+			const FValdorsoAbilitaTipo* Tipo = Trova(V.Id);
+			if (Tipo && Tipo->Famiglia == Famiglia && !Tipo->bInArrivo)
+			{
+				Quanti += Affinati(Colono, V.Id, Quale);
+			}
+		}
+		return Quanti;
+	}
+
+	FString TestoAffinamenti(const FValdorsoAbilitaColono& Colono, FName Id)
+	{
+		TArray<FString> Parti;
+		for (uint8 Quale = 1; Quale <= 2; ++Quale)
+		{
+			const FValdorsoViaAffinamento* Questa = Via(Id, Quale);
+			const int32 Quanti = Affinati(Colono, Id, Quale);
+			if (Questa && Quanti > 0)
+			{
+				Parti.Add(FString::Printf(TEXT("%s \u00D7%d"), Questa->Nome, Quanti));
+			}
+		}
+		return FString::Join(Parti, TEXT(" \u00B7 "));
+	}
+
+	float AffinaDanno(const FValdorsoAbilitaColono& Colono, FName AbilitaDellArma)
+	{
+		const FValdorsoAbilitaTipo* Tipo = Trova(AbilitaDellArma);
+		return Tipo && Tipo->Famiglia == EValdorsoFamigliaAbilita::Armi ? 1.f + 0.015f * Affinati(Colono, AbilitaDellArma, 1) : 1.f;
+	}
+
+	float AffinaEquilibrio(const FValdorsoAbilitaColono& Colono, FName AbilitaDellArma)
+	{
+		const FValdorsoAbilitaTipo* Tipo = Trova(AbilitaDellArma);
+		return Tipo && Tipo->Famiglia == EValdorsoFamigliaAbilita::Armi ? 1.f + 0.02f * Affinati(Colono, AbilitaDellArma, 2) : 1.f;
+	}
+
+	float AffinaDannoPreso(const FValdorsoAbilitaColono& Colono)
+	{
+		return 1.f - FMath::Min(0.2f, 0.01f * AffinatiFamiglia(Colono, EValdorsoFamigliaAbilita::Corpo, 2));
+	}
+
+	float AffinaFatica(const FValdorsoAbilitaColono& Colono)
+	{
+		return 1.f - FMath::Min(0.2f, 0.01f * (AffinatiFamiglia(Colono, EValdorsoFamigliaAbilita::Corpo, 1)
+			+ AffinatiFamiglia(Colono, EValdorsoFamigliaAbilita::Mondo, 2)));
+	}
+
+	float AffinaInPiu(const FValdorsoAbilitaColono& Colono, FName Id)
+	{
+		const FValdorsoAbilitaTipo* Tipo = Trova(Id);
+		const int32 Mano = Tipo && Tipo->Famiglia == EValdorsoFamigliaAbilita::Mestieri ? Affinati(Colono, Id, 1) : 0;
+		return FMath::Min(0.5f, 0.04f * Mano + 0.02f * AffinatiFamiglia(Colono, EValdorsoFamigliaAbilita::Mondo, 1));
+	}
+
+	int32 AffinaGhiande(const FValdorsoAbilitaColono& Colono, FName Id, int32 PagaLucio)
+	{
+		const FValdorsoAbilitaTipo* Tipo = Trova(Id);
+		const int32 Borsa = Tipo && Tipo->Famiglia == EValdorsoFamigliaAbilita::Mestieri ? Affinati(Colono, Id, 2) : 0;
+		// (un Lucio sono dieci ghiande: il 5% di un Lucio e' mezza ghianda)
+		return FMath::RoundToInt32(FMath::Max(0, PagaLucio) * 10.f * 0.05f * Borsa);
+	}
+
+	float AffinaBottega(const FValdorsoAbilitaColono& Colono)
+	{
+		return 2.f * Affinati(Colono, FName(TEXT("Bottega")), 1);
+	}
+
 	float Forza(const FValdorsoAbilitaColono& Colono)
 	{
 		float Arma = 0.f;

@@ -296,10 +296,18 @@ void UValdorsoCrescitaComponent::Usa(FName Id, float Difficolta, const UObject* 
 		R.Fino = Adesso + CrescitaSecondiRipetizione;
 		Volte = R.Volte;
 	}
+	const int32 DaAffinarePrima = ValdorsoCrescere::DaAffinare(Abilita, Id);
 	const FValdorsoEsitoUso Risultato = ValdorsoCrescere::Usa(Abilita, Id, Difficolta, Volte, bPericolo || MomentoCritico());
 	if (Risultato.Guadagno > 0.f || Risultato.bCaricata || Risultato.bPronta || Risultato.bEvoluta || !Risultato.Calata.IsNone())
 	{
 		Cambiato();
+	}
+	// (08/12, v0.2.9 voce 4) ha passato una decina: c'e' un affinamento da scegliere (nella scheda)
+	if (ValdorsoCrescere::DaAffinare(Abilita, Id) > DaAffinarePrima)
+	{
+		const FValdorsoAbilitaValore* Adesso10 = ValdorsoCrescere::Valore(Abilita, Id);
+		Avvisa(FText::Format(LOCTEXT("DaAffinare", "{0}: puoi affinarla. Apri la scheda (K) e scegli la tua via: e' per sempre."),
+			FText::FromString(ValdorsoCrescere::Nome(Id, Adesso10 ? Adesso10->Evoluzioni : 0))), 6.f);
 	}
 	const FValdorsoAbilitaValore* V = ValdorsoCrescere::Valore(Abilita, Id);
 	if (Risultato.bPronta && !Risultato.bEvoluta && V)
@@ -372,6 +380,29 @@ void UValdorsoCrescitaComponent::ServerVerso_Implementation(FName Id, uint8 Vers
 	if (ValdorsoCrescere::ImpostaVerso(Abilita, Id, static_cast<EValdorsoVerso>(Verso)))
 	{
 		Cambiato();
+	}
+}
+
+void UValdorsoCrescitaComponent::ServerAffina_Implementation(FName Id, uint8 Via)
+{
+	const UWorld* Mondo = GetWorld();
+	const double Adesso = Mondo ? Mondo->GetTimeSeconds() : 0.0;
+	if (!bPersonaggio || Adesso - UltimaRichiesta < CrescitaSecondiRichieste)
+	{
+		return;
+	}
+	UltimaRichiesta = Adesso;
+	if (ValdorsoCrescere::Affina(Abilita, Id, Via))
+	{
+		Cambiato();
+		const FValdorsoViaAffinamento* Scelta = ValdorsoCrescere::Via(Id, Via);
+		const FValdorsoAbilitaValore* V = ValdorsoCrescere::Valore(Abilita, Id);
+		Avvisa(FText::Format(LOCTEXT("Affinata", "{0}: hai scelto {1}. {2}"), FText::FromString(ValdorsoCrescere::Nome(Id, V ? V->Evoluzioni : 0)),
+			FText::FromString(Scelta ? Scelta->Nome : TEXT("")), FText::FromString(Scelta ? Scelta->Cosa : TEXT(""))), 6.f);
+		const APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+		const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+		ValdorsoRegistroEventi::Annota(TEXT("Crescere"), Corpo, nullptr, Corpo ? Corpo->GetActorLocation() : FVector::ZeroVector,
+			FString::Printf(TEXT("%s: affinamento %s"), *Id.ToString(), Scelta ? Scelta->Nome : TEXT("?")));
 	}
 }
 

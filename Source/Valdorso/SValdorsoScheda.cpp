@@ -220,10 +220,20 @@ TSharedRef<SWidget> SValdorsoScheda::Riga(const FValdorsoAbilitaTipo& Tipo, cons
 	const uint8 ProssimoVerso = static_cast<uint8>((static_cast<uint8>(Verso) + 1) % 3);
 	const FLinearColor ColoreNome = Tipo.bInArrivo ? ValdorsoTema::InchiostroTenue() : ValdorsoTema::Inchiostro();
 
-	return SNew(SBox)
-		.Padding(FMargin(0.f, 3.f))
-		.ToolTipText(FText::FromString(Spiega))
-		[
+	// (08/12, v0.2.9 voce 4) gli affinamenti: quelli scelti si leggono passandoci sopra; se ce n'e' uno da scegliere, sotto
+	// la riga compaiono le due vie
+	const int32 DaAffinare = Valore && ValdorsoCrescere::Via(Tipo.Id, 1)
+		? FMath::Max(0, ValdorsoCrescere::DecineRaggiunte(Punti) - Valore->Affinamenti.Num()) : 0;
+	if (const UValdorsoCrescitaComponent* PerLeggere = Crescita.Get())
+	{
+		const FString Scelti = ValdorsoCrescere::TestoAffinamenti(PerLeggere->Contenuto(), Tipo.Id);
+		if (!Scelti.IsEmpty())
+		{
+			Spiega += FString::Printf(TEXT("\nAffinamenti: %s."), *Scelti);
+		}
+	}
+	TSharedRef<SVerticalBox> Colonna = SNew(SVerticalBox);
+	const TSharedRef<SWidget> Linea =
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot()
 			.FillWidth(1.f)
@@ -297,7 +307,59 @@ TSharedRef<SWidget> SValdorsoScheda::Riga(const FValdorsoAbilitaTipo& Tipo, cons
 					.Font(Caratteri->Testo(14.f, TEXT("Italic")))
 					.ColorAndOpacity(Carica >= 1.f && bAllaSoglia ? ValdorsoTema::OroScuro() : ValdorsoTema::InchiostroTenue())
 				]
-			]
+			];
+	Colonna->AddSlot().AutoHeight()[Linea];
+	if (DaAffinare > 0)
+	{
+		TSharedRef<SHorizontalBox> Vie = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(18.f, 0.f, 10.f, 0.f))
+			[
+				SNew(STextBlock)
+				.Text(DaAffinare > 1 ? FText::Format(LOCTEXT("AffinaPiu", "Affina ({0} scelte): per sempre"), FText::AsNumber(DaAffinare))
+					: LOCTEXT("AffinaUna", "Affina: una via, per sempre"))
+				.Font(Caratteri->Testo(14.f, TEXT("Italic")))
+				.ColorAndOpacity(ValdorsoTema::OroScuro())
+			];
+		for (uint8 Quale = 1; Quale <= 2; ++Quale)
+		{
+			const FValdorsoViaAffinamento* Questa = ValdorsoCrescere::Via(Tipo.Id, Quale);
+			if (!Questa)
+			{
+				continue;
+			}
+			Vie->AddSlot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(0.f, 0.f, 8.f, 0.f))
+			[
+				SNew(SButton)
+				.IsFocusable(false)
+				.ToolTipText(FText::FromString(FString(Questa->Cosa) + TEXT(" Non si cambia piu'.")))
+				.OnClicked_Lambda([DeboleCrescita, Id, Quale]()
+				{
+					if (UValdorsoCrescitaComponent* Il = DeboleCrescita.Get())
+					{
+						Il->ServerAffina(Id, Quale);
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(FString::Printf(TEXT("%s \u00B7 %s"), Questa->Nome, Questa->Breve)))
+					.Font(Caratteri->Titolo(12.f, TEXT("Bold")))
+				]
+			];
+		}
+		Colonna->AddSlot().AutoHeight().Padding(FMargin(0.f, 2.f, 0.f, 4.f))[Vie];
+	}
+	return SNew(SBox)
+		.Padding(FMargin(0.f, 3.f))
+		.ToolTipText(FText::FromString(Spiega))
+		[
+			Colonna
 		];
 }
 

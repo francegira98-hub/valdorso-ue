@@ -227,6 +227,13 @@ void UValdorsoVigoreComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 }
 
+/** (08/12, v0.2.9 voce 4) Gli affinamenti "il fiato" e "il passo": ci si stanca meno (ValdorsoCrescere::AffinaFatica). */
+static float VigoreAffinato(const AActor* Corpo)
+{
+	const UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::DelCorpo(Corpo);
+	return Crescita ? ValdorsoCrescere::AffinaFatica(Crescita->Contenuto()) : 1.f;
+}
+
 void UValdorsoVigoreComponent::Fatica(ACharacter* Corpo, float DeltaTime)
 {
 	UAbilitySystemComponent* Statistiche = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Corpo);
@@ -244,11 +251,11 @@ void UValdorsoVigoreComponent::Fatica(ACharacter* Corpo, float DeltaTime)
 	{
 		const float Punti = VigorePuntiDi(Corpo, FName(TEXT("Atletica")));
 		const int32 Evolute = ValdorsoScherma::Evoluzioni(Corpo, FName(TEXT("Atletica")));
-		Cambio = -(ValdorsoVigore::RitornoDiSerie + ValdorsoVigore::CalaCorsaPer(Punti, Evolute)) * DeltaTime;
+		Cambio = -(ValdorsoVigore::RitornoDiSerie + ValdorsoVigore::CalaCorsaPer(Punti, Evolute) * VigoreAffinato(Corpo)) * DeltaTime;
 	}
 	else if (bNuota)
 	{
-		Cambio = -(ValdorsoVigore::RitornoDiSerie + ValdorsoVigore::CalaNuotoPer(ValdorsoScherma::Evoluzioni(Corpo, FName(TEXT("Nuoto"))))) * DeltaTime;
+		Cambio = -(ValdorsoVigore::RitornoDiSerie + ValdorsoVigore::CalaNuotoPer(ValdorsoScherma::Evoluzioni(Corpo, FName(TEXT("Nuoto")))) * VigoreAffinato(Corpo)) * DeltaTime;
 	}
 	else if (Stamina < Massima && ValdorsoScherma::Talento(Corpo, FName(TEXT("Atletica")), 3))
 	{

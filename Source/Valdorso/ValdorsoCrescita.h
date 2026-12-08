@@ -72,6 +72,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerVerso(FName Id, uint8 Verso);
 
+	/** (08/12, v0.2.9 voce 4) Dal PC del giocatore (la scheda): sceglie un affinamento di quell'abilita' (1 o 2), per sempre. */
+	UFUNCTION(Server, Reliable)
+	void ServerAffina(FName Id, uint8 Via);
+
 	/** (11/11, v0.1.5) La voce del Cuore quando un'abilita' si evolve: il battito sul PC del colono. */
 	UFUNCTION(Client, Reliable)
 	void ClientVoceDelCuore(const FText& Annuncio);

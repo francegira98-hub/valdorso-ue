@@ -733,7 +733,8 @@ void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
 	UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::Di(Controllore);
 	if (R->bForgia && Perche.IsEmpty())
 	{
-		const float Punti = Crescita ? ValdorsoCrescere::Punti(Crescita->Contenuto(), FName(TEXT("Bottega"))) : 0.f;
+		// (08/12, v0.2.9 voce 4) "la mano" della bottega: si forgia come con qualche punto in piu'
+		const float Punti = Crescita ? ValdorsoCrescere::Punti(Crescita->Contenuto(), FName(TEXT("Bottega"))) + ValdorsoCrescere::AffinaBottega(Crescita->Contenuto()) : 0.f;
 		Qualita = ValdorsoQualita::Forgiata(Punti, FMath::FRand());
 		TesseraDiProva();
 		Provenienza = Tessera.Nome.IsEmpty() ? FString(TEXT("Forgiata da un colono")) : FString::Printf(TEXT("Forgiata da %s"), *Tessera.Nome);
@@ -752,6 +753,12 @@ void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
 	{
 		// (08/12, v0.2.9) un lavoro del giorno: fatto per oggi; chi l'ha chiesto se ne ricorda, e il mestiere cresce
 		ValdorsoBotteghe::SegnaLavoro(Zaino, *R, ValdorsoBotteghe::GiornoLavori());
+		// (08/12, v0.2.9 voce 4) "la borsa" di quel mestiere: qualche ghianda in piu'
+		const int32 GhiandeInPiu = Crescita && R->Abilita ? ValdorsoCrescere::AffinaGhiande(Crescita->Contenuto(), FName(R->Abilita), R->Guadagno) : 0;
+		if (GhiandeInPiu > 0)
+		{
+			ValdorsoMonete::Aggiungi(Zaino.Monete, Zaino.Ghiande, 0, GhiandeInPiu);
+		}
 		if (UValdorsoTaccuinoComponent* Taccuino = R->Chiede ? UValdorsoTaccuinoComponent::Di(Controllore) : nullptr)
 		{
 			Taccuino->CambiaFiducia(FName(R->Chiede), ValdorsoBotteghe::FiduciaLavoro);
@@ -769,6 +776,11 @@ void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
 	{
 		// (08/12, v0.2.9) cucinare (al fuoco, da Bruno, da Gemma) fa crescere la cucina
 		Crescita->Usa(FName(TEXT("Cucina")), 0.4f);
+		// (08/12, v0.2.9 voce 4) "la mano" del cuoco: ogni tanto ne viene una porzione in piu' (se c'e' posto)
+		if (R->Risultato && FMath::FRand() < ValdorsoCrescere::AffinaInPiu(Crescita->Contenuto(), FName(TEXT("Cucina"))))
+		{
+			ValdorsoZaino::Aggiungi(Zaino, R->Risultato, 1);
+		}
 	}
 	Cambiato();
 	if (R->bForgia && R->Risultato)

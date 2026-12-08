@@ -646,6 +646,73 @@ bool FValdorsoTestDuelli::RunTest(const FString& Parameters)
 	return true;
 }
 
+// (08/12, v0.2.9 voce 4) Gli affinamenti: una scelta a ogni decina (non a 50 e a 100), due vie per famiglia, per sempre;
+// ognuna fa quello che dice, e niente piu' del suo massimo.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestAffinamenti, "Valdorso.Pericoli.Affinamenti", ValdorsoTestPericoli::Bandiere)
+bool FValdorsoTestAffinamenti::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("a 9 punti niente"), ValdorsoCrescere::DecineRaggiunte(9.9f), 0);
+	TestEqual(TEXT("a 10 la prima"), ValdorsoCrescere::DecineRaggiunte(10.f), 1);
+	TestEqual(TEXT("a 49 quattro"), ValdorsoCrescere::DecineRaggiunte(49.f), 4);
+	TestEqual(TEXT("a 50 c'e' la svolta, non un affinamento"), ValdorsoCrescere::DecineRaggiunte(55.f), 4);
+	TestEqual(TEXT("a 60 cinque"), ValdorsoCrescere::DecineRaggiunte(60.f), 5);
+	TestEqual(TEXT("a 100 otto in tutto"), ValdorsoCrescere::DecineRaggiunte(100.f), ValdorsoCrescere::MassimoAffinamenti);
+	const FName Spade(TEXT("Spade"));
+	const FName Tempra(TEXT("Tempra"));
+	const FName Cucina(TEXT("Cucina"));
+	for (const FValdorsoAbilitaTipo& Tipo : ValdorsoCrescere::Tutte())
+	{
+		const bool bLeHa = !Tipo.bInArrivo && Tipo.Famiglia != EValdorsoFamigliaAbilita::Spirito;
+		TestEqual(FString::Printf(TEXT("%s: due vie, o nessuna"), *Tipo.Id.ToString()), ValdorsoCrescere::Via(Tipo.Id, 1) != nullptr, bLeHa);
+		TestEqual(FString::Printf(TEXT("%s: anche la seconda"), *Tipo.Id.ToString()), ValdorsoCrescere::Via(Tipo.Id, 2) != nullptr, bLeHa);
+		TestNull(FString::Printf(TEXT("%s: la terza non c'e'"), *Tipo.Id.ToString()), ValdorsoCrescere::Via(Tipo.Id, 3));
+	}
+	FValdorsoAbilitaColono C;
+	ValdorsoCrescere::Prendi(C, Spade).Punti = 9.f;
+	TestEqual(TEXT("sotto 10 niente da scegliere"), ValdorsoCrescere::DaAffinare(C, Spade), 0);
+	TestFalse(TEXT("e non si sceglie"), ValdorsoCrescere::Affina(C, Spade, 1));
+	ValdorsoCrescere::Prendi(C, Spade).Punti = 31.f;
+	TestEqual(TEXT("a 31 tre scelte"), ValdorsoCrescere::DaAffinare(C, Spade), 3);
+	TestFalse(TEXT("la via 0 non c'e'"), ValdorsoCrescere::Affina(C, Spade, 0));
+	TestFalse(TEXT("la via 3 nemmeno"), ValdorsoCrescere::Affina(C, Spade, 3));
+	TestTrue(TEXT("il filo"), ValdorsoCrescere::Affina(C, Spade, 1));
+	TestTrue(TEXT("il filo ancora"), ValdorsoCrescere::Affina(C, Spade, 1));
+	TestTrue(TEXT("il polso"), ValdorsoCrescere::Affina(C, Spade, 2));
+	TestFalse(TEXT("la quarta non c'e' ancora"), ValdorsoCrescere::Affina(C, Spade, 1));
+	TestEqual(TEXT("due di filo"), ValdorsoCrescere::Affinati(C, Spade, 1), 2);
+	TestEqual(TEXT("uno di polso"), ValdorsoCrescere::Affinati(C, Spade, 2), 1);
+	TestTrue(TEXT("con la spada +3% di danno"), FMath::IsNearlyEqual(ValdorsoCrescere::AffinaDanno(C, Spade), 1.03f, 0.0001f));
+	TestTrue(TEXT("e +2% di equilibrio tolto"), FMath::IsNearlyEqual(ValdorsoCrescere::AffinaEquilibrio(C, Spade), 1.02f, 0.0001f));
+	TestEqual(TEXT("con l'ascia niente"), ValdorsoCrescere::AffinaDanno(C, FName(TEXT("Asce"))), 1.f);
+	TestTrue(TEXT("si legge nella scheda"), ValdorsoCrescere::TestoAffinamenti(C, Spade).Contains(TEXT("Il filo")) && ValdorsoCrescere::TestoAffinamenti(C, Spade).Contains(TEXT("Il polso")));
+	// per sempre: se l'abilita' cala restano, e risalendo non se ne scelgono altri
+	ValdorsoCrescere::Prendi(C, Spade).Punti = 12.f;
+	TestEqual(TEXT("calata: restano"), ValdorsoCrescere::Affinati(C, Spade, 1), 2);
+	TestEqual(TEXT("e niente da scegliere"), ValdorsoCrescere::DaAffinare(C, Spade), 0);
+	// il corpo: la scorza e il fiato, con il loro massimo
+	ValdorsoCrescere::Prendi(C, Tempra).Punti = 100.f;
+	for (int32 i = 0; i < 8; ++i)
+	{
+		TestTrue(TEXT("la scorza"), ValdorsoCrescere::Affina(C, Tempra, 2));
+	}
+	TestFalse(TEXT("la nona no"), ValdorsoCrescere::Affina(C, Tempra, 2));
+	TestTrue(TEXT("otto di scorza: -8% dai colpi"), FMath::IsNearlyEqual(ValdorsoCrescere::AffinaDannoPreso(C), 0.92f, 0.0001f));
+	TestEqual(TEXT("la scorza non e' il fiato"), ValdorsoCrescere::AffinaFatica(C), 1.f);
+	TestEqual(TEXT("la tempra non e' un'arma"), ValdorsoCrescere::AffinaDanno(C, Tempra), 1.f);
+	// i mestieri: la mano e la borsa
+	ValdorsoCrescere::Prendi(C, Cucina).Punti = 25.f;
+	TestTrue(TEXT("la mano del cuoco"), ValdorsoCrescere::Affina(C, Cucina, 1));
+	TestTrue(TEXT("la borsa del cuoco"), ValdorsoCrescere::Affina(C, Cucina, 2));
+	TestTrue(TEXT("4% di una porzione in piu'"), FMath::IsNearlyEqual(ValdorsoCrescere::AffinaInPiu(C, Cucina), 0.04f, 0.0001f));
+	TestEqual(TEXT("un lavoro da 14 Lucio: 7 ghiande in piu'"), ValdorsoCrescere::AffinaGhiande(C, Cucina, 14), 7);
+	TestEqual(TEXT("per un altro mestiere niente"), ValdorsoCrescere::AffinaGhiande(C, FName(TEXT("Raccolta")), 14), 0);
+	TestEqual(TEXT("la mano del cuoco non forgia"), ValdorsoCrescere::AffinaBottega(C), 0.f);
+	// lo spirito e le abilita' in arrivo non hanno affinamenti
+	ValdorsoCrescere::Prendi(C, FName(TEXT("Studio"))).Punti = 40.f;
+	TestEqual(TEXT("lo studio non si affina ancora"), ValdorsoCrescere::DaAffinare(C, FName(TEXT("Studio"))), 0);
+	return true;
+}
+
 // (10/11) Sott'acqua: il fiato dura mezzo minuto e torna in quattro secondi; la corrente dei fiumi va dove l'acqua scende.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestFiato, "Valdorso.Pericoli.Fiato", ValdorsoTestPericoli::Bandiere)
 bool FValdorsoTestFiato::RunTest(const FString& Parameters)

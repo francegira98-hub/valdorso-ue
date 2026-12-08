@@ -51,6 +51,12 @@ struct FValdorsoAbilitaValore
 	/** Ferma a una soglia: quanto e' carica (0..1). Carica, aspetta il momento critico. */
 	UPROPERTY()
 	float Carica = 0.f;
+
+	/** (08/12, v0.2.9 voce 4) Gli affinamenti scelti, uno per decina passata (10, 20, 30, 40, 60, 70, 80, 90), nell'ordine
+	 *  in cui sono stati scelti: 1 la prima via della famiglia, 2 la seconda. Sono per sempre: restano anche se
+	 *  l'abilita' cala (ValdorsoCrescere::Affina). */
+	UPROPERTY()
+	TArray<uint8> Affinamenti;
 };
 
 /** Le abilita' di un colono (si salva con il personaggio: FValdorsoPersonaggio::Abilita). */
@@ -92,6 +98,15 @@ struct FValdorsoAbilitaTipo
 	const TCHAR* Sblocchi[4] = { TEXT(""), TEXT(""), TEXT(""), TEXT("") };
 	/** Vero se nel mondo non c'e' ancora niente che la fa salire (i mestieri, la magia): si vede nella scheda, ma ferma. */
 	bool bInArrivo = false;
+};
+
+/** (08/12, v0.2.9 voce 4) Una delle due vie di un affinamento: il nome ("Il filo"), che cosa da' in due parole
+ *  ("+1,5% di danno") e per esteso. */
+struct FValdorsoViaAffinamento
+{
+	const TCHAR* Nome = TEXT("");
+	const TCHAR* Breve = TEXT("");
+	const TCHAR* Cosa = TEXT("");
 };
 
 /** Cosa e' successo usando un'abilita' (il componente lo dice al colono). */
@@ -187,6 +202,49 @@ namespace ValdorsoCrescere
 
 	/** La forza di un colono (0..100): la sua arma migliore (70%) e la tempra (30%). */
 	VALDORSO_API float Forza(const FValdorsoAbilitaColono& Colono);
+
+	// --- (08/12, v0.2.9 voce 4) Gli affinamenti: una piccola scelta per sempre a ogni decina ------------------------
+	// A 10, 20, 30, 40, 60, 70, 80 e 90 punti (a 50 e a 100 c'e' gia' la svolta) il colono sceglie, per quell'abilita',
+	// una di due vie. Le vie sono della famiglia, cosi' si capiscono al volo e chi le mescola si fa un colono suo:
+	//   il corpo:    "Il fiato" (ci si stanca meno)            o "La scorza" (i colpi presi fanno meno male)
+	//   le armi:     "Il filo" (piu' danno con quell'arma)      o "Il polso" (toglie piu' equilibrio con quell'arma)
+	//   il mondo:    "L'occhio" (piu' roba raccogliendo)        o "Il passo" (ci si stanca meno)
+	//   i mestieri:  "La mano" (piu' spesso una cosa in piu')   o "La borsa" (i lavori del giorno pagano di piu')
+	// Lo spirito e le abilita' "in arrivo" non ne hanno ancora. Otto scelte per abilita': chi sceglie sempre la stessa
+	// via e' uno specialista, chi le alterna sa fare un po' di tutto. Non si cambiano mai (deciso da Fra).
+
+	inline constexpr int32 MassimoAffinamenti = 8;
+
+	/** Quante decine con un affinamento ha passato chi ha tanti punti (0..8). */
+	VALDORSO_API int32 DecineRaggiunte(float Punti);
+
+	/** La via Quale (1 o 2) di quell'abilita'; nullptr se non ha affinamenti. */
+	VALDORSO_API const FValdorsoViaAffinamento* Via(FName Id, int32 Quale);
+
+	/** Quanti affinamenti il colono deve ancora scegliere per quell'abilita'. */
+	VALDORSO_API int32 DaAffinare(const FValdorsoAbilitaColono& Colono, FName Id);
+
+	/** Sceglie (per sempre). Falso, e niente cambia, se non c'e' niente da scegliere. */
+	VALDORSO_API bool Affina(FValdorsoAbilitaColono& Colono, FName Id, uint8 Quale);
+
+	/** Quante volte ha scelto quella via, per un'abilita' e per tutta una famiglia. */
+	VALDORSO_API int32 Affinati(const FValdorsoAbilitaColono& Colono, FName Id, uint8 Quale);
+	VALDORSO_API int32 AffinatiFamiglia(const FValdorsoAbilitaColono& Colono, EValdorsoFamigliaAbilita Famiglia, uint8 Quale);
+
+	/** "Il filo ×3 · Il polso ×1" (vuoto se non ha scelto niente). */
+	VALDORSO_API FString TestoAffinamenti(const FValdorsoAbilitaColono& Colono, FName Id);
+
+	/** Quello che fanno. Il danno e l'equilibrio con l'arma di quell'abilita' (x1.015 e x1.02 per scelta); i colpi presi
+	 *  e la fatica (-1% per scelta, al massimo -20%); la possibilita' di una cosa in piu' (4% per "mano" dell'abilita', 2%
+	 *  per ogni "occhio" del mondo; al massimo meta' delle volte); le ghiande in piu' di un lavoro del giorno (5% per
+	 *  "borsa"); i punti in piu' con cui si forgia (2 per "mano" della bottega). */
+	VALDORSO_API float AffinaDanno(const FValdorsoAbilitaColono& Colono, FName AbilitaDellArma);
+	VALDORSO_API float AffinaEquilibrio(const FValdorsoAbilitaColono& Colono, FName AbilitaDellArma);
+	VALDORSO_API float AffinaDannoPreso(const FValdorsoAbilitaColono& Colono);
+	VALDORSO_API float AffinaFatica(const FValdorsoAbilitaColono& Colono);
+	VALDORSO_API float AffinaInPiu(const FValdorsoAbilitaColono& Colono, FName Id);
+	VALDORSO_API int32 AffinaGhiande(const FValdorsoAbilitaColono& Colono, FName Id, int32 PagaLucio);
+	VALDORSO_API float AffinaBottega(const FValdorsoAbilitaColono& Colono);
 
 	/** La forza di una creatura (per specie: la lepre 0, il lupo 25, l'orso 60...). */
 	VALDORSO_API float ForzaSpecie(FName Specie);

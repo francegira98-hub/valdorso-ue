@@ -359,6 +359,21 @@ namespace ValdorsoCombattimento
 		if (SuoContenitore && SuoContenitore->GetSet<UValdorsoAttributeSet>())
 		{
 			float DannoVero = FMath::Max(0.f, Danno);
+			// (08/12, v0.2.9 voce 4) gli affinamenti: "il filo" e "il polso" di chi colpisce (con l'arma che ha in mano),
+			// "la scorza" di chi e' colpito (ValdorsoAbilitaDati.h)
+			float EquilibrioVero = FMath::Max(0.f, Equilibrio);
+			if (const UValdorsoCrescitaComponent* AffinatoDa = UValdorsoCrescitaComponent::DelCorpo(Da))
+			{
+				const UValdorsoArmiComponent* ArmiAffinate = UValdorsoArmiComponent::Di(Da);
+				const FValdorsoTipoOggetto* ArmaAffinata = ArmiAffinate ? ArmiAffinate->Arma() : nullptr;
+				const FName Arte = ValdorsoCrescere::AbilitaDellArma(ArmaAffinata ? ArmaAffinata->Id : NAME_None);
+				DannoVero *= ValdorsoCrescere::AffinaDanno(AffinatoDa->Contenuto(), Arte);
+				EquilibrioVero *= ValdorsoCrescere::AffinaEquilibrio(AffinatoDa->Contenuto(), Arte);
+			}
+			if (const UValdorsoCrescitaComponent* AffinatoA = UValdorsoCrescitaComponent::DelCorpo(A))
+			{
+				DannoVero *= ValdorsoCrescere::AffinaDannoPreso(AffinatoA->Contenuto());
+			}
 			// la pace del battito: tra giocatori, vicino a un frammento che batte, nessuno muore
 			AValdorsoPlayerController* Aggressore = CombattimentoGiocatore(Da);
 			AValdorsoPlayerController* Vittima = CombattimentoGiocatore(A);
@@ -412,7 +427,7 @@ namespace ValdorsoCombattimento
 			if (Effetto.IsValid())
 			{
 				Effetto.Data->SetSetByCallerMagnitude(ValdorsoEtichette::Dato_Danno, -DannoVero);
-				Effetto.Data->SetSetByCallerMagnitude(ValdorsoEtichette::Dato_Equilibrio, -FMath::Max(0.f, Equilibrio));
+				Effetto.Data->SetSetByCallerMagnitude(ValdorsoEtichette::Dato_Equilibrio, -EquilibrioVero);
 				Fonte->ApplyGameplayEffectSpecToTarget(*Effetto.Data.Get(), SuoContenitore);
 				bColpito = true;
 			}
