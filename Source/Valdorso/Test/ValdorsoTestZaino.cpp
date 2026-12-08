@@ -533,6 +533,59 @@ bool FValdorsoTestTessera::RunTest(const FString& Parameters)
 	return true;
 }
 
+// (08/12, v0.2.9 voce 5) Le armature: quindici pezzi (tre corredi di cinque), ognuno al suo posto; si indossano e si
+// tolgono; un posto, un pezzo; la protezione e l'ingombro si sommano; lasciato il pezzo, non e' piu' addosso.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestArmature, "Valdorso.Zaino.Armature", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestArmature::RunTest(const FString& Parameters)
+{
+	int32 Pezzi = 0;
+	for (const TCHAR* Corredo : { TEXT("Cuoio"), TEXT("Maglia"), TEXT("Piastre") })
+	{
+		float Protezione = 0.f;
+		for (const TCHAR* Pezzo : { TEXT("Elmo"), TEXT("Pettorale"), TEXT("Spallacci"), TEXT("Bracciali"), TEXT("Schinieri") })
+		{
+			const FString Id = FString::Printf(TEXT("%s_%s"), Pezzo, Corredo);
+			const FValdorsoTipoOggetto* Tipo = ValdorsoOggetti::Trova(FName(*Id));
+			if (TestNotNull(*Id, Tipo))
+			{
+				++Pezzi;
+				TestTrue(FString::Printf(TEXT("%s: si indossa, al suo posto"), *Id), Tipo->Uso == EValdorsoUso::Indossa && Tipo->PostoArmatura >= 1 && Tipo->PostoArmatura <= ValdorsoZaino::PostiArmatura);
+				TestTrue(FString::Printf(TEXT("%s: ferma qualcosa"), *Id), Tipo->Protezione > 0.f);
+				Protezione += Tipo->Protezione;
+			}
+		}
+		TestTrue(FString::Printf(TEXT("il corredo di %s intero sta sotto il massimo"), Corredo), Protezione > 0.1f && Protezione <= ValdorsoZaino::ProtezioneMassima);
+	}
+	TestEqual(TEXT("quindici pezzi"), Pezzi, 15);
+	FValdorsoZaino Zaino;
+	ValdorsoZaino::Sistema(Zaino);
+	TestEqual(TEXT("senza armatura niente protezione"), ValdorsoZaino::Protezione(Zaino), 0.f);
+	TestFalse(TEXT("un pezzo che non si ha non si indossa"), ValdorsoZaino::Indossa(Zaino, TEXT("Elmo_Cuoio")));
+	TestFalse(TEXT("una mela non si indossa"), ValdorsoZaino::Indossa(Zaino, TEXT("Mela")));
+	ValdorsoZaino::Aggiungi(Zaino, TEXT("Elmo_Cuoio"), 1, -1);
+	ValdorsoZaino::Aggiungi(Zaino, TEXT("Elmo_Piastre"), 1, -1);
+	ValdorsoZaino::Aggiungi(Zaino, TEXT("Pettorale_Maglia"), 1, -1);
+	TestTrue(TEXT("l'elmo di cuoio in testa"), ValdorsoZaino::Indossa(Zaino, TEXT("Elmo_Cuoio")));
+	TestEqual(TEXT("e' addosso"), ValdorsoZaino::Indossato(Zaino, 1), FName(TEXT("Elmo_Cuoio")));
+	const float SoloElmo = ValdorsoZaino::Protezione(Zaino);
+	TestTrue(TEXT("ferma un poco"), SoloElmo > 0.f);
+	TestTrue(TEXT("l'elmo di piastre prende il suo posto"), ValdorsoZaino::Indossa(Zaino, TEXT("Elmo_Piastre")));
+	TestEqual(TEXT("in testa ce n'e' uno solo"), ValdorsoZaino::Indossato(Zaino, 1), FName(TEXT("Elmo_Piastre")));
+	TestTrue(TEXT("e ferma di piu'"), ValdorsoZaino::Protezione(Zaino) > SoloElmo);
+	const float Elmo = ValdorsoZaino::Protezione(Zaino);
+	TestTrue(TEXT("il pettorale di maglia"), ValdorsoZaino::Indossa(Zaino, TEXT("Pettorale_Maglia")));
+	TestTrue(TEXT("i pezzi si sommano"), ValdorsoZaino::Protezione(Zaino) > Elmo);
+	TestTrue(TEXT("e pesano"), ValdorsoZaino::Ingombro(Zaino) > 0.f && ValdorsoZaino::Ingombro(Zaino) <= ValdorsoZaino::IngombroMassimo);
+	TestFalse(TEXT("di nuovo: si toglie"), ValdorsoZaino::Indossa(Zaino, TEXT("Pettorale_Maglia")));
+	TestTrue(TEXT("torna come prima"), FMath::IsNearlyEqual(ValdorsoZaino::Protezione(Zaino), Elmo));
+	// lasciato l'elmo, non e' piu' addosso
+	ValdorsoZaino::TogliOggetto(Zaino, TEXT("Elmo_Piastre"), 1);
+	ValdorsoZaino::SistemaMani(Zaino);
+	TestTrue(TEXT("lasciato l'elmo, la testa e' nuda"), ValdorsoZaino::Indossato(Zaino, 1).IsNone());
+	TestEqual(TEXT("e non ferma piu' niente"), ValdorsoZaino::Protezione(Zaino), 0.f);
+	return true;
+}
+
 // (12/11, v0.2.0) Il baule del colono: mettere e prendere, le pile, il baule pieno, la tessera, il peso, il salvataggio.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestZainoBaule, "Valdorso.Zaino.Baule", ValdorsoTestZaino::Bandiere)
 bool FValdorsoTestZainoBaule::RunTest(const FString& Parameters)

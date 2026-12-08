@@ -465,6 +465,58 @@ namespace
 				}
 			}
 		}
+		// (08/12, v0.2.9 voce 5) le armature: tre corredi (cuoio, maglia, piastre) di cinque pezzi. Si indossano dallo
+		// zaino (clic destro); la protezione e l'ingombro dei pezzi addosso si sommano (ValdorsoZainoDati.h). Per ora le
+		// da' lo staff: le fara' l'armaiolo (voce 6). I modelli addosso arrivano con la chat 3D.
+		{
+			struct FOggCorredo
+			{
+				const TCHAR* Sigla;
+				const TCHAR* Di;
+				const TCHAR* Com;
+				float Peso;
+				float Protezione;
+				float Ingombro;
+			};
+			// (quanto ferma e quanto pesa il corredo intero: i pezzi se lo dividono)
+			static const FOggCorredo Corredi[] = {
+				{ TEXT("Cuoio"), TEXT("di cuoio"), TEXT("Cuoio bollito, cinghie e borchie: leggero, da cacciatore."), 6.f, 0.15f, 0.f },
+				{ TEXT("Maglia"), TEXT("di maglia"), TEXT("Anelli di ferro uno nell'altro: la portano le guardie della Corona. Pesa."), 14.f, 0.25f, 0.10f },
+				{ TEXT("Piastre"), TEXT("di piastre"), TEXT("Acciaio battuto, senza fronzoli: un lavoro da maestro. Ferma molto, e stanca molto."), 22.f, 0.36f, 0.20f },
+			};
+			struct FOggPezzo
+			{
+				const TCHAR* Sigla;
+				const TCHAR* Nome;
+				uint8 Posto;
+				float Parte;
+			};
+			static const FOggPezzo Pezzi[] = {
+				{ TEXT("Elmo"), TEXT("Elmo"), 1, 0.20f },
+				{ TEXT("Pettorale"), TEXT("Pettorale"), 2, 0.40f },
+				{ TEXT("Spallacci"), TEXT("Spallacci"), 3, 0.14f },
+				{ TEXT("Bracciali"), TEXT("Bracciali"), 4, 0.12f },
+				{ TEXT("Schinieri"), TEXT("Schinieri"), 5, 0.14f },
+			};
+			// (i nomi restano vivi per tutto il gioco: il catalogo tiene i puntatori)
+			static TArray<FString> NomiArmature;
+			NomiArmature.Reset();
+			NomiArmature.Reserve(30);  // (due testi per pezzo: non deve mai spostarsi, il catalogo tiene i puntatori)
+			for (const FOggCorredo& Corredo : Corredi)
+			{
+				for (const FOggPezzo& Pezzo : Pezzi)
+				{
+					const int32 IdTesto = NomiArmature.Add(FString::Printf(TEXT("%s_%s"), Pezzo.Sigla, Corredo.Sigla));
+					const int32 NomeTesto = NomiArmature.Add(FString::Printf(TEXT("%s %s"), Pezzo.Nome, Corredo.Di));
+					FValdorsoTipoOggetto Tipo = OggSemplice(*NomiArmature[IdTesto], *NomiArmature[NomeTesto], Corredo.Com, Corredo.Peso * Pezzo.Parte);
+					Tipo.Uso = EValdorsoUso::Indossa;
+					Tipo.PostoArmatura = Pezzo.Posto;
+					Tipo.Protezione = Corredo.Protezione * Pezzo.Parte;
+					Tipo.Ingombro = Corredo.Ingombro * Pezzo.Parte;
+					C.Add(Tipo);
+				}
+			}
+		}
 		return C;
 	}
 
@@ -1178,6 +1230,73 @@ namespace
 			L.Add(OggRett(-0.18f, 0.38f, 0.18f, 0.62f));
 			L.Add(OggLinea({ { 0.f, 0.62f }, { -0.25f, 0.85f } }));
 			L.Add(OggLinea({ { 0.f, 0.62f }, { 0.25f, 0.85f } }));
+		}
+		// (08/12, v0.2.9 voce 5) le armature: un disegno per pezzo, con un segno del corredo (la maglia a puntini, le
+		// piastre con la costola e i ribattini)
+		const bool bMaglia = N.EndsWith(TEXT("_Maglia"));
+		const bool bPiastre = N.EndsWith(TEXT("_Piastre"));
+		if (N.StartsWith(TEXT("Elmo_")))
+		{
+			L.Add(OggArco(0.f, -0.1f, 0.62f, 0.75f, 0.f, 180.f, 18));
+			L.Add(OggLinea({ { -0.62f, -0.1f }, { -0.62f, -0.6f }, { -0.3f, -0.6f }, { -0.3f, -0.15f } }));
+			L.Add(OggLinea({ { 0.62f, -0.1f }, { 0.62f, -0.6f }, { 0.3f, -0.6f }, { 0.3f, -0.15f } }));
+			L.Add(OggLinea({ { -0.3f, -0.15f }, { 0.3f, -0.15f } }));
+			L.Add(OggLinea({ { 0.f, -0.15f }, { 0.f, -0.55f } }));
+			if (bPiastre)
+			{
+				L.Add(OggLinea({ { 0.f, 0.65f }, { 0.f, -0.15f } }));
+			}
+		}
+		else if (N.StartsWith(TEXT("Pettorale_")))
+		{
+			L.Add(OggLinea({ { -0.3f, 0.75f }, { -0.7f, 0.55f }, { -0.6f, 0.1f }, { -0.5f, -0.75f }, { 0.5f, -0.75f }, { 0.6f, 0.1f }, { 0.7f, 0.55f }, { 0.3f, 0.75f } }));
+			L.Add(OggArco(0.f, 0.75f, 0.3f, 0.25f, 180.f, 360.f, 10));
+			L.Add(OggLinea({ { -0.5f, -0.4f }, { 0.5f, -0.4f } }));
+			if (bPiastre)
+			{
+				L.Add(OggLinea({ { 0.f, 0.5f }, { 0.f, -0.4f } }));
+			}
+		}
+		else if (N.StartsWith(TEXT("Spallacci_")))
+		{
+			for (const float Lato : { -1.f, 1.f })
+			{
+				L.Add(OggArco(Lato * 0.42f, -0.2f, 0.38f, 0.6f, 0.f, 180.f, 12));
+				L.Add(OggLinea({ { Lato * 0.04f, -0.2f }, { Lato * 0.8f, -0.2f } }));
+				L.Add(OggArco(Lato * 0.42f, -0.2f, 0.38f, 0.3f, 0.f, 180.f, 10));
+				L.Add(OggLinea({ { Lato * 0.1f, -0.2f }, { Lato * 0.14f, -0.6f }, { Lato * 0.7f, -0.6f }, { Lato * 0.74f, -0.2f } }));
+			}
+		}
+		else if (N.StartsWith(TEXT("Bracciali_")))
+		{
+			for (const float Lato : { -1.f, 1.f })
+			{
+				L.Add(OggLinea({ { Lato * 0.15f, 0.75f }, { Lato * 0.75f, 0.75f }, { Lato * 0.65f, -0.75f }, { Lato * 0.25f, -0.75f }, { Lato * 0.15f, 0.75f } }));
+				L.Add(OggLinea({ { Lato * 0.19f, 0.25f }, { Lato * 0.72f, 0.25f } }));
+				L.Add(OggLinea({ { Lato * 0.22f, -0.3f }, { Lato * 0.68f, -0.3f } }));
+			}
+		}
+		else if (N.StartsWith(TEXT("Schinieri_")))
+		{
+			for (const float Lato : { -1.f, 1.f })
+			{
+				L.Add(OggArco(Lato * 0.45f, 0.5f, 0.3f, 0.3f, 0.f, 180.f, 10));
+				L.Add(OggLinea({ { Lato * 0.15f, 0.5f }, { Lato * 0.27f, -0.8f }, { Lato * 0.63f, -0.8f }, { Lato * 0.75f, 0.5f } }));
+				L.Add(OggLinea({ { Lato * 0.45f, 0.5f }, { Lato * 0.45f, -0.8f } }));
+			}
+		}
+		const bool bArmatura = N.StartsWith(TEXT("Elmo_")) || N.StartsWith(TEXT("Pettorale_")) || N.StartsWith(TEXT("Spallacci_"))
+			|| N.StartsWith(TEXT("Bracciali_")) || N.StartsWith(TEXT("Schinieri_"));
+		if (bArmatura && (bMaglia || bPiastre))
+		{
+			// tre puntini in basso (la maglia) o due ribattini (le piastre)
+			for (const float X : { -0.12f, 0.f, 0.12f })
+			{
+				if (bMaglia || X != 0.f)
+				{
+					L.Add(OggCerchio(X, -0.9f, 0.04f, 6));
+				}
+			}
 		}
 		return L;
 	}

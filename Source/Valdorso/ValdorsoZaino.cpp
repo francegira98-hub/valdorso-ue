@@ -1063,6 +1063,16 @@ void UValdorsoZainoComponent::Usa(int32 Posto)
 			: FText::Format(LOCTEXT("RimettiVia", "Rimetti via: {0}"), Nome), 2.f);
 		return;
 	}
+	case EValdorsoUso::Indossa:
+	{
+		// (08/12, v0.2.9 voce 5) un pezzo d'armatura: addosso o via (protegge e pesa finche' e' addosso)
+		const bool bAddosso = ValdorsoZaino::Indossa(Zaino, Dove.Id);
+		Cambiato();
+		Avvisa(bAddosso ? FText::Format(LOCTEXT("Indossi", "Indossi: {0}. L'armatura ora ferma il {1}% dei colpi."), Nome,
+				FText::AsNumber(FMath::RoundToInt32(ValdorsoZaino::Protezione(Zaino) * 100.f)))
+			: FText::Format(LOCTEXT("TiTogli", "Ti togli: {0}"), Nome), 3.f);
+		return;
+	}
 	case EValdorsoUso::Bevi:
 		if (Dove.Cariche <= 0)
 		{

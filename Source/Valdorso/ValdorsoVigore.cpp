@@ -1,6 +1,8 @@
 // Valdorso - Il Vigore (vedi ValdorsoVigore.h). Scritto da Claude l'11/11/2026.
 
 #include "ValdorsoVigore.h"
+#include "ValdorsoZaino.h"
+#include "ValdorsoZainoDati.h"
 #include "Valdorso.h"
 #include "ValdorsoAbilitaDati.h"
 #include "ValdorsoAttributeSet.h"
@@ -231,7 +233,9 @@ void UValdorsoVigoreComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 static float VigoreAffinato(const AActor* Corpo)
 {
 	const UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::DelCorpo(Corpo);
-	return Crescita ? ValdorsoCrescere::AffinaFatica(Crescita->Contenuto()) : 1.f;
+	// (08/12, v0.2.9 voce 5) l'armatura addosso pesa: correre e nuotare stancano di piu' (ValdorsoZaino::Ingombro)
+	const UValdorsoZainoComponent* Zaino = UValdorsoZainoComponent::DelCorpo(Corpo);
+	return (Crescita ? ValdorsoCrescere::AffinaFatica(Crescita->Contenuto()) : 1.f) * (1.f + (Zaino ? ValdorsoZaino::Ingombro(Zaino->Contenuto()) : 0.f));
 }
 
 void UValdorsoVigoreComponent::Fatica(ACharacter* Corpo, float DeltaTime)

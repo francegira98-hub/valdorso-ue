@@ -13,6 +13,7 @@
 #include "ValdorsoAttributeSet.h"
 #include "ValdorsoOggetti.h"
 #include "ValdorsoZaino.h"
+#include "ValdorsoZainoDati.h"
 #include "ValdorsoEffetti.h"
 #include "ValdorsoEtichette.h"
 #include "ValdorsoLupi.h"
@@ -373,6 +374,11 @@ namespace ValdorsoCombattimento
 			if (const UValdorsoCrescitaComponent* AffinatoA = UValdorsoCrescitaComponent::DelCorpo(A))
 			{
 				DannoVero *= ValdorsoCrescere::AffinaDannoPreso(AffinatoA->Contenuto());
+			}
+			// (08/12, v0.2.9 voce 5) l'armatura che il colono colpito ha addosso ferma una parte del colpo
+			if (const UValdorsoZainoComponent* ZainoArmatura = UValdorsoZainoComponent::DelCorpo(A))
+			{
+				DannoVero *= 1.f - ValdorsoZaino::Protezione(ZainoArmatura->Contenuto());
 			}
 			// la pace del battito: tra giocatori, vicino a un frammento che batte, nessuno muore
 			AValdorsoPlayerController* Aggressore = CombattimentoGiocatore(Da);

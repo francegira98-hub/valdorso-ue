@@ -200,6 +200,26 @@ namespace ValdorsoZaino
 		};
 		Controlla(Zaino.Destra, EValdorsoPosto::ManoDestra);
 		Controlla(Zaino.Sinistra, EValdorsoPosto::ManoSinistra);
+		// (08/12, v0.2.9 voce 5) l'armatura addosso: ogni pezzo al suo posto, e ancora nello zaino
+		if (Zaino.Indossati.Num() > PostiArmatura)
+		{
+			Zaino.Indossati.SetNum(PostiArmatura);
+			bCambiato = true;
+		}
+		for (int32 i = 0; i < Zaino.Indossati.Num(); ++i)
+		{
+			FName& Pezzo = Zaino.Indossati[i];
+			if (Pezzo.IsNone())
+			{
+				continue;
+			}
+			const FValdorsoTipoOggetto* TipoPezzo = ValdorsoOggetti::Trova(Pezzo);
+			if (!TipoPezzo || TipoPezzo->PostoArmatura != i + 1 || Conta(Zaino, Pezzo) <= 0)
+			{
+				Pezzo = NAME_None;
+				bCambiato = true;
+			}
+		}
 		// (14/11, v0.2.3) l'arco si tiene con due mani: niente scudo insieme
 		const FValdorsoTipoOggetto* NellaDestra = Zaino.Destra.IsNone() ? nullptr : ValdorsoOggetti::Trova(Zaino.Destra);
 		if (NellaDestra && NellaDestra->bDueMani && !Zaino.Sinistra.IsNone())
@@ -238,6 +258,60 @@ namespace ValdorsoZaino
 			}
 		}
 		return true;
+	}
+
+	bool Indossa(FValdorsoZaino& Zaino, FName Id)
+	{
+		const FValdorsoTipoOggetto* Tipo = ValdorsoOggetti::Trova(Id);
+		if (!Tipo || Tipo->PostoArmatura < 1 || Tipo->PostoArmatura > PostiArmatura || Conta(Zaino, Id) <= 0)
+		{
+			return false;
+		}
+		if (Zaino.Indossati.Num() < PostiArmatura)
+		{
+			Zaino.Indossati.SetNum(PostiArmatura);
+		}
+		FName& Posto = Zaino.Indossati[Tipo->PostoArmatura - 1];
+		if (Posto == Id)
+		{
+			Posto = NAME_None;
+			return false;
+		}
+		Posto = Id;
+		return true;
+	}
+
+	FName Indossato(const FValdorsoZaino& Zaino, int32 Posto)
+	{
+		return Zaino.Indossati.IsValidIndex(Posto - 1) ? Zaino.Indossati[Posto - 1] : FName();
+	}
+
+	float Protezione(const FValdorsoZaino& Zaino)
+	{
+		float Somma = 0.f;
+		for (int32 i = 0; i < Zaino.Indossati.Num() && i < PostiArmatura; ++i)
+		{
+			const FValdorsoTipoOggetto* Tipo = Zaino.Indossati[i].IsNone() ? nullptr : ValdorsoOggetti::Trova(Zaino.Indossati[i]);
+			if (Tipo && Tipo->PostoArmatura == i + 1)
+			{
+				Somma += Tipo->Protezione;
+			}
+		}
+		return FMath::Clamp(Somma, 0.f, ProtezioneMassima);
+	}
+
+	float Ingombro(const FValdorsoZaino& Zaino)
+	{
+		float Somma = 0.f;
+		for (int32 i = 0; i < Zaino.Indossati.Num() && i < PostiArmatura; ++i)
+		{
+			const FValdorsoTipoOggetto* Tipo = Zaino.Indossati[i].IsNone() ? nullptr : ValdorsoOggetti::Trova(Zaino.Indossati[i]);
+			if (Tipo && Tipo->PostoArmatura == i + 1)
+			{
+				Somma += Tipo->Ingombro;
+			}
+		}
+		return FMath::Clamp(Somma, 0.f, IngombroMassimo);
 	}
 
 	/** (14/11) Aggiungi e AggiungiCon passano tutti e due da qui (il grado e la provenienza decidono con chi si impila). */

@@ -100,6 +100,12 @@ struct FValdorsoZaino
 	UPROPERTY()
 	FName Sinistra;
 
+	/** (08/12, v0.2.9 voce 5) L'armatura addosso: l'oggetto indossato a ogni posto (testa, petto, spalle, braccia,
+	 *  gambe: ValdorsoZaino::PostiArmatura; vuoto = niente). Come per le mani, il pezzo sta nello zaino: se lo si
+	 *  lascia, non e' piu' addosso (SistemaMani). */
+	UPROPERTY()
+	TArray<FName> Indossati;
+
 	/** (12/11, v0.2.0) Il baule del colono, da Bruno alla locanda (ValdorsoBaule.h): altri posti, che non pesano e non
 	 *  si portano dietro. Nei file di prima manca: si legge vuoto (Sistema lo mette della misura giusta). */
 	UPROPERTY()
@@ -248,6 +254,22 @@ namespace ValdorsoZaino
 	/** (09/11, v0.1.4) Impugna un oggetto nella sua mano, o lo rimette via se e' gia' in mano. Vero se adesso e' in mano.
 	 *  Falso anche se non si impugna o non c'e' nello zaino. */
 	VALDORSO_API bool Impugna(FValdorsoZaino& Zaino, FName Id);
+
+	// --- (08/12, v0.2.9 voce 5) L'armatura addosso ---
+	/** Quanti posti ha l'armatura (testa, petto, spalle, braccia, gambe) e i massimi di quello che fa. */
+	inline constexpr int32 PostiArmatura = 5;
+	inline constexpr float ProtezioneMassima = 0.45f;
+	inline constexpr float IngombroMassimo = 0.30f;
+
+	/** Indossa un pezzo al suo posto (al posto di quello che c'era), o lo toglie se e' gia' addosso. Vero se adesso e' addosso. */
+	VALDORSO_API bool Indossa(FValdorsoZaino& Zaino, FName Id);
+
+	/** Il pezzo addosso a quel posto (1..PostiArmatura; NAME_None se non c'e'). */
+	VALDORSO_API FName Indossato(const FValdorsoZaino& Zaino, int32 Posto);
+
+	/** Quanto dei colpi ferma l'armatura addosso (0..ProtezioneMassima) e di quanto stanca in piu' (0..IngombroMassimo). */
+	VALDORSO_API float Protezione(const FValdorsoZaino& Zaino);
+	VALDORSO_API float Ingombro(const FValdorsoZaino& Zaino);
 
 	/** (12/11) Vero se l'oggetto di quel posto dello zaino si puo' mettere nel baule (la tessera no: va sempre con te; e nemmeno il foglio
 	 *  di un incarico della Gilda). */

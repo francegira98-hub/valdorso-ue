@@ -40,6 +40,8 @@ enum class EValdorsoUso : uint8
 	/** (11/11, v0.2 "L'acqua della valle") Un recipiente vuoto: si riempie dentro l'acqua (ValdorsoAcque.h: la cascata
 	 *  da' l'acqua pura, il lago e il fiume la chiara, la palude e le miniere la torbida). */
 	Raccogli,
+	/** (08/12, v0.2.9 voce 5) Un pezzo d'armatura: si indossa al suo posto (PostoArmatura); di nuovo, si toglie. */
+	Indossa,
 };
 
 /** (09/11, v0.1.4) Dove si porta un oggetto addosso. */
@@ -89,6 +91,12 @@ struct FValdorsoTipoOggetto
 	float Calore = 0.f;
 	/** (14/11, v0.2.3) Si tiene con due mani (l'arco): niente scudo insieme. */
 	bool bDueMani = false;
+	/** (08/12, v0.2.9 voce 5) Le armature: dove si porta il pezzo (0 niente; 1 la testa, 2 il petto, 3 le spalle, 4 le
+	 *  braccia, 5 le gambe), quanto dei colpi ferma finche' e' addosso (0..1: si sommano, ValdorsoZaino::Protezione) e
+	 *  di quanto stanca in piu' correre e nuotare (0..1: si sommano, ValdorsoZaino::Ingombro). */
+	uint8 PostoArmatura = 0;
+	float Protezione = 0.f;
+	float Ingombro = 0.f;
 };
 
 namespace ValdorsoOggetti

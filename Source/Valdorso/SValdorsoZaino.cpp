@@ -119,6 +119,15 @@ namespace
 			return FString::Printf(TEXT("Clic destro: la impugni nella destra (danno %d, portata %s m). Di nuovo: la rimetti via"),
 				FMath::RoundToInt(Tipo.DannoArma), *FString::SanitizeFloat(FMath::RoundToFloat(Tipo.PortataArma / 10.f) / 10.f));
 		}
+		case EValdorsoUso::Indossa:
+		{
+			// (08/12, v0.2.9 voce 5) un pezzo d'armatura: quanto ferma e, se pesa, quanto stanca
+			static const TCHAR* Dove[] = { TEXT(""), TEXT("in testa"), TEXT("sul petto"), TEXT("sulle spalle"), TEXT("alle braccia"), TEXT("alle gambe") };
+			const FString Peso = Tipo.Ingombro > 0.f ? FString::Printf(TEXT(", ma correre e nuotare stancano il %s%% in piu'"),
+				*FString::SanitizeFloat(FMath::RoundToFloat(Tipo.Ingombro * 1000.f) / 10.f)) : FString();
+			return FString::Printf(TEXT("Clic destro: lo indossi %s (ferma il %s%% dei colpi%s). Di nuovo: lo togli"),
+				Dove[FMath::Clamp<int32>(Tipo.PostoArmatura, 0, 5)], *FString::SanitizeFloat(FMath::RoundToFloat(Tipo.Protezione * 1000.f) / 10.f), *Peso);
+		}
 		default: return FString();
 		}
 	}
@@ -444,14 +453,20 @@ int32 SValdorsoGrigliaZaino::OnPaint(const FPaintArgs& Args, const FGeometry& Al
 					&Casella, ESlateDrawEffect::None, Tacca.CopyWithNewOpacity(Tacca.A * Alfa));
 			}
 		}
-		if (i == PostoDestra || i == PostoSinistra)
+		// (08/12, v0.2.9 voce 5) l'armatura addosso: la stessa cornice, con la lettera A
+		bool bAddosso = false;
+		for (const FName& Pezzo : Contenuto.Indossati)
+		{
+			bAddosso |= !Pezzo.IsNone() && ValdorsoZaino::PostoInMano(Contenuto, Pezzo) == i;
+		}
+		if (i == PostoDestra || i == PostoSinistra || bAddosso)
 		{
 			// in mano: una cornice d'oro e la lettera della mano, in alto a sinistra
 			const FVector2f Q[5] = { A + FVector2f(2.f, 2.f), A + FVector2f(LatoPosto - 2.f, 2.f), A + FVector2f(LatoPosto - 2.f, LatoPosto - 2.f),
 				A + FVector2f(2.f, LatoPosto - 2.f), A + FVector2f(2.f, 2.f) };
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), TArray<FVector2f>(Q, 5),
 				ESlateDrawEffect::None, ValdorsoTema::OroScuro().CopyWithNewOpacity(Alfa), true, 2.f);
-			ZainoScrivi(OutDrawElements, LayerId + 2, AllottedGeometry, i == PostoDestra ? TEXT("D") : TEXT("S"), FontTasto,
+			ZainoScrivi(OutDrawElements, LayerId + 2, AllottedGeometry, i == PostoDestra ? TEXT("D") : (i == PostoSinistra ? TEXT("S") : TEXT("A")), FontTasto,
 				A + FVector2f(6.f, 3.f), ValdorsoTema::OroScuro().CopyWithNewOpacity(Alfa));
 		}
 		if (ValdorsoQualita::Rovinata(Posto))
