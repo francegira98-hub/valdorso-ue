@@ -3686,6 +3686,9 @@ OSTERIA_OSTESSA = ("Ostessa", "Gemma, l'ostessa della posta")     # Id del dialo
 # Valdorso_osteria_contorno.json si legge solo se nei dati il cortile non c'e'.
 # Le chiavi: camera «grande» = Chiave_Osteria_1, «2» = _2, «3» = _3 (la camerata resta aperta).
 OSTERIA_CAMERE = {"grande": 1, "1": 1, "2": 2, "3": 3}
+# (08/12) le due panche sotto il portico sono blocchi del modello (x, y del centro e lunghezza, misurati sul .glb):
+# sopra ci va una nostra panca vera, con il disegno spento, cosi' ci si siede con il tasto ma si vede quella del modello
+OSTERIA_PANCHE_PORTICO = ((-752.5, -425.0, 145.0), (-435.0, -425.0, 100.0))
 OSTERIA_MASCHERA = (-12247.0, 18570.0, -174.2)      # il posto per cui e' dipinta la macchia in T_SenzaErba.png (x, y, yaw)
 OSTERIA_OSTE = (-550.0, 255.0, -90.0)      # se i dati non lo dicono: dietro il bancone, guarda la sala
 # le luci che i dati non hanno (di sopra e nella stalla); quelle della sala vengono da sala_arredi.luci_cm
@@ -4260,6 +4263,21 @@ def fai_osteria(dove_guardo):
     if not isinstance(tavolo, unreal.StaticMesh):
         avviso("osteria: manca %s: la sala ha le panche ma non i tavoli" % LOCANDA_TAVOLO)
 
+    # 7b. (08/12) le panche vere sotto il portico: girate verso la strada (il davanti della panca e' la sua +X)
+    for k, (bx, by, lunga) in enumerate(OSTERIA_PANCHE_PORTICO):
+        try:
+            a = attori.spawn_actor_from_class(classe_panca, al_mondo(o, yaw0, (bx, by, 0.0)),
+                                              unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 - 90.0))
+            if a:
+                a.set_actor_scale3d(unreal.Vector(1.0, lunga / 180.0, 1.0))
+                for comp in a.get_components_by_class(unreal.StaticMeshComponent):
+                    comp.set_visibility(False, False)
+                    comp.set_hidden_in_game(True, False)
+                mia(a, "%s panca del portico %d" % (OSTERIA_NOME, k + 1))
+                conti["panca del portico"] = conti.get("panca del portico", 0) + 1
+        except Exception as ex:  # noqa: BLE001
+            avviso("osteria: panca del portico %d non messa (%s)" % (k + 1, ex))
+
     # 8. le luci: quelle della sala e del portico dai dati (fuoco, bancone, nicchia, portico), piu' stalla e di sopra
     luci = [(str(l.get("cosa", "luce")), tuple(l["cm"])) for l in sala.get("luci_cm", []) if l.get("cm")] + list(OSTERIA_LUCI)
     for chi, p in luci:
@@ -4323,6 +4341,8 @@ def fai_osteria(dove_guardo):
                    "oste": {"x": oste.x, "y": oste.y, "z": oste.z, "yaw": yaw0 + oste_yaw},
                    "soglia": {"x": ws.x, "y": ws.y, "z": ws.z}}, g, indent=1)
     scrivi("posto dell'oste (dietro il bancone): (%.0f, %.0f, %.0f); soglia: (%.0f, %.0f)" % (oste.x, oste.y, oste.z, ws.x, ws.y))
+    # (08/12) Anche la TERRA BATTUTA e' dipinta da Claude per questo posto, nel canale B di
+    # V:/Texture/valdorso/valle/T_ValleMaschere_3000.png: il cortile, davanti al portico e due sentieri fino alla strada.
     # 10. (04/12) niente erba sotto l'osteria e nel cortile: la maschera T_SenzaErba (V:/Texture/valdorso/villaggio) ha
     # la macchia dell'osteria, dipinta da Claude per il posto (-12247, 18570), yaw -174,2; il materiale della valle la
     # rilegge e l'erba si ricalcola (come per il passo). Se l'osteria si sposta, la macchia va ridipinta.
