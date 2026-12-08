@@ -38,6 +38,9 @@ enum class EValdorsoTipoBanco : uint8
 	/** (05/12, v0.2.8.1) L'osteria di posta di Gemma: da mangiare povero e a poco (il banco lo mette crea_mura.py,
 	 *  "Mura: 15", sul bancone). In fondo, cosi' i banchi gia' salvati nel livello non cambiano numero. */
 	Osteria,
+	/** (08/12, v0.2.9) I lavori del giorno: le piccole commissioni degli abitanti, sulla bacheca della Gilda (non e' un
+	 *  banco nel livello: si apre dalla bacheca, e "vicino" vuol dire vicino alla bacheca della Gilda). */
+	Lavori,
 };
 
 /** Un ingrediente: quale oggetto e quanti. */
@@ -70,6 +73,14 @@ struct FValdorsoRicetta
 	bool bForgia = false;
 	/** (14/11, v0.2.3) Una riparazione dell'arma (o dello scudo) in mano: 1 il ferro (Marta), 2 il legno (il falegname). */
 	uint8 Ripara = 0;
+	/** (08/12, v0.2.9) Un lavoro del giorno (nullptr = una ricetta normale): di che mestiere e' ("Cacciatore"), il suo
+	 *  titolo, chi lo chiede (l'Id del suo dialogo, per la fiducia, e il nome da scrivere) e l'abilita' che fa crescere.
+	 *  Si consegna quello che c'e' in Serve, paga Guadagno; ogni colono lo fa una volta al giorno. */
+	const TCHAR* Mestiere = nullptr;
+	const TCHAR* Titolo = nullptr;
+	const TCHAR* Chiede = nullptr;
+	const TCHAR* ChiedeNome = nullptr;
+	const TCHAR* Abilita = nullptr;
 };
 
 namespace ValdorsoBotteghe
@@ -102,6 +113,27 @@ namespace ValdorsoBotteghe
 
 	/** Solo sul server: c'e' un banco di quel tipo (o un falo' acceso, per il fuoco) vicino al colono? */
 	VALDORSO_API bool BancoVicino(const APawn* Chi, EValdorsoTipoBanco Banco);
+
+	// --- (08/12, v0.2.9) I lavori del giorno ---------------------------------------------------------------------
+	// Cinque mestieri (cacciatore, boscaiolo, erborista, fabbro, cuoco), ognuno con LavoriAlGiorno lavori presi a giro
+	// dai suoi: cambiano a mezzanotte (il giorno e' quello vero, UTC). Ogni colono fa ogni lavoro una volta al giorno
+	// (FValdorsoZaino::LavoriGiorno e LavoriFatti). Pagano un poco piu' della vendita, la fiducia di chi chiede e
+	// l'abilita' del mestiere (UValdorsoZainoComponent::ServerRicetta).
+
+	/** Quanti lavori al giorno per mestiere, e la fiducia che da' ognuno. */
+	inline constexpr int32 LavoriAlGiorno = 3;
+	inline constexpr int32 FiduciaLavoro = 2;
+
+	/** Il giorno di adesso (i giorni dal 1970, UTC); i test ne mettono uno loro (0 = quello vero). */
+	VALDORSO_API int32 GiornoLavori();
+	VALDORSO_API void GiornoLavoriDiProva(int32 Giorno);
+
+	/** I lavori di quel giorno, mestiere per mestiere. */
+	VALDORSO_API TArray<const FValdorsoRicetta*> LavoriDelGiorno(int32 Giorno);
+
+	/** Vero se il colono quel lavoro oggi l'ha gia' fatto; e lo segna fatto. */
+	VALDORSO_API bool LavoroFatto(const FValdorsoZaino& Zaino, const FValdorsoRicetta& Ricetta, int32 Giorno);
+	VALDORSO_API void SegnaLavoro(FValdorsoZaino& Zaino, const FValdorsoRicetta& Ricetta, int32 Giorno);
 
 	/** Da quanto lontano si lavora a un banco (cm). */
 	inline constexpr float Raggio = 400.f;

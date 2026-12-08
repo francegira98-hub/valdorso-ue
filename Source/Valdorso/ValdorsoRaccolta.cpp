@@ -376,8 +376,14 @@ void AValdorsoRaccolta::Interagisci(APawn* Chi)
 	const int32 Entrati = Zaino ? Zaino->Dai(Oggetto, Quantita) : 0;
 	if (Entrati > 0 && !Attrezzo.IsNone())
 	{
-		// lavorare con l'attrezzo fa crescere l'abilita' dell'attrezzo (l'accetta: Asce, il piccone: Mazze)
-		UValdorsoCrescitaComponent::UsaDa(Chi, Attrezzo == FName(TEXT("Accetta")) ? FName(TEXT("Asce")) : FName(TEXT("Mazze")), 0.4f, this);
+		// lavorare con l'attrezzo fa crescere la sua abilita' (08/12, v0.2.9: l'accetta il mestiere del taglialegna, non
+		// piu' le Asce, che sono un'arma; il piccone: Mazze)
+		UValdorsoCrescitaComponent::UsaDa(Chi, Attrezzo == FName(TEXT("Accetta")) ? FName(TEXT("Taglialegna")) : FName(TEXT("Mazze")), 0.4f, this);
+	}
+	else if (Entrati > 0)
+	{
+		// (08/12, v0.2.9) raccogliere a mani nude (rami, funghi, erbe, cozze) fa crescere il raccogliere
+		UValdorsoCrescitaComponent::UsaDa(Chi, FName(TEXT("Raccolta")), 0.4f, this);
 	}
 	if (Entrati <= 0)
 	{

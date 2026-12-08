@@ -3,6 +3,8 @@
 #include "SValdorsoGilda.h"
 #include "ValdorsoMonete.h"
 #include "SValdorsoZaino.h"
+#include "SValdorsoBottega.h"
+#include "ValdorsoBotteghe.h"
 #include "ValdorsoGilda.h"
 #include "ValdorsoCompagnia.h"
 #include "ValdorsoPlayerController.h"
@@ -229,25 +231,47 @@ TSharedRef<SWidget> SValdorsoGilda::Bacheca()
 			.AutoWrapText(true))
 		: StaticCastSharedRef<SWidget>(SNew(SScrollBox) + SScrollBox::Slot()[Parete]);
 
-	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot()
-		.FillWidth(1.f)
+	// (08/12, v0.2.9) i lavori del giorno: le piccole commissioni degli abitanti (ValdorsoBotteghe.h). Si chiude la
+	// bacheca e si apre il loro foglio (dopo Chiudi questa schermata non c'e' piu': si usa solo il controllore)
+	TWeakObjectPtr<APlayerController> Chi = Controllore;
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.HAlign(HAlign_Left)
+		.Padding(FMargin(0.f, 0.f, 0.f, 10.f))
 		[
-			SNew(SBorder)
-			.BorderImage(&Assi)
-			.Padding(FMargin(12.f))
-			[
-				Sinistra
-			]
+			Bottone(LOCTEXT("LavoriDelGiorno", "  I lavori del giorno: le commissioni degli abitanti  "), [Chi]()
+			{
+				if (APlayerController* Colono = Chi.Get())
+				{
+					ValdorsoGildaSchermo::Chiudi(Colono);
+					ValdorsoBottegaSchermo::Apri(Colono, EValdorsoTipoBanco::Lavori);
+				}
+			})
 		]
-		+ SHorizontalBox::Slot()
-		.AutoWidth()
-		.Padding(FMargin(14.f, 0.f, 0.f, 0.f))
+		+ SVerticalBox::Slot()
+		.FillHeight(1.f)
 		[
-			SNew(SBox)
-			.WidthOverride(330.f)
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
 			[
-				Dettaglio(Adesso)
+				SNew(SBorder)
+				.BorderImage(&Assi)
+				.Padding(FMargin(12.f))
+				[
+					Sinistra
+				]
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.Padding(FMargin(14.f, 0.f, 0.f, 0.f))
+			[
+				SNew(SBox)
+				.WidthOverride(330.f)
+				[
+					Dettaglio(Adesso)
+				]
 			]
 		];
 }

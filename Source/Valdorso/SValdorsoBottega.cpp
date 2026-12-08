@@ -80,7 +80,9 @@ void SValdorsoBottega::Construct(const FArguments& InArgs)
 	}
 
 	TSharedRef<SScrollBox> Lista = SNew(SScrollBox);
-	for (const FValdorsoRicetta* Ricetta : ValdorsoBotteghe::Del(Banco))
+	// (08/12, v0.2.9) i lavori del giorno: solo quelli di oggi
+	for (const FValdorsoRicetta* Ricetta : Banco == EValdorsoTipoBanco::Lavori
+		? ValdorsoBotteghe::LavoriDelGiorno(ValdorsoBotteghe::GiornoLavori()) : ValdorsoBotteghe::Del(Banco))
 	{
 		Lista->AddSlot().Padding(FMargin(0.f, 3.f))[Riga(Ricetta)];
 	}
@@ -153,11 +155,18 @@ TSharedRef<SWidget> SValdorsoBottega::Riga(const FValdorsoRicetta* Ricetta)
 	TWeakObjectPtr<UValdorsoZainoComponent> Debole = Zaino;
 	// (la tabella delle ricette e' fissa: il puntatore resta buono)
 	auto Manca = [this, Ricetta]() -> FText { return MancaDi(Ricetta); };
-	const FText Bottone = (Ricetta->Costo > 0 || Ricetta->CostoGhiande > 0) && FCString::Strcmp(Ricetta->Verbo, TEXT("Compra")) == 0
+	const bool bLavoro = Ricetta->Mestiere != nullptr;
+	const FText Bottone = bLavoro ? LOCTEXT("Consegna", "Consegna") : (Ricetta->Costo > 0 || Ricetta->CostoGhiande > 0) && FCString::Strcmp(Ricetta->Verbo, TEXT("Compra")) == 0
 		? FText::Format(LOCTEXT("CompraPrezzo", "Compra · {0}"), ValdorsoMonete::Scritto(Ricetta->Costo, Ricetta->CostoGhiande))
 		: (Ricetta->Guadagno > 0 ? FText::Format(LOCTEXT("VendiPrezzo", "Vendi · {0}"), ValdorsoMonete::Scritto(Ricetta->Guadagno))
 			: FText::FromString(Ricetta->Verbo));
 	const bool bVendita = Ricetta->Guadagno > 0;
+	// (08/12, v0.2.9) un lavoro del giorno: "Cacciatore · Pelli di lupo per l'inverno", e sotto chi chiede cosa e quanto paga
+	const FText TitoloRiga = bLavoro ? FText::FromString(FString::Printf(TEXT("%s · %s"), Ricetta->Mestiere, Ricetta->Titolo ? Ricetta->Titolo : TEXT("")))
+		: (bVendita ? ValdorsoBotteghe::TestoServe(*Ricetta) : ValdorsoBotteghe::TestoDa(*Ricetta));
+	const FText RigaLavoro = bLavoro ? FText::Format(LOCTEXT("LavoroRiga", "{0} chiede {1}. Paga {2}."),
+		FText::FromString(Ricetta->ChiedeNome ? Ricetta->ChiedeNome : TEXT("Il villaggio")), ValdorsoBotteghe::TestoServe(*Ricetta),
+		ValdorsoMonete::Scritto(Ricetta->Guadagno)) : FText::GetEmpty();
 
 	return SNew(SBorder)
 		.BorderImage(&Riquadro)
@@ -180,7 +189,7 @@ TSharedRef<SWidget> SValdorsoBottega::Riga(const FValdorsoRicetta* Ricetta)
 				.AutoHeight()
 				[
 					SNew(STextBlock)
-					.Text(bVendita ? ValdorsoBotteghe::TestoServe(*Ricetta) : ValdorsoBotteghe::TestoDa(*Ricetta))
+					.Text(TitoloRiga)
 					.Font(Caratteri->Titolo(15.f, TEXT("Bold")))
 					// (14/11, v0.2.3) le cose di un grado hanno il suo colore
 					.ColorAndOpacity(!bVendita && ValdorsoQualita::Colorata(Ricetta->Qualita) ? ValdorsoQualita::Colore(Ricetta->Qualita) : ValdorsoTema::Inchiostro())
@@ -189,8 +198,15 @@ TSharedRef<SWidget> SValdorsoBottega::Riga(const FValdorsoRicetta* Ricetta)
 				.AutoHeight()
 				[
 					SNew(STextBlock)
-					.Text_Lambda([Manca, Ricetta, bVendita]()
+					.Text_Lambda([this, Manca, Ricetta, bVendita, bLavoro, RigaLavoro]()
 					{
+						if (bLavoro)
+						{
+							// la riga con la paga resta sempre; "fatto" solo quando e' fatto (se manca la roba la riga e' rossa)
+							const UValdorsoZainoComponent* Il = Zaino.Get();
+							return Il && ValdorsoBotteghe::LavoroFatto(Il->Contenuto(), *Ricetta, ValdorsoBotteghe::GiornoLavori())
+								? LOCTEXT("LavoroFattoOggi", "Fatto. Domani ce ne saranno altri.") : RigaLavoro;
+						}
 						const FText Perche = Manca();
 						if (!Perche.IsEmpty())
 						{

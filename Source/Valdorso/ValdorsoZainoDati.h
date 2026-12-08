@@ -137,6 +137,14 @@ struct FValdorsoZaino
 	UPROPERTY()
 	int64 CameraFinoUtc = 0;
 
+	/** (08/12, v0.2.9) I lavori del giorno gia' fatti (gli Id delle ricette) e di che giorno sono (i giorni dal 1970,
+	 *  UTC): il giorno dopo non contano piu'. ValdorsoBotteghe.h. */
+	UPROPERTY()
+	int32 LavoriGiorno = 0;
+
+	UPROPERTY()
+	TArray<FName> LavoriFatti;
+
 	/** (19/11, v0.2.7) I giorni con il turno fatto e il soldo non ancora ritirato (al massimo
 	 *  ValdorsoMilizia::GiorniArretrati). */
 	UPROPERTY()

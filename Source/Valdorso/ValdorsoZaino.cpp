@@ -7,6 +7,7 @@
 #include "SValdorsoBottega.h"
 #include "SValdorsoBaule.h"
 #include "ValdorsoBotteghe.h"
+#include "ValdorsoMonete.h"
 #include "Valdorso.h"
 #include "ValdorsoAcque.h"
 #include "ValdorsoArmi.h"
@@ -701,7 +702,7 @@ void UValdorsoZainoComponent::ServerFirmaContratto_Implementation(FName Tipo, co
 void UValdorsoZainoComponent::ClientApriBottega_Implementation(uint8 Banco)
 {
 	ValdorsoBottegaSchermo::Apri(Cast<APlayerController>(GetOwner()),
-		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Osteria))));
+		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Lavori))));
 }
 
 void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
@@ -746,6 +747,28 @@ void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
 	{
 		// forgiare fa salire la mano (piu' l'arma e' difficile, piu' si impara)
 		Crescita->Usa(FName(TEXT("Bottega")), 1.f);
+	}
+	if (R->Mestiere)
+	{
+		// (08/12, v0.2.9) un lavoro del giorno: fatto per oggi; chi l'ha chiesto se ne ricorda, e il mestiere cresce
+		ValdorsoBotteghe::SegnaLavoro(Zaino, *R, ValdorsoBotteghe::GiornoLavori());
+		if (UValdorsoTaccuinoComponent* Taccuino = R->Chiede ? UValdorsoTaccuinoComponent::Di(Controllore) : nullptr)
+		{
+			Taccuino->CambiaFiducia(FName(R->Chiede), ValdorsoBotteghe::FiduciaLavoro);
+		}
+		if (Crescita && R->Abilita)
+		{
+			Crescita->Usa(FName(R->Abilita), 1.f);
+		}
+		Cambiato();
+		Avvisa(FText::Format(LOCTEXT("LavoroConsegnato", "Consegnato a {0}: {1}. Se ne ricorderà."),
+			FText::FromString(R->ChiedeNome ? R->ChiedeNome : TEXT("chi l'ha chiesto")), ValdorsoMonete::Scritto(R->Guadagno)), 3.5f);
+		return;
+	}
+	if (Crescita && FCString::Strcmp(R->Verbo, TEXT("Cuoci")) == 0)
+	{
+		// (08/12, v0.2.9) cucinare (al fuoco, da Bruno, da Gemma) fa crescere la cucina
+		Crescita->Usa(FName(TEXT("Cucina")), 0.4f);
 	}
 	Cambiato();
 	if (R->bForgia && R->Risultato)

@@ -8,6 +8,7 @@
 
 #include "ValdorsoCombattimento.h"
 #include "ValdorsoBotteghe.h"
+#include "ValdorsoAbilitaDati.h"
 #include "ValdorsoAcque.h"
 #include "ValdorsoBagnato.h"
 #include "ValdorsoDialoghi.h"
@@ -440,9 +441,65 @@ bool FValdorsoTestBotteghe::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	for (uint8 b = 0; b <= static_cast<uint8>(EValdorsoTipoBanco::Osteria); ++b)
+	for (uint8 b = 0; b <= static_cast<uint8>(EValdorsoTipoBanco::Lavori); ++b)
 	{
 		TestTrue(TEXT("ogni banco ha le sue ricette"), ValdorsoBotteghe::Del(static_cast<EValdorsoTipoBanco>(b)).Num() > 0);
+	}
+	// (08/12, v0.2.9) i lavori del giorno: cinque mestieri, tre lavori ognuno, che cambiano con il giorno; ognuno ha chi
+	// lo chiede (con il suo dialogo), l'abilita' che cresce e una paga; si fa una volta al giorno, e il giorno dopo di nuovo
+	{
+		const TArray<const FValdorsoRicetta*> Tutti = ValdorsoBotteghe::Del(EValdorsoTipoBanco::Lavori);
+		TSet<FString> Mestieri;
+		for (const FValdorsoRicetta* L : Tutti)
+		{
+			TestTrue(FString::Printf(TEXT("%s: ha mestiere, titolo e chi lo chiede"), L->Id), L->Mestiere && L->Titolo && L->Chiede && L->ChiedeNome && L->Abilita);
+			if (L->Mestiere && L->Chiede && L->Abilita)
+			{
+				Mestieri.Add(L->Mestiere);
+				TestNotNull(FString::Printf(TEXT("%s: chi lo chiede ha un dialogo"), L->Id), ValdorsoDialoghi::Trova(FName(L->Chiede)));
+				const FValdorsoAbilitaTipo* Abilita = ValdorsoCrescere::Trova(FName(L->Abilita));
+				TestTrue(FString::Printf(TEXT("%s: l'abilita' esiste e cresce davvero"), L->Id), Abilita && !Abilita->bInArrivo);
+			}
+			TestTrue(FString::Printf(TEXT("%s: paga, e chiede una cosa sola"), L->Id), L->Guadagno > 0 && L->Serve[0].Id && L->Serve[0].Quanti > 0 && !L->Risultato);
+		}
+		TestEqual(TEXT("i mestieri sono cinque"), Mestieri.Num(), 5);
+		const TArray<const FValdorsoRicetta*> Oggi = ValdorsoBotteghe::LavoriDelGiorno(20000);
+		const TArray<const FValdorsoRicetta*> Domani = ValdorsoBotteghe::LavoriDelGiorno(20001);
+		TestEqual(TEXT("tre lavori per mestiere"), Oggi.Num(), 5 * ValdorsoBotteghe::LavoriAlGiorno);
+		TestEqual(TEXT("anche domani"), Domani.Num(), 5 * ValdorsoBotteghe::LavoriAlGiorno);
+		TestFalse(TEXT("domani non sono gli stessi"), Oggi == Domani);
+		TestTrue(TEXT("lo stesso giorno, gli stessi lavori"), Oggi == ValdorsoBotteghe::LavoriDelGiorno(20000));
+		if (Oggi.Num() > 0)
+		{
+			const FValdorsoRicetta& L = *Oggi[0];
+			ValdorsoBotteghe::GiornoLavoriDiProva(20000);
+			FValdorsoZaino Sacca;
+			ValdorsoZaino::Sistema(Sacca);
+			TestFalse(TEXT("senza la roba il lavoro non si consegna"), ValdorsoBotteghe::Manca(Sacca, L).IsEmpty());
+			ValdorsoZaino::Aggiungi(Sacca, L.Serve[0].Id, L.Serve[0].Quanti * 2, -1);
+			const int32 Prima = Sacca.Monete;
+			TestTrue(TEXT("con la roba si'"), ValdorsoBotteghe::Manca(Sacca, L).IsEmpty());
+			TestTrue(TEXT("si consegna"), ValdorsoBotteghe::Fai(Sacca, L));
+			ValdorsoBotteghe::SegnaLavoro(Sacca, L, ValdorsoBotteghe::GiornoLavori());
+			TestEqual(TEXT("paga"), Sacca.Monete, Prima + L.Guadagno);
+			TestEqual(TEXT("e toglie quello che chiedeva"), ValdorsoZaino::Conta(Sacca, L.Serve[0].Id), L.Serve[0].Quanti);
+			TestFalse(TEXT("due volte lo stesso giorno no"), ValdorsoBotteghe::Manca(Sacca, L).IsEmpty());
+			TestFalse(TEXT("e non si fa"), ValdorsoBotteghe::Fai(Sacca, L));
+			// il giorno in cui torna (ogni cinque giorni il giro ricomincia): si puo' di nuovo
+			ValdorsoBotteghe::GiornoLavoriDiProva(20005);
+			TestTrue(TEXT("quando torna si puo' di nuovo"), ValdorsoBotteghe::Manca(Sacca, L).IsEmpty());
+			// un lavoro che oggi non c'e' non si consegna (nemmeno con la roba)
+			for (const FValdorsoRicetta* Altro : Tutti)
+			{
+				if (!ValdorsoBotteghe::LavoriDelGiorno(20005).Contains(Altro))
+				{
+					ValdorsoZaino::Aggiungi(Sacca, Altro->Serve[0].Id, Altro->Serve[0].Quanti, -1);
+					TestFalse(TEXT("un lavoro che oggi non c'e' non si consegna"), ValdorsoBotteghe::Manca(Sacca, *Altro).IsEmpty());
+					break;
+				}
+			}
+			ValdorsoBotteghe::GiornoLavoriDiProva(0);
+		}
 	}
 	// (05/12, v0.2.8.1) l'osteria di posta: il pane e il sidro di Gemma costano meno di quelli di Bruno
 	{

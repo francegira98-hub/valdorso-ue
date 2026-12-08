@@ -109,7 +109,14 @@ namespace
 		C.Add(CrescereTipo(TEXT("Allevare"), F::Mestieri, { TEXT("Allevare"), TEXT("Pastore"), TEXT("Amico degli animali"), TEXT("Allevatore"), TEXT("Chi chiama le bestie") },
 			TEXT("Pecore, capre, cavalli. Arriva con la v0.2."), {}, true));
 		C.Add(CrescereTipo(TEXT("Bottega"), F::Mestieri, { TEXT("Lavoro di bottega"), TEXT("Apprendista"), TEXT("Artigiano"), TEXT("Mastro"), TEXT("Mani d'oro") },
-			TEXT("Banchi da lavoro, attrezzi, oggetti con qualita'. Arriva con la v0.2."), {}, true));
+			TEXT("La fucina e il banco del falegname: quello che fai porta il tuo nome. Sale forgiando, e con i lavori del fabbro."), {}));
+		// (08/12, v0.2.9) i mestieri dei lavori del giorno (ValdorsoBotteghe.h): raccogliere, tagliare la legna, cucinare
+		C.Add(CrescereTipo(TEXT("Raccolta"), F::Mestieri, { TEXT("Raccogliere"), TEXT("Occhio del bosco"), TEXT("Raccoglitore"), TEXT("Erborista"), TEXT("Chi conosce ogni radice") },
+			TEXT("Rami, funghi, erbe della palude, cozze. Sale raccogliendo, e con i lavori dell'erborista."), {}));
+		C.Add(CrescereTipo(TEXT("Taglialegna"), F::Mestieri, { TEXT("Tagliare la legna"), TEXT("Braccia buone"), TEXT("Taglialegna"), TEXT("Boscaiolo"), TEXT("Chi ascolta gli alberi") },
+			TEXT("La legna del boschetto, con l'accetta. Sale tagliando, e con i lavori del boscaiolo."), {}));
+		C.Add(CrescereTipo(TEXT("Cucina"), F::Mestieri, { TEXT("Cucina"), TEXT("Sguattero"), TEXT("Cuoco"), TEXT("Cuoco di locanda"), TEXT("La tavola del re") },
+			TEXT("Arrostire, stufare, cuocere. Sale cucinando al fuoco e alle locande, e con i lavori del cuoco."), {}));
 		C.Add(CrescereTipo(TEXT("Commercio"), F::Mestieri, { TEXT("Commercio"), TEXT("Occhio per l'affare"), TEXT("Mercante"), TEXT("Mercante di fiera"), TEXT("Il principe del mercato") },
 			TEXT("Comprare, vendere, mercanteggiare. Arriva con la v0.2."), {}, true));
 		C.Add(CrescereTipo(TEXT("Eloquenza"), F::Mestieri, { TEXT("Eloquenza"), TEXT("Buone maniere"), TEXT("Lingua d'argento"), TEXT("Voce di corte"), TEXT("Chi convince i re") },

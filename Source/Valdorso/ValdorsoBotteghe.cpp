@@ -5,6 +5,7 @@
 #include "ValdorsoPNG.h"
 #include "Valdorso.h"
 #include "ValdorsoFalo.h"
+#include "ValdorsoGilda.h"
 #include "ValdorsoOggetti.h"
 #include "ValdorsoQualita.h"
 #include "ValdorsoZaino.h"
@@ -76,6 +77,23 @@ namespace
 		R.Guadagno = Prezzo;
 		return R;
 	}
+
+	/** (08/12, v0.2.9) Un lavoro del giorno: si consegnano Quanti di Oggetto a chi lo chiede, che paga. */
+	FValdorsoRicetta BottegaLavoro(const TCHAR* Id, const TCHAR* Mestiere, const TCHAR* Abilita, const TCHAR* Titolo, const TCHAR* Chiede,
+		const TCHAR* ChiedeNome, const TCHAR* Oggetto, int32 Quanti, int32 Paga)
+	{
+		FValdorsoRicetta R = BottegaServe(BottegaRicetta(Id, EValdorsoTipoBanco::Lavori, TEXT("Consegna"), nullptr, 0), Oggetto, Quanti);
+		R.Guadagno = Paga;
+		R.Mestiere = Mestiere;
+		R.Abilita = Abilita;
+		R.Titolo = Titolo;
+		R.Chiede = Chiede;
+		R.ChiedeNome = ChiedeNome;
+		return R;
+	}
+
+	/** Il giorno messo dai test (0 = quello vero). */
+	int32 BottegaGiornoDiProva = 0;
 
 	TArray<FValdorsoRicetta> BottegaCreaRicette()
 	{
@@ -231,6 +249,40 @@ namespace
 		}
 		T.Add(BottegaCompra(TEXT("Osteria_Formaggio"), B::Osteria, TEXT("Formaggio"), 2));
 		T.Add(BottegaServe(BottegaRicetta(TEXT("Osteria_Carne"), B::Osteria, TEXT("Cuoci"), TEXT("Carne_Cotta")), TEXT("Carne_Cruda"), 1));
+		// (08/12, v0.2.9) i lavori del giorno (la bacheca della Gilda): cinque per mestiere, tre al giorno a giro. Pagano
+		// circa una volta e mezza la vendita. I mestieri stanno insieme, uno dopo l'altro (LavoriDelGiorno conta cosi').
+		{
+			const TCHAR* Cac = TEXT("Cacciatore");
+			T.Add(BottegaLavoro(TEXT("Lav_Cac_Lupo"), Cac, TEXT("Caccia"), TEXT("Pelli di lupo per l'inverno"), TEXT("Gaspare"), TEXT("Gaspare"), TEXT("Pelle_Lupo"), 2, 22));
+			T.Add(BottegaLavoro(TEXT("Lav_Cac_Carne"), Cac, TEXT("Caccia"), TEXT("Carne fresca per la locanda"), TEXT("Bruno"), TEXT("Bruno"), TEXT("Carne_Cruda"), 4, 12));
+			T.Add(BottegaLavoro(TEXT("Lav_Cac_Lepri"), Cac, TEXT("Caccia"), TEXT("Pelli di lepre per i guanti"), TEXT("Agnese"), TEXT("Agnese"), TEXT("Pelle_Lepre"), 3, 9));
+			T.Add(BottegaLavoro(TEXT("Lav_Cac_Cinghiale"), Cac, TEXT("Caccia"), TEXT("Una pelle di cinghiale per il grembiule"), TEXT("Marta"), TEXT("Marta"), TEXT("Pelle_Cinghiale"), 1, 11));
+			T.Add(BottegaLavoro(TEXT("Lav_Cac_Zanne"), Cac, TEXT("Caccia"), TEXT("Zanne di lupo per i manici"), TEXT("Marta"), TEXT("Marta"), TEXT("Zanne_Lupo"), 2, 9));
+			const TCHAR* Bos = TEXT("Boscaiolo");
+			T.Add(BottegaLavoro(TEXT("Lav_Bos_Legna"), Bos, TEXT("Taglialegna"), TEXT("Legna per il camino della locanda"), TEXT("Bruno"), TEXT("Bruno"), TEXT("Legna"), 4, 12));
+			T.Add(BottegaLavoro(TEXT("Lav_Bos_Rami"), Bos, TEXT("Taglialegna"), TEXT("Fascine per il forno"), TEXT("Teodoro"), TEXT("Teodoro"), TEXT("Rami_Secchi"), 8, 11));
+			T.Add(BottegaLavoro(TEXT("Lav_Bos_Assi"), Bos, TEXT("Taglialegna"), TEXT("Assi per il recinto"), TEXT("Agnese"), TEXT("Agnese"), TEXT("Asse"), 4, 12));
+			T.Add(BottegaLavoro(TEXT("Lav_Bos_Tempio"), Bos, TEXT("Taglialegna"), TEXT("Legna per il tempio"), TEXT("PadreAnselmo"), TEXT("Padre Anselmo"), TEXT("Legna"), 3, 9));
+			T.Add(BottegaLavoro(TEXT("Lav_Bos_Posta"), Bos, TEXT("Taglialegna"), TEXT("Legna per l'osteria di posta"), TEXT("Ostessa"), TEXT("Gemma"), TEXT("Legna"), 3, 9));
+			const TCHAR* Erb = TEXT("Erborista");
+			T.Add(BottegaLavoro(TEXT("Lav_Erb_Erbe"), Erb, TEXT("Raccolta"), TEXT("Erbe della palude per gli infusi"), TEXT("NonnaEdda"), TEXT("Nonna Edda"), TEXT("Erbe_Palude"), 3, 10));
+			T.Add(BottegaLavoro(TEXT("Lav_Erb_Funghi"), Erb, TEXT("Raccolta"), TEXT("Funghi per lo stufato"), TEXT("Bruno"), TEXT("Bruno"), TEXT("Funghi"), 5, 8));
+			T.Add(BottegaLavoro(TEXT("Lav_Erb_Tempio"), Erb, TEXT("Raccolta"), TEXT("Erbe per i malati del tempio"), TEXT("PadreAnselmo"), TEXT("Padre Anselmo"), TEXT("Erbe_Palude"), 2, 7));
+			T.Add(BottegaLavoro(TEXT("Lav_Erb_Posta"), Erb, TEXT("Raccolta"), TEXT("Funghi per la zuppa di Gemma"), TEXT("Ostessa"), TEXT("Gemma"), TEXT("Funghi"), 4, 7));
+			T.Add(BottegaLavoro(TEXT("Lav_Erb_Cozze"), Erb, TEXT("Raccolta"), TEXT("Cozze di lago per la cena"), TEXT("Bruno"), TEXT("Bruno"), TEXT("Cozze"), 5, 8));
+			const TCHAR* Fab = TEXT("Fabbro");
+			T.Add(BottegaLavoro(TEXT("Lav_Fab_Chiodi"), Fab, TEXT("Bottega"), TEXT("Chiodi per la fucina"), TEXT("Marta"), TEXT("Marta"), TEXT("Chiodi"), 12, 14));
+			T.Add(BottegaLavoro(TEXT("Lav_Fab_Lingotti"), Fab, TEXT("Bottega"), TEXT("Lingotti pronti da battere"), TEXT("Marta"), TEXT("Marta"), TEXT("Lingotto_Ferro"), 2, 26));
+			T.Add(BottegaLavoro(TEXT("Lav_Fab_Minerale"), Fab, TEXT("Bottega"), TEXT("Minerale per il forno"), TEXT("Marta"), TEXT("Marta"), TEXT("Ferro_Grezzo"), 4, 17));
+			T.Add(BottegaLavoro(TEXT("Lav_Fab_Recinto"), Fab, TEXT("Bottega"), TEXT("Chiodi per il recinto"), TEXT("Agnese"), TEXT("Agnese"), TEXT("Chiodi"), 8, 10));
+			T.Add(BottegaLavoro(TEXT("Lav_Fab_Cuoio"), Fab, TEXT("Bottega"), TEXT("Cuoio per i mantici"), TEXT("Marta"), TEXT("Marta"), TEXT("Cuoio"), 2, 14));
+			const TCHAR* Cuo = TEXT("Cuoco");
+			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Arrosto"), Cuo, TEXT("Cucina"), TEXT("Carne arrostita per i viandanti"), TEXT("Ostessa"), TEXT("Gemma"), TEXT("Carne_Cotta"), 3, 11));
+			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Stufato"), Cuo, TEXT("Cucina"), TEXT("Stufato per la sala"), TEXT("Bruno"), TEXT("Bruno"), TEXT("Stufato"), 2, 14));
+			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Funghi"), Cuo, TEXT("Cucina"), TEXT("Funghi arrosto per il tempio"), TEXT("PadreAnselmo"), TEXT("Padre Anselmo"), TEXT("Funghi_Arrosto"), 3, 9));
+			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Guardie"), Cuo, TEXT("Cucina"), TEXT("La cena delle guardie"), TEXT("GuardiaCorrado"), TEXT("Corrado"), TEXT("Carne_Cotta"), 2, 8));
+			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Mulino"), Cuo, TEXT("Cucina"), TEXT("Il pranzo del mugnaio"), TEXT("Teodoro"), TEXT("Teodoro"), TEXT("Stufato"), 1, 8));
+		}
 		return T;
 	}
 
@@ -274,6 +326,60 @@ namespace ValdorsoBotteghe
 		return Lista;
 	}
 
+	int32 GiornoLavori()
+	{
+		return BottegaGiornoDiProva > 0 ? BottegaGiornoDiProva : static_cast<int32>(FDateTime::UtcNow().ToUnixTimestamp() / 86400);
+	}
+
+	void GiornoLavoriDiProva(int32 Giorno)
+	{
+		BottegaGiornoDiProva = FMath::Max(0, Giorno);
+	}
+
+	TArray<const FValdorsoRicetta*> LavoriDelGiorno(int32 Giorno)
+	{
+		// mestiere per mestiere (nella tabella stanno insieme): dei suoi N lavori, LavoriAlGiorno a giro (ogni giorno il
+		// giro avanza di uno, e ogni mestiere parte da un punto diverso)
+		const TArray<const FValdorsoRicetta*> Tutti = Del(EValdorsoTipoBanco::Lavori);
+		TArray<const FValdorsoRicetta*> Lista;
+		const int32 G = FMath::Max(0, Giorno);
+		int32 NumeroMestiere = 0;
+		for (int32 Primo = 0; Primo < Tutti.Num(); ++NumeroMestiere)
+		{
+			int32 Dopo = Primo;
+			while (Dopo < Tutti.Num() && FCString::Strcmp(Tutti[Dopo]->Mestiere, Tutti[Primo]->Mestiere) == 0)
+			{
+				++Dopo;
+			}
+			const int32 N = Dopo - Primo;
+			for (int32 i = 0; i < N; ++i)
+			{
+				if ((i + G + NumeroMestiere) % N < FMath::Min(LavoriAlGiorno, N))
+				{
+					Lista.Add(Tutti[Primo + i]);
+				}
+			}
+			Primo = Dopo;
+		}
+		return Lista;
+	}
+
+	bool LavoroFatto(const FValdorsoZaino& Zaino, const FValdorsoRicetta& Ricetta, int32 Giorno)
+	{
+		return Zaino.LavoriGiorno == Giorno && Zaino.LavoriFatti.Contains(FName(Ricetta.Id));
+	}
+
+	void SegnaLavoro(FValdorsoZaino& Zaino, const FValdorsoRicetta& Ricetta, int32 Giorno)
+	{
+		if (Zaino.LavoriGiorno != Giorno)
+		{
+			// un giorno nuovo: quelli di ieri non contano piu'
+			Zaino.LavoriGiorno = Giorno;
+			Zaino.LavoriFatti.Reset();
+		}
+		Zaino.LavoriFatti.AddUnique(FName(Ricetta.Id));
+	}
+
 	bool ManoDaRiparare(const FValdorsoZaino& Zaino, const FValdorsoRicetta& Ricetta, bool& bOutSinistra)
 	{
 		bOutSinistra = false;
@@ -311,6 +417,19 @@ namespace ValdorsoBotteghe
 				return FText::Format(LOCTEXT("ServonoMoneteRipara", "Ti servono {0}"), ValdorsoMonete::Scritto(Ricetta.Costo, Ricetta.CostoGhiande));
 			}
 			return FText::GetEmpty();
+		}
+		// (08/12, v0.2.9) un lavoro del giorno: dev'essere di oggi, e non ancora fatto
+		if (Ricetta.Mestiere)
+		{
+			const int32 Giorno = GiornoLavori();
+			if (!LavoriDelGiorno(Giorno).Contains(&Ricetta))
+			{
+				return LOCTEXT("LavoroNonOggi", "Questo lavoro oggi non c'è: riguarda la bacheca");
+			}
+			if (LavoroFatto(Zaino, Ricetta, Giorno))
+			{
+				return LOCTEXT("LavoroFatto", "Fatto. Domani ce ne saranno altri");
+			}
 		}
 		for (const FValdorsoIngrediente& Ingrediente : Ricetta.Serve)
 		{
@@ -392,6 +511,7 @@ namespace ValdorsoBotteghe
 		case EValdorsoTipoBanco::Falegname: return LOCTEXT("TitoloFalegname", "Il falegname");
 		case EValdorsoTipoBanco::Carovana: return LOCTEXT("TitoloCarovana", "La carovana di Sibilla");
 		case EValdorsoTipoBanco::Osteria: return LOCTEXT("TitoloOsteria", "L'osteria di posta");
+		case EValdorsoTipoBanco::Lavori: return LOCTEXT("TitoloLavori", "I lavori del giorno");
 		default: return LOCTEXT("TitoloLocanda", "La locanda di Bruno");
 		}
 	}
@@ -406,6 +526,7 @@ namespace ValdorsoBotteghe
 		case EValdorsoTipoBanco::Falegname: return LOCTEXT("InvitoFalegname", "Compra dal falegname");
 		case EValdorsoTipoBanco::Carovana: return LOCTEXT("InvitoCarovana", "Guarda le merci di Sibilla");
 		case EValdorsoTipoBanco::Osteria: return LOCTEXT("InvitoOsteria", "Ordina da Gemma");
+		case EValdorsoTipoBanco::Lavori: return LOCTEXT("InvitoLavori", "Guarda i lavori del giorno");
 		default: return LOCTEXT("InvitoLocanda", "Ordina da Bruno");
 		}
 	}
@@ -465,6 +586,12 @@ namespace ValdorsoBotteghe
 		if (Banco == EValdorsoTipoBanco::Fuoco && AValdorsoFalo::CaldoVicino(Mondo, Chi->GetActorLocation()))
 		{
 			return true;
+		}
+		// (08/12, v0.2.9) i lavori del giorno: alla bacheca della Gilda
+		if (Banco == EValdorsoTipoBanco::Lavori)
+		{
+			const UValdorsoGildaComponent* Gilda = UValdorsoGildaComponent::Di(Cast<APlayerController>(Chi->GetController()));
+			return Gilda && Gilda->VicinoAllaBacheca();
 		}
 		// (12/11) la carovana: Sibilla, se c'e'
 		if (Banco == EValdorsoTipoBanco::Carovana)

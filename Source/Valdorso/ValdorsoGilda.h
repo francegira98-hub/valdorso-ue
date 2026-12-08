@@ -114,6 +114,9 @@ public:
 	/** (02/12, v0.2.8) Server: vero se il colono e' al bancone di Lucia (la compagnia si firma li': ValdorsoCompagnia.h). */
 	bool VicinoAlBancone() const { return AlBancone(); }
 
+	/** (08/12, v0.2.9) Vero se il colono e' davanti alla bacheca della Gilda (i lavori del giorno, ValdorsoBotteghe.h). */
+	bool VicinoAllaBacheca() const { return AllaBacheca(); }
+
 	/** Il colono lascia la valle: i fogli solo prenotati tornano sulla bacheca (la prenotazione e' di mezz'ora, e da
 	 *  fuori non scadrebbe). Quelli assegnati restano suoi. */
 	void Esce();
