@@ -8,6 +8,8 @@
 
 #include "ValdorsoCombattimento.h"
 #include "ValdorsoBotteghe.h"
+#include "ValdorsoSerata.h"
+#include "ValdorsoFiducia.h"
 #include "ValdorsoAbilitaDati.h"
 #include "ValdorsoAcque.h"
 #include "ValdorsoBagnato.h"
@@ -552,6 +554,46 @@ bool FValdorsoTestBotteghe::RunTest(const FString& Parameters)
 		TestFalse(TEXT("zaino pieno: non si compra"), ValdorsoBotteghe::Fai(Pieno, *Compra));
 		TestEqual(TEXT("e non si paga"), Pieno.Monete, 100);
 	}
+	return true;
+}
+
+// (08/12, v0.2.9 voce 2) La sera alla locanda: c'e' dalle 19 a mezzanotte; ai dadi vince il piu' alto; al braccio di
+// ferro la forza aiuta ma non decide; le storie sono tre, a giro, e Bruno ha tutti i nodi dove porta il server; chi c'e'
+// stato, la valle se lo ricorda.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestSerata, "Valdorso.Pericoli.Serata", ValdorsoTestPericoli::Bandiere)
+bool FValdorsoTestSerata::RunTest(const FString& Parameters)
+{
+	TestFalse(TEXT("alle 18 e 54 non ancora"), ValdorsoSerata::Sera(18.9f));
+	TestTrue(TEXT("alle 19 si'"), ValdorsoSerata::Sera(19.f));
+	TestTrue(TEXT("alle 23 e mezza ancora"), ValdorsoSerata::Sera(23.5f));
+	TestFalse(TEXT("alle 2 di notte e' finita"), ValdorsoSerata::Sera(2.f));
+	TestFalse(TEXT("a mezzogiorno no"), ValdorsoSerata::Sera(12.f));
+	TestEqual(TEXT("9 contro 7: vince il colono"), ValdorsoSerata::EsitoDadi(9, 7), 1);
+	TestEqual(TEXT("4 contro 7: vince Bruno"), ValdorsoSerata::EsitoDadi(4, 7), -1);
+	TestEqual(TEXT("7 contro 7: pari"), ValdorsoSerata::EsitoDadi(7, 7), 0);
+	TestTrue(TEXT("il debole ogni tanto vince"), ValdorsoSerata::ProbabilitaBraccio(0.f) >= 0.2f);
+	TestTrue(TEXT("il forte ogni tanto perde"), ValdorsoSerata::ProbabilitaBraccio(100.f) <= 0.8f);
+	TestTrue(TEXT("la forza aiuta"), ValdorsoSerata::ProbabilitaBraccio(60.f) > ValdorsoSerata::ProbabilitaBraccio(10.f));
+	TestTrue(TEXT("mai oltre"), ValdorsoSerata::ProbabilitaBraccio(100000.f) <= 0.8f && ValdorsoSerata::ProbabilitaBraccio(-50.f) >= 0.2f);
+	const FValdorsoDialogo* Bruno = ValdorsoDialoghi::Trova(TEXT("Bruno"));
+	if (TestNotNull(TEXT("Bruno"), Bruno))
+	{
+		TSet<FName> Sere;
+		for (int64 Giorno = 20000; Giorno < 20000 + ValdorsoSerata::Storie; ++Giorno)
+		{
+			const FName Nodo = ValdorsoSerata::NodoStoria(Giorno);
+			Sere.Add(Nodo);
+			TestNotNull(FString::Printf(TEXT("la storia %s c'e'"), *Nodo.ToString()), Bruno->Trova(Nodo));
+		}
+		TestEqual(TEXT("tre sere, tre storie diverse"), Sere.Num(), ValdorsoSerata::Storie);
+		TestTrue(TEXT("poi il giro ricomincia"), ValdorsoSerata::NodoStoria(20000) == ValdorsoSerata::NodoStoria(20000 + ValdorsoSerata::Storie));
+		for (const TCHAR* Nodo : { TEXT("serata"), TEXT("serata_giorno"), TEXT("serata_giochi"), TEXT("serata_dadi_vinto"), TEXT("serata_dadi_perso"),
+			TEXT("serata_dadi_pari"), TEXT("serata_povero"), TEXT("serata_braccio_vinto"), TEXT("serata_braccio_perso"), TEXT("serata_canzone") })
+		{
+			TestNotNull(FString::Printf(TEXT("Bruno ha il nodo %s"), Nodo), Bruno->Trova(FName(Nodo)));
+		}
+	}
+	TestTrue(TEXT("la serata e' un fatto che la valle ricorda"), ValdorsoFiducia::Memorabile(TEXT("Serata")));
 	return true;
 }
 

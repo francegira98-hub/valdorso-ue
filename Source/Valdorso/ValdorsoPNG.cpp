@@ -10,6 +10,7 @@
 #include "ValdorsoFiducia.h"
 #include "ValdorsoMilizia.h"
 #include "ValdorsoLocanda.h"
+#include "ValdorsoSerata.h"
 #include "ValdorsoContratto.h"
 #include "ValdorsoBattito.h"
 #include "ValdorsoStatoColono.h"
@@ -639,6 +640,11 @@ void AValdorsoPNG::Scegli(APlayerController* Chi, int32 Passo, int32 Scelta)
 	}
 	// (20/11, v0.2.7.1) le camere della locanda: Bruno da' la chiave per una notte (ValdorsoLocanda.h)
 	if (ValdorsoLocanda::EventoDialogo(Evento, Chi, this, Prossimo))
+	{
+		Evento = NAME_None;
+	}
+	// (08/12, v0.2.9 voce 2) la sera alla locanda: i dadi, il braccio di ferro, la storia, la canzone (ValdorsoSerata.h)
+	if (ValdorsoSerata::EventoDialogo(Evento, Chi, this, Prossimo))
 	{
 		Evento = NAME_None;
 	}

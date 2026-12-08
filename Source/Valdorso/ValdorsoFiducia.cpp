@@ -71,6 +71,9 @@ namespace
 		{ TEXT("Scheletro"), TEXT("{Quando} sei sceso tra le ossa, eh? Si vede: hai ancora la polvere nei capelli.") },
 		{ TEXT("Storia"), TEXT("{Quando} hai chiuso una storia. In valle se ne parla: non tutti ci riescono.") },
 		{ TEXT("Storia"), TEXT("{Quando} hai fatto una cosa che la valle si ricordera'. Io me la ricordo gia'.") },
+		// (08/12, v0.2.9 voce 2) chi e' stato alla serata di Bruno (ValdorsoSerata.h)
+		{ TEXT("Serata"), TEXT("{Quando} eri alla serata da Bruno, mi dicono. Chi ascolta le sue storie fino in fondo ha la mia stima.") },
+		{ TEXT("Serata"), TEXT("{Quando} ti hanno visto alla locanda, la sera. Bruno ha cantato? Allora hai sofferto abbastanza.") },
 		{ TEXT("Cerimonia"), TEXT("{Quando} il tempio ti ha fatto dei nostri. Cittadino di Valdorso: suona bene, no?") },
 		{ TEXT("Cerimonia"), TEXT("{Quando} Padre Anselmo ha detto il tuo nome davanti alla pietra. Adesso sei di qui.") },
 		{ TEXT("Sogno"), TEXT("{Quando} hai sognato, vero? Si vede dagli occhi. Il Battito parla, a chi dorme bene.") },

@@ -775,7 +775,8 @@ namespace
 			TEXT("Sotto si mangia e si beve, sopra si dorme. Le scale scricchiolano apposta: così so chi sale a quest'ora, e con chi."),
 			TEXT("È il posto dove la valle viene a dire le cose che in piazza non dice. Io ascolto. Pulisco i boccali e ascolto. Sono bravissimo, a pulire i boccali."),
 			})
-			.Scelta(TEXT("Allora dimmi cosa hai sentito."), TEXT("voci"))
+			// (08/12, v0.2.9 voce 2) la sera alla locanda (ValdorsoSerata.h); le voci si chiedono da "ritorno" e da "ancora"
+			.Scelta(TEXT("E la sera, qui, che si fa?"), TEXT("serata"), TEXT("SerataApri"))
 			.Scelta(TEXT("Un letto ce l'hai?"), TEXT("dormire"))
 			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
 			.Scelta(TEXT("Ti lascio ai tuoi boccali."), TEXT("congedo"));
@@ -800,6 +801,115 @@ namespace
 			.Scelta(TEXT("Ti rendo la chiave."), TEXT("camera_resa"), TEXT("LocandaRendi"))
 			.Scelta(TEXT("Ci ripenso."), TEXT("ancora"))
 			.Scelta(TEXT("(la locanda: non hai le monete)"), TEXT("camera_soldi")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		// --- (08/12, v0.2.9 voce 2) La sera alla locanda: i dadi, il braccio di ferro, la storia, la canzone -----------
+		// (ValdorsoSerata.h: gli eventi li controlla il server; di giorno si va a "serata_giorno". Le risposte fra
+		// parentesi non si vedono mai: tengono insieme i nodi dove porta il server, come per le camere.)
+		D.Nodo(TEXT("serata"), {
+			TEXT("(Bruno indica la sala con lo straccio: il fuoco alto, i boccali pieni, qualcuno che ride troppo forte.)"),
+			TEXT("La sera? La sera qui si vive, colono. Due dadi d'osso, un tavolo robusto per chi vuole misurarsi il braccio, e io che racconto. O canto, se nessuno mi ferma in tempo."),
+			TEXT("Chi sta seduto ad ascoltare si riposa meglio che a letto, dicono. Lo dico io, veramente. Ma è vero lo stesso."),
+			})
+			.Scelta(TEXT("Giochiamo."), TEXT("serata_giochi"))
+			.Scelta(TEXT("Raccontaci una storia."), TEXT("serata_storia_1"), TEXT("SerataStoria"))
+			.Scelta(TEXT("Canta qualcosa, dai."), TEXT("serata_canzone"), TEXT("SerataCanzone"))
+			.Scelta(TEXT("Un'altra volta. Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("serata_giorno"), {
+			TEXT("(Bruno guarda la finestra, poi te, poi di nuovo la finestra.)"),
+			TEXT("Con questa luce? Di giorno qui si lavora, e io lavoro per tre. Torna quando accendo le candele, dopo il tramonto: dadi, storie, e se sei sfortunato canto anche."),
+			})
+			.Scelta(TEXT("Tornerò stasera."), TEXT("congedo"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("serata_giochi"), {
+			TEXT("(Bruno tira fuori dal grembiule due dadi ingialliti e li fa saltare nel palmo.)"),
+			TEXT("I dadi: due a testa, vince il più alto, un Lucio sul tavolo. Oppure il braccio: gomito qui, mano nella mia, e vediamo di che legno sei fatto. Lì non si scommette. Si soffre e basta."),
+			})
+			.Scelta(TEXT("Tiriamo i dadi. (1 Lucio)"), TEXT("serata_dadi_vinto"), TEXT("SerataDadi"))
+			.Scelta(TEXT("Braccio di ferro, Bruno. Io e te."), TEXT("serata_braccio_vinto"), TEXT("SerataBraccio"))
+			.Scelta(TEXT("Ho cambiato idea."), TEXT("serata"))
+			.Scelta(TEXT("(la serata: di giorno non si fa)"), TEXT("serata_giorno")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("serata_dadi_vinto"), {
+			TEXT("(Bruno guarda i dadi come si guarda un amico che ha tradito.)"),
+			TEXT("Ah. Fortuna da principiante, la conosco: dura quanto il sidro buono. Tieni il tuo Lucio. Per adesso."),
+			})
+			.Scelta(TEXT("Ancora! (1 Lucio)"), TEXT("serata_dadi_vinto"), TEXT("SerataDadi"))
+			.Scelta(TEXT("Mi fermo finché vinco."), TEXT("serata"))
+			.Scelta(TEXT("(i dadi: perso)"), TEXT("serata_dadi_perso")).SceltaVisibileSe(TEXT("MiliziaMai"))
+			.Scelta(TEXT("(i dadi: pari)"), TEXT("serata_dadi_pari")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("serata_dadi_perso"), {
+			TEXT("(Bruno raccoglie la moneta con due dita e la fa sparire nel grembiule.)"),
+			TEXT("Vedi? I dadi sono di casa, e la casa li tratta bene. Non c'è trucco: c'è l'affetto."),
+			})
+			.Scelta(TEXT("Rivincita! (1 Lucio)"), TEXT("serata_dadi_vinto"), TEXT("SerataDadi"))
+			.Scelta(TEXT("Basta così, o ci lascio la camicia."), TEXT("serata"))
+			.Scelta(TEXT("(i dadi: senza monete)"), TEXT("serata_povero")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("serata_dadi_pari"), {
+			TEXT("(I dadi si fermano. Bruno conta, riconta, poi allarga le braccia.)"),
+			TEXT("Pari. Nessuno paga, nessuno piange. Succede una volta su dieci, e ogni volta mi sembra uno spreco."),
+			})
+			.Scelta(TEXT("Si ritira. (1 Lucio)"), TEXT("serata_dadi_vinto"), TEXT("SerataDadi"))
+			.Scelta(TEXT("Mi fermo qui."), TEXT("serata"));
+
+		D.Nodo(TEXT("serata_povero"), {
+			TEXT("(Bruno guarda la tua borsa, che non tintinna.)"),
+			TEXT("Senza un Lucio non si tirano i dadi: è l'unica regola, e l'ho scritta io. Alla bacheca della Gilda di lavoro ce n'è. Poi torna, che i dadi non scappano."),
+			})
+			.Scelta(TEXT("Allora niente dadi."), TEXT("serata"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"));
+
+		D.Nodo(TEXT("serata_braccio_vinto"), {
+			TEXT("(Il dorso della mano di Bruno tocca il tavolo. La sala fa un verso solo.)"),
+			TEXT("...Avevo il polso freddo. E lo straccio in mano. E il sole negli occhi, anche se è notte. Va bene, va bene: bravo. Non dirlo a Livia."),
+			})
+			.Scelta(TEXT("Un'altra, se hai coraggio."), TEXT("serata_braccio_vinto"), TEXT("SerataBraccio"))
+			.Scelta(TEXT("Mi basta questa."), TEXT("serata"))
+			.Scelta(TEXT("(il braccio: perso)"), TEXT("serata_braccio_perso")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("serata_braccio_perso"), {
+			TEXT("(La tua mano scende piano, molto piano, poi tutta insieme.)"),
+			TEXT("Trent'anni di pentoloni, colono: questo braccio ha girato più zuppa di quanta ne hai mangiata. Mangia, allenati, torna. Il tavolo è sempre qui."),
+			})
+			.Scelta(TEXT("Rivincita."), TEXT("serata_braccio_vinto"), TEXT("SerataBraccio"))
+			.Scelta(TEXT("Mi tengo il braccio che mi resta."), TEXT("serata"));
+
+		D.Nodo(TEXT("serata_storia_1"), {
+			TEXT("(Bruno posa lo straccio. La sala abbassa la voce da sola.)"),
+			TEXT("Questa è dell'inverno che un orso entrò in cantina. Non per me: per il sidro. Trovai la botte vuota e lui che dormiva abbracciato ai cerchi, russando come Teodoro."),
+			TEXT("Che fai, a un orso ubriaco? Niente. Gli ho messo una coperta. A primavera se n'è andato da solo, e da allora, ogni autunno, davanti alla porta della cantina trovo un favo di miele. Un cliente che paga, quello."),
+			})
+			.Scelta(TEXT("Bella. Un'altra sera me ne racconti un'altra."), TEXT("serata"))
+			.Scelta(TEXT("Buonanotte, Bruno."), TEXT("congedo"))
+			.Scelta(TEXT("(la storia della seconda sera)"), TEXT("serata_storia_2")).SceltaVisibileSe(TEXT("MiliziaMai"))
+			.Scelta(TEXT("(la storia della terza sera)"), TEXT("serata_storia_3")).SceltaVisibileSe(TEXT("MiliziaMai"));
+
+		D.Nodo(TEXT("serata_storia_2"), {
+			TEXT("(Bruno indica lo sgabello all'angolo, vuoto, con una tacca sul bordo.)"),
+			TEXT("Lo sgabello di Teodoro. Una sera un forestiero ci si sedette. Teodoro non disse niente: si mise in piedi dietro di lui, a guardarlo mangiare. Tutta la cena. Senza battere ciglio."),
+			TEXT("Il forestiero finì la zuppa in quattro cucchiaiate, pagò il doppio e uscì camminando all'indietro. Non l'abbiamo più visto. Lo sgabello sì: è ancora lì, e nessuno ha mai più sbagliato."),
+			})
+			.Scelta(TEXT("Mi siederò altrove. Un'altra sera, un'altra storia."), TEXT("serata"))
+			.Scelta(TEXT("Buonanotte, Bruno."), TEXT("congedo"));
+
+		D.Nodo(TEXT("serata_storia_3"), {
+			TEXT("(Bruno si tocca la cicatrice sull'avambraccio, senza accorgersene.)"),
+			TEXT("Da soldato avevo un compagno che dormiva con gli stivali. Sempre. Diceva: «Se suona l'allarme, io sono già pronto». Una notte l'allarme suonò davvero."),
+			TEXT("Lui scattò in piedi, prontissimo, e corse fuori. Dalla parte sbagliata. Dritto nell'abbeveratoio dei cavalli. La morale? Non lo so. Ma da allora gli stivali me li tolgo, e prima di correre guardo dove."),
+			})
+			.Scelta(TEXT("Buona regola. Alla prossima storia."), TEXT("serata"))
+			.Scelta(TEXT("Buonanotte, Bruno."), TEXT("congedo"));
+
+		D.Nodo(TEXT("serata_canzone"), {
+			TEXT("(Bruno si schiarisce la voce. Due clienti finiscono il boccale in fretta. Un cane, fuori, comincia a ululare prima di lui.)"),
+			TEXT("«Oh valle chiusa, valle mia, / il passo è alto e il vino è poco, / ma chi ha una sedia e compagnia / non sente il freddo, accanto al fuoco...» (La nota finale dura più del necessario. Molto di più.)"),
+			TEXT("Grazie, grazie. No, il bis no: me l'ha vietato il Balivo."),
+			})
+			.Scelta(TEXT("È stata... lunga. Bravo, Bruno."), TEXT("serata"))
+			.Scelta(TEXT("Buonanotte, Bruno."), TEXT("congedo"));
 
 		// (03/12, v0.2.8 voce 13) una camera sola alla volta: chi ha la chiave dell'osteria di posta prima la rende là
 		D.Nodo(TEXT("camera_altrove"), {
