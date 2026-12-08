@@ -15,6 +15,14 @@ namespace
 	// Dalla versione piu' nuova. Per ogni versione: bruno, teodoro, agnese (un test controlla che ci siano tutti e tre).
 	const FNovitaFrase GNovitaFrasi[] =
 	{
+		// 0.2.8.1 "La posta": l'osteria di posta fuori dalle mura, Gemma, il pane e il sidro a meno
+		{ TEXT("0.2.8.1"), TEXT("bruno"),
+			TEXT("E fuori dalle mura ha aperto la posta. La tiene Gemma: paglia fresca e un Lucio a notte. Dice che il suo pane costa meno del mio. È vero. È anche più duro.") },
+		{ TEXT("0.2.8.1"), TEXT("teodoro"),
+			TEXT("E sulla strada c'è un'osteria nuova, con il cortile e la stalla dei muli. Ci sono andato per vedere. Il sidro costa una ghianda di meno, quindi ho dovuto berne due.") },
+		{ TEXT("0.2.8.1"), TEXT("agnese"),
+			TEXT("E adesso i carrettieri si fermano alla posta, fuori dalle mura, invece di venire in piazza a far chiasso. Quella Gemma parla poco e lavora molto. Mi piace già.") },
+
 		// 0.2.8 "Le fondamenta": il diario della serata
 		{ TEXT("0.2.8"), TEXT("bruno"),
 			TEXT("E c'è chi tiene il conto di tutto, adesso: chi arriva, chi caccia, chi porta a termine un incarico. Un diario della valle, lo chiamano. Io il mio lo tengo qui, tra le orecchie.") },

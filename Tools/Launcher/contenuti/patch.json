@@ -4,6 +4,30 @@
  "_come": "Le note delle patch, dalla versione più nuova. data AAAA-MM-GG (se è vuota, prepara_aggiornamento.py ci mette la data del giorno in cui pubblichi quella versione). gruppi: titolo e voci; i gruppi che cominciano con 'Sistem' sono d'oro, gli altri di brace.",
  "versioni": [
   {
+   "versione": "0.2.8.1",
+   "nome": "La posta",
+   "data": "",
+   "sommario": "L'osteria di posta si finisce: da Gemma adesso si mangia, il cortile è di terra battuta con due sentieri fino alla strada, e tutto il legno del villaggio ha una venatura nuova. Chi finisce la prima ora guidata trova un regalo di Bruno.",
+   "gruppi": [
+    {
+     "titolo": "Novità",
+     "voci": [
+      "Da Gemma, all'osteria di posta, si ordina al bancone: pane nero, sidro e formaggio, tutti un po' meno cari che da Bruno. Al suo fuoco si cuoce anche la carne. La zuppa e lo stufato restano di Bruno.",
+      "Chi porta a termine la prima ora guidata riceve da Bruno una mela e un boccale di sidro: per una volta offre la casa.",
+      "Sotto il portico dell'osteria ci si può sedere sulle due panche, a guardare la strada."
+     ]
+    },
+    {
+     "titolo": "Più bello",
+     "voci": [
+      "Il legno di travi, porte, banconi e mobili di tutto il villaggio ha una venatura nuova, a fibra dritta: quella di prima, a onde, non c'è più.",
+      "Il cortile dell'osteria e il tratto davanti al portico sono di terra battuta, e due sentieri li collegano alla strada.",
+      "Bruno, Teodoro e Agnese hanno qualcosa da dire sull'osteria nuova."
+     ]
+    }
+   ]
+  },
+  {
    "versione": "0.2.8",
    "nome": "Le fondamenta",
    "data": "",

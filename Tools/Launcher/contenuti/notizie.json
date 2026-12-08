@@ -4,6 +4,14 @@
  "_come": "Le notizie del launcher, dalla più nuova. data AAAA-MM-GG; etichetta (facoltativa) es. Patch; link: un indirizzo web oppure #patch #roadmap #cronache #opzioni; immagine: un file in immagini/ (jpg o png, al massimo 3 MB). voci: le frasi che girano nel riquadro 'Voci dalla locanda'.",
  "notizie": [
   {
+   "data": "2026-12-08",
+   "etichetta": "Patch",
+   "titolo": "La posta: v0.2.8.1",
+   "immagine": "valle.jpg",
+   "link": "#patch",
+   "testo": "L'osteria di posta si finisce: da Gemma adesso si mangia, a meno che da Bruno; il cortile è di terra battuta, con due sentieri fino alla strada; il legno di tutto il villaggio ha una venatura nuova. E chi finisce la prima ora guidata trova un regalo di Bruno."
+  },
+  {
    "data": "2026-12-04",
    "etichetta": "Patch",
    "titolo": "Le fondamenta: v0.2.8",
