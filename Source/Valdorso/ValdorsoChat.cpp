@@ -1,6 +1,7 @@
 // Valdorso - La chat di prossimità (vedi il .h). Scritto da Claude il 08/11/2026.
 
 #include "ValdorsoChat.h"
+#include "ValdorsoDuelli.h"
 #include "ValdorsoInterfaccia.h"
 #include "ValdorsoGilda.h"
 #include "SValdorsoChat.h"
@@ -356,6 +357,13 @@ void UValdorsoChatComponent::ServerDici_Implementation(const FString& Testo)
 	if (Pulito.StartsWith(TEXT("/")))
 	{
 		FString Risposta;
+		// (08/12, v0.2.9 voce 3) i duelli: /sfida, /accetto, /rifiuto, /torneo (ValdorsoDuelli.h)
+		if (UValdorsoDuelliSubsystem* Duelli = UValdorsoDuelliSubsystem::Di(this); Duelli && Duelli->Comando(Controllore, Pulito, Risposta))
+		{
+			UltimaAccettata = Adesso;
+			ClientSenti(FString(), Risposta, false);
+			return;
+		}
 		UValdorsoBacheche* Bacheche = UValdorsoBacheche::Di(this);
 		if (Bacheche && Bacheche->ComandoStaff(Controllore, Pulito, Risposta))
 		{

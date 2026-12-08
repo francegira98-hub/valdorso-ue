@@ -1,6 +1,7 @@
 // Valdorso - Il combattimento (vedi il .h). Scritto da Claude il 09/11/2026.
 
 #include "ValdorsoCombattimento.h"
+#include "ValdorsoDuelli.h"
 #include "ValdorsoAbilitaDati.h"
 #include "ValdorsoCrescita.h"
 #include "ValdorsoImpostazioni.h"
@@ -361,7 +362,19 @@ namespace ValdorsoCombattimento
 			// la pace del battito: tra giocatori, vicino a un frammento che batte, nessuno muore
 			AValdorsoPlayerController* Aggressore = CombattimentoGiocatore(Da);
 			AValdorsoPlayerController* Vittima = CombattimentoGiocatore(A);
-			if (Aggressore && Vittima && InPace(Mondo, A->GetActorLocation()))
+			// (08/12, v0.2.9 voce 3) il duello davanti a Livia (ValdorsoDuelli.h): fra i due i colpi valgono ma nessuno
+			// muore; il colpo che avrebbe steso l'altro chiude il duello. Niente marchio, nemmeno nella pace del battito
+			UValdorsoDuelliSubsystem* Duelli = Aggressore && Vittima ? UValdorsoDuelliSubsystem::Di(A) : nullptr;
+			if (Duelli && Duelli->InDuello(Da, A))
+			{
+				bool bSteso = false;
+				DannoVero = DannoNellaPace(DannoVero, SuoContenitore->GetNumericAttribute(UValdorsoAttributeSet::GetSaluteAttribute()), bSteso);
+				if (bSteso)
+				{
+					Duelli->Finito(Da, A);
+				}
+			}
+			else if (Aggressore && Vittima && InPace(Mondo, A->GetActorLocation()))
 			{
 				bool bTrattenuto = false;
 				const float SaluteAdesso = SuoContenitore->GetNumericAttribute(UValdorsoAttributeSet::GetSaluteAttribute());

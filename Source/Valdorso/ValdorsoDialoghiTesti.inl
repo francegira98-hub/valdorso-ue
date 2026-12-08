@@ -1668,7 +1668,23 @@ namespace
 			})
 			.Scelta(TEXT("Parlami di Bruno."), TEXT("bruno"))
 			.Scelta(TEXT("Ti manca casa?"), TEXT("casa"))
+			.Scelta(TEXT("E i duelli? Dicono che fai da giudice."), TEXT("duello"))
 			.Scelta(TEXT("Lascia stare."), TEXT("congedo"));
+
+		// (08/12, v0.2.9 voce 3) i duelli e il torneo della settimana (ValdorsoDuelli.h)
+		D.Nodo(TEXT("duello"), {
+			TEXT("(Livia indica con il mento lo spiazzo davanti alla casermetta: terra battuta, e nessuno che ci passa per caso.)"),
+			TEXT("Due coloni che vogliono misurarsi lo fanno qui, davanti a me, e non in un vicolo. Finche' uno non ne ha piu': allora dico basta. Nessuno muore, e nessuno finisce nel registro del Balivo."),
+			TEXT("Si sfida a voce: scrivi /sfida e il nome, stando qui vicino. L'altro risponde /accetto. Chi vince di piu' nella settimana e' il campione, e lo faccio scrivere sulla bacheca del Balivo."),
+			})
+			.Scelta(TEXT("Chi e' in testa, questa settimana?"), TEXT("duello_classifica"), TEXT("DuelliClassifica"))
+			.Scelta(TEXT("Capito, capitana."), TEXT("congedo"));
+
+		D.Nodo(TEXT("duello_classifica"), {
+			TEXT("(Livia sfila un foglio dalla cintura e lo scorre con un dito.)"),
+			TEXT("Ecco come stanno le cose. Leggi. E poi vai ad allenarti, che i nomi su questo foglio cambiano in fretta."),
+			})
+			.Scelta(TEXT("Grazie, capitana."), TEXT("congedo"));
 
 		// --- (17/11, v0.2.7) la milizia: arruolarsi, le chiavi del grado, lasciare (ValdorsoMilizia.h). Dove va il
 		// dialogo lo decide il server (ValdorsoMilizia::EventoDialogo): il "verso" scritto qui vale solo se non decide.

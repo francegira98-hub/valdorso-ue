@@ -9,6 +9,7 @@
 #include "ValdorsoCombattimento.h"
 #include "ValdorsoBotteghe.h"
 #include "ValdorsoSerata.h"
+#include "ValdorsoDuelli.h"
 #include "ValdorsoFiducia.h"
 #include "ValdorsoAbilitaDati.h"
 #include "ValdorsoAcque.h"
@@ -594,6 +595,54 @@ bool FValdorsoTestSerata::RunTest(const FString& Parameters)
 		}
 	}
 	TestTrue(TEXT("la serata e' un fatto che la valle ricorda"), ValdorsoFiducia::Memorabile(TEXT("Serata")));
+	return true;
+}
+
+// (08/12, v0.2.9 voce 3) I duelli e il torneo: la settimana cambia il lunedi'; ogni vittoria va in classifica, ma contro
+// lo stesso avversario una al giorno; in testa chi ha vinto di piu'; a settimana finita il primo e' il campione e la
+// classifica riparte vuota; Livia sa dire dei duelli.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestDuelli, "Valdorso.Pericoli.Duelli", ValdorsoTestPericoli::Bandiere)
+bool FValdorsoTestDuelli::RunTest(const FString& Parameters)
+{
+	// lunedi' 7 dicembre 2026, mezzanotte UTC = 1796601600
+	const int64 Lunedi = 1796601600;
+	const int64 Giorno = 86400;
+	TestEqual(TEXT("la domenica e' ancora la settimana prima"), ValdorsoDuelli::Settimana(Lunedi - 1), ValdorsoDuelli::Settimana(Lunedi) - 1);
+	TestEqual(TEXT("dal lunedi' alla domenica la stessa"), ValdorsoDuelli::Settimana(Lunedi), ValdorsoDuelli::Settimana(Lunedi + 7 * Giorno - 1));
+	TestEqual(TEXT("il lunedi' dopo cambia"), ValdorsoDuelli::Settimana(Lunedi + 7 * Giorno), ValdorsoDuelli::Settimana(Lunedi) + 1);
+	FValdorsoTorneoSalvato Torneo;
+	TestFalse(TEXT("la prima settimana non ha un campione"), ValdorsoDuelli::CambiaSettimana(Torneo, Lunedi));
+	TestTrue(TEXT("senza duelli lo dice"), ValdorsoDuelli::RigaClassifica(Torneo).Contains(TEXT("nessuno")));
+	TestTrue(TEXT("Aldo batte Berto: conta"), ValdorsoDuelli::Registra(Torneo, TEXT("Aldo"), TEXT("Berto"), Lunedi + 100));
+	TestFalse(TEXT("di nuovo lo stesso giorno: non conta"), ValdorsoDuelli::Registra(Torneo, TEXT("aldo"), TEXT("BERTO"), Lunedi + 200));
+	TestTrue(TEXT("Berto batte Aldo: conta"), ValdorsoDuelli::Registra(Torneo, TEXT("Berto"), TEXT("Aldo"), Lunedi + 300));
+	TestTrue(TEXT("il giorno dopo Aldo batte Berto: conta"), ValdorsoDuelli::Registra(Torneo, TEXT("Aldo"), TEXT("Berto"), Lunedi + Giorno + 100));
+	TestTrue(TEXT("Aldo batte Carla"), ValdorsoDuelli::Registra(Torneo, TEXT("Aldo"), TEXT("Carla"), Lunedi + Giorno + 200));
+	TestFalse(TEXT("contro se stessi no"), ValdorsoDuelli::Registra(Torneo, TEXT("Aldo"), TEXT("Aldo"), Lunedi + Giorno + 300));
+	const TArray<FValdorsoDuellante> Lista = ValdorsoDuelli::InOrdine(Torneo);
+	if (TestEqual(TEXT("tre in classifica"), Lista.Num(), 3))
+	{
+		TestEqual(TEXT("primo Aldo"), Lista[0].Nome, FString(TEXT("Aldo")));
+		TestEqual(TEXT("con tre vittorie"), Lista[0].Vinti, 3);
+		TestEqual(TEXT("e una sconfitta"), Lista[0].Persi, 1);
+		TestEqual(TEXT("secondo Berto"), Lista[1].Nome, FString(TEXT("Berto")));
+		TestEqual(TEXT("ultima Carla"), Lista[2].Nome, FString(TEXT("Carla")));
+	}
+	TestTrue(TEXT("la riga dice chi e' primo"), ValdorsoDuelli::RigaClassifica(Torneo).Contains(TEXT("1. Aldo (3 vinti, 1 perso)")));
+	TestFalse(TEXT("nella stessa settimana niente campione"), ValdorsoDuelli::CambiaSettimana(Torneo, Lunedi + 6 * Giorno));
+	TestTrue(TEXT("il lunedi' dopo c'e' il campione"), ValdorsoDuelli::CambiaSettimana(Torneo, Lunedi + 7 * Giorno + 5));
+	TestEqual(TEXT("ed e' Aldo"), Torneo.Campione, FString(TEXT("Aldo")));
+	TestEqual(TEXT("con le sue tre vittorie"), Torneo.VittorieCampione, 3);
+	TestEqual(TEXT("la classifica riparte vuota"), Torneo.Classifica.Num(), 0);
+	TestTrue(TEXT("e la riga ricorda il campione"), ValdorsoDuelli::RigaClassifica(Torneo).Contains(TEXT("Campione della settimana scorsa: Aldo")));
+	TestFalse(TEXT("una settimana senza duelli non ha campione"), ValdorsoDuelli::CambiaSettimana(Torneo, Lunedi + 14 * Giorno + 5));
+	TestTrue(TEXT("e quello vecchio non resta"), Torneo.Campione.IsEmpty());
+	const FValdorsoDialogo* Livia = ValdorsoDialoghi::Trova(TEXT("Livia"));
+	if (TestNotNull(TEXT("Livia"), Livia))
+	{
+		TestNotNull(TEXT("Livia parla dei duelli"), Livia->Trova(TEXT("duello")));
+		TestNotNull(TEXT("e dice la classifica"), Livia->Trova(TEXT("duello_classifica")));
+	}
 	return true;
 }
 
