@@ -939,7 +939,18 @@ void UValdorsoGildaComponent::ServerBancone_Implementation(int32 Numero, uint8 A
 		{
 			return;
 		}
-		const int32 Paga = Compiuto.Foglio.Monete + Compiuto.Cauzione;
+		// (09/12, v0.2.9 voce 11) a chi sta in una compagnia conosciuta la Gilda paga qualcosa in piu' (sulla paga del
+		// foglio, non sulla cauzione che torna indietro): la fama di prima di questo incarico
+		int32 PremioDellaFama = 0;
+		if (UValdorsoCompagnie* PerLaFama = UValdorsoCompagnie::Di(this))
+		{
+			const int32 IndiceDellaFama = ValdorsoCompagnia::Trova(PerLaFama->Dati(), UValdorsoCompagnie::NomeDi(Cast<APlayerController>(GetOwner())));
+			if (PerLaFama->Dati().Compagnie.IsValidIndex(IndiceDellaFama))
+			{
+				PremioDellaFama = ValdorsoCompagnia::PremioFama(PerLaFama->Dati().Compagnie[IndiceDellaFama].Fama, Compiuto.Foglio.Monete);
+			}
+		}
+		const int32 Paga = Compiuto.Foglio.Monete + Compiuto.Cauzione + PremioDellaFama;
 		Zaino->Cambia([&Compiuto, Paga](FValdorsoZaino& Z)
 		{
 			if (Compiuto.Foglio.Tipo == EValdorsoTipoIncarico::Consegna)

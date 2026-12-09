@@ -712,6 +712,12 @@ bool FValdorsoTestCompagnia::RunTest(const FString& Parameters)
 		TestEqual(TEXT("un foglio comune da' 1 di fama"), ValdorsoCompagnia::FamaIncarico(0), 1);
 		TestEqual(TEXT("uno d'oro 8"), ValdorsoCompagnia::FamaIncarico(3), 8);
 		TestEqual(TEXT("si comincia sconosciuti"), FString(ValdorsoCompagnia::NomeFama(0)), FString(TEXT("Sconosciuta")));
+		TestEqual(TEXT("una compagnia sconosciuta non ha premio"), ValdorsoCompagnia::PremioFama(4, 40), 0);
+		TestEqual(TEXT("nota al villaggio: il 5% in piu'"), ValdorsoCompagnia::PremioFama(5, 40), 2);
+		TestEqual(TEXT("stimata: il 10%"), ValdorsoCompagnia::PremioFama(20, 40), 4);
+		TestEqual(TEXT("celebre: il 15%"), ValdorsoCompagnia::PremioFama(50, 40), 6);
+		TestEqual(TEXT("su una paga piccola almeno 1 Lucio"), ValdorsoCompagnia::PremioFama(5, 6), 1);
+		TestEqual(TEXT("senza paga niente premio"), ValdorsoCompagnia::PremioFama(50, 0), 0);
 		TestTrue(TEXT("Berto compie un incarico"), ValdorsoCompagnia::Annota(ValleFama, TEXT("Berto"), TEXT("Berto ha compiuto un incarico"), 4, OggiFama));
 		TestTrue(TEXT("e Aldo un altro, il giorno dopo"), ValdorsoCompagnia::Annota(ValleFama, TEXT("Aldo"), TEXT("Aldo ha compiuto un incarico"), 2, OggiFama + 86400));
 		const int32 IndiceFama = ValdorsoCompagnia::Trova(ValleFama, TEXT("Aldo"));

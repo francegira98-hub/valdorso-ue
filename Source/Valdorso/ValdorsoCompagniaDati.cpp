@@ -162,6 +162,16 @@ namespace ValdorsoCompagnia
 		return Fama >= 5 ? TEXT("Nota al villaggio") : TEXT("Sconosciuta");
 	}
 
+	int32 PremioFama(int32 Fama, int32 Paga)
+	{
+		const int32 Percento = Fama >= 50 ? 15 : (Fama >= 20 ? 10 : (Fama >= 5 ? 5 : 0));
+		if (Percento <= 0 || Paga <= 0)
+		{
+			return 0;
+		}
+		return FMath::Max(1, Paga * Percento / 100);
+	}
+
 	bool Annota(FValdorsoCompagnieSalvate& Tutte, const FString& Nome, const FString& Testo, int32 Fama, int64 Adesso)
 	{
 		const int32 Indice = Trova(Tutte, Nome);

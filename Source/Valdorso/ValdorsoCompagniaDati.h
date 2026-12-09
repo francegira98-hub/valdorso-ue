@@ -139,7 +139,7 @@ namespace ValdorsoCompagnia
 	// --- (09/12, v0.2.9 voci 11 e 12) La fama e il diario della compagnia ---------------------------------------
 	// Ogni incarico della Gilda compiuto da un compagno da' fama a tutta la compagnia (di piu' i fogli di grado alto) e
 	// una riga nel suo diario, che si legge al bancone di Lucia. Il patto firmato e chi entra o se ne va finiscono nel
-	// diario anche loro (li scrive ValdorsoCompagnia.cpp). La fama per ora e' un nome e un vanto: cosa apre si decidera'.
+	// diario anche loro (li scrive ValdorsoCompagnia.cpp). La fama fa pagare meglio gli incarichi (PremioFama).
 
 	/** Quante righe tiene il diario (le piu' vecchie se ne vanno). */
 	inline constexpr int32 RigheDiario = 40;
@@ -149,6 +149,11 @@ namespace ValdorsoCompagnia
 
 	/** "Sconosciuta" (meno di 5), "Nota al villaggio" (da 5), "Stimata nella valle" (da 20), "Celebre" (da 50). */
 	VALDORSO_API const TCHAR* NomeFama(int32 Fama);
+
+	/** (09/12, deciso da Claude su delega di Fra) Cosa apre la fama: la Gilda paga di piu' gli incarichi a chi sta in una
+	 *  compagnia conosciuta: Nota al villaggio +5%, Stimata nella valle +10%, Celebre +15% (arrotondato in giu', almeno 1
+	 *  Lucio se il premio c'e'). Restituisce i Lucio in piu' su quella paga. */
+	VALDORSO_API int32 PremioFama(int32 Fama, int32 Paga);
 
 	/** Scrive nel diario della compagnia di quel colono e le da' fama (0 = solo la riga). Falso se non ha compagnia. */
 	VALDORSO_API bool Annota(FValdorsoCompagnieSalvate& Tutte, const FString& Nome, const FString& Testo, int32 Fama, int64 Adesso);
