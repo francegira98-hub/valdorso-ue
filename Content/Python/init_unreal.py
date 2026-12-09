@@ -207,6 +207,7 @@ def crea_menu_valdorso():
                                   ("MuraArmature", "Mura: 17. le armature (importa i modelli)", "armature"),
                                   ("MuraArmaiolo", "Mura: 18. la bottega dell'armaiolo (dove guardo adesso)", "armaiolo"),
                                   ("MuraAnsaldo", "Mura: 19. Ansaldo l'armaiolo (accanto al suo banco)", "ansaldo"),
+                                  ("MuraLoggiaPosto", "Mura: 20. il posto della Loggia (misuro dove guardo adesso)", "loggia_posto"),
                                   ("MuraIndietro", "Mura: torna come prima", "indietro")):
         voce = unreal.ToolMenuEntry(name=nome, type=unreal.MultiBlockType.MENU_ENTRY)
         voce.set_label(etichetta)

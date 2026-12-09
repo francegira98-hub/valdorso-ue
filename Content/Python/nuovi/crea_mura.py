@@ -4384,7 +4384,9 @@ ARMATURE_CARTELLA = "V:/Texture/valdorso/armature"
 ARMATURE_DEST = "/Game/Valle/Armature"
 ARMATURE_CORREDI = ("Cuoio", "Maglia", "Piastre")
 ARMATURE_PEZZI = ("Elmo", "Pettorale", "Spallaccio_Sx", "Spallaccio_Dx", "Bracciale_Sx", "Bracciale_Dx", "Schiniere_Sx", "Schiniere_Dx")
-ARMAIOLO_PEZZI = ("SM_Armaiolo_Banco", "SM_Armaiolo_Manichino", "SM_Armaiolo_Rastrelliera", "SM_Armaiolo_Cesta", "SM_Armaiolo_Insegna")
+ARMAIOLO_PEZZI = ("SM_Armaiolo_Banco", "SM_Armaiolo_Manichino", "SM_Armaiolo_Rastrelliera", "SM_Armaiolo_Cesta", "SM_Armaiolo_Insegna",
+                  # (09/12 sera) i due che stanno in piedi da soli, per la tettoia senza muri
+                  "SM_Armaiolo_Insegna_Palo", "SM_Armaiolo_Rastrelliera_Piedi")
 ARMAIOLO = "ValdorsoArmaiolo"
 ARMAIOLO_LIVELLO = "Valle/Villaggio/Armaiolo"
 ARMAIOLO_POSTO = "armaiolo_posto.json"
@@ -4415,8 +4417,9 @@ def armature_importa():
 
 def fai_armature():
     pezzi = armature_importa()
-    if len(pezzi) < 29:
-        avviso("armature: non ci sono tutti i modelli (%d su 29)" % len(pezzi))
+    attesi = len(ARMATURE_CORREDI) * len(ARMATURE_PEZZI) + len(ARMAIOLO_PEZZI)
+    if len(pezzi) < attesi:
+        avviso("armature: non ci sono tutti i modelli (%d su %d)" % (len(pezzi), attesi))
     scrivi("armature: fatto. Per vederle: in Play indossa un pezzo dallo zaino (clic destro). Per sistemarle sul corpo: "
            "Valdorso.Armatura.Presa <pezzo> x y z pitch yaw roll")
 
@@ -4514,6 +4517,8 @@ def fai_ansaldo():
             continue
         if isinstance(a, classe_png):
             attori.destroy_actor(a)          # l'Ansaldo di prima
+        elif isinstance(a, unreal.StaticMeshActor) and ("Insegna" in a.get_actor_label() or "Rastrelliera" in a.get_actor_label()):
+            attori.destroy_actor(a)          # l'insegna e la rastrelliera di prima
         elif isinstance(a, unreal.StaticMeshActor) and "Banco" in a.get_actor_label():
             banco_legno = a
         elif a.get_class().get_name().startswith("ValdorsoBanco"):
@@ -4549,7 +4554,85 @@ def fai_ansaldo():
         scrivi("ansaldo: il punto E del banco rimesso sopra il banco")
     else:
         avviso("ansaldo: non trovo il punto E del banco ('Armaiolo banco (E: le armature)'): rilancia 'Mura: 18'")
+    # (09/12 sera) l'insegna sul palo e la rastrelliera in piedi (i due pezzi che non vogliono un muro): l'insegna
+    # davanti, allo spigolo del banco, girata perche' si legga arrivando; la rastrelliera di fianco, oltre il manichino
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    nuovi = {}
+    for n in ("SM_Armaiolo_Insegna_Palo", "SM_Armaiolo_Rastrelliera_Piedi"):
+        m = unreal.load_asset("%s/%s.%s" % (ARMATURE_DEST, n, n))
+        if isinstance(m, unreal.StaticMesh):
+            nuovi[n] = m
+    if len(nuovi) < 2:
+        importati = armature_importa()
+        for n in ("SM_Armaiolo_Insegna_Palo", "SM_Armaiolo_Rastrelliera_Piedi"):
+            if n in importati:
+                nuovi[n] = importati[n]
+    for n, locale, giro in (("SM_Armaiolo_Insegna_Palo", (190.0, -170.0, 0.0), 90.0),
+                            ("SM_Armaiolo_Rastrelliera_Piedi", (-30.0, 275.0, 0.0), 0.0)):
+        m = nuovi.get(n)
+        if m is None:
+            avviso("ansaldo: manca %s (e' in V:/Texture/valdorso/armature/glb?)" % n)
+            continue
+        w = al_mondo(dove, yaw0, locale)
+        z = terreno(mondo, w.x, w.y, dove.z)
+        a = attori.spawn_actor_from_object(m, unreal.Vector(w.x, w.y, z if z is not None else dove.z),
+                                           unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 + giro))
+        if a:
+            a.set_actor_label("Armaiolo %s" % n.replace("SM_Armaiolo_", ""))
+            a.set_folder_path(ARMAIOLO_LIVELLO)
+            a.set_editor_property("tags", [unreal.Name(ARMAIOLO)])
+            scrivi("ansaldo: messo %s" % n)
     scrivi("ansaldo: fatto. Salva il livello (Ctrl+S).")
+
+
+def fai_loggia_posto():
+    """(09/12 sera) Per la chat 3D: dove va la Loggia degli artigiani. Guarda il punto sulla piazza dove ne vuoi il
+    CENTRO, stando dalla parte da cui la si guardera' (la piazza): il lato aperto degli archi (-Y dell'edificio) verra'
+    verso di te. Non mette niente: misura il terreno sotto l'impronta (13 x 13 m) e scrive i numeri."""
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    punto, cam = punto_guardato(mondo)
+    if punto is None:
+        avviso("loggia: %s. Non ho misurato niente." % cam)
+        return
+    # il lato aperto (-Y dell'edificio) verso la telecamera: -Y nel mondo e' (sin yaw, -cos yaw)
+    yaw0 = round(math.degrees(math.atan2(cam.x - punto.x, -(cam.y - punto.y))), 1)
+    quote = []
+    for iy in range(-6, 7, 2):
+        for ix in range(-6, 7, 2):
+            w = al_mondo(unreal.Vector(punto.x, punto.y, punto.z), yaw0, (ix * 100.0 + (50.0 if ix > 0 else -50.0 if ix < 0 else 0.0),
+                                                                    iy * 100.0 + (50.0 if iy > 0 else -50.0 if iy < 0 else 0.0), 0.0))
+            z = terreno(mondo, w.x, w.y, punto.z)
+            if z is not None:
+                quote.append((ix, iy, z))
+    if not quote:
+        avviso("loggia: non trovo il terreno sotto l'impronta")
+        return
+    bassa = min(quote, key=lambda q: q[2])
+    alta = max(quote, key=lambda q: q[2])
+
+    def lato(q):
+        parti = []
+        if q[1] < 0:
+            parti.append("davanti (verso la piazza, -Y)")
+        elif q[1] > 0:
+            parti.append("dietro (+Y)")
+        if q[0] < 0:
+            parti.append("-X")
+        elif q[0] > 0:
+            parti.append("+X")
+        return " ".join(parti) if parti else "al centro"
+
+    dati = {"centro": [round(punto.x, 1), round(punto.y, 1), round(punto.z, 1)], "yaw": yaw0,
+            "impronta_m": 13, "dislivello_cm": round(alta[2] - bassa[2], 1),
+            "punto_piu_basso": {"dove": lato(bassa), "x_m": bassa[0], "y_m": bassa[1], "z": round(bassa[2], 1)},
+            "punto_piu_alto": {"dove": lato(alta), "x_m": alta[0], "y_m": alta[1], "z": round(alta[2], 1)},
+            "quote": [[q[0], q[1], round(q[2], 1)] for q in quote]}
+    with open(file_claude("loggia_posto.json"), "w", encoding="utf-8") as g:
+        json.dump(dati, g, indent=1)
+    scrivi("loggia: centro (%.0f, %.0f, %.0f), yaw %.1f (il lato aperto, -Y, guarda verso di te)" % (punto.x, punto.y, punto.z, yaw0))
+    scrivi("loggia: sotto l'impronta di 13 x 13 m il terreno cambia di %.0f cm: il piu' basso %s, il piu' alto %s"
+           % (alta[2] - bassa[2], lato(bassa), lato(alta)))
+    scrivi("loggia: numeri in Saved/Claude/loggia_posto.json (da dare alla chat 3D). Non ho messo niente nel livello.")
 
 
 def fai_legno():
@@ -4631,6 +4714,8 @@ try:
         fai_armaiolo()
     elif MODO == "ansaldo":
         fai_ansaldo()
+    elif MODO == "loggia_posto":
+        fai_loggia_posto()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001
