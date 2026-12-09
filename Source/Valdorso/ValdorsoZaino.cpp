@@ -7,6 +7,7 @@
 #include "SValdorsoBottega.h"
 #include "SValdorsoBaule.h"
 #include "ValdorsoBotteghe.h"
+#include "ValdorsoArti.h"
 #include "ValdorsoMonete.h"
 #include "Valdorso.h"
 #include "ValdorsoAcque.h"
@@ -702,7 +703,7 @@ void UValdorsoZainoComponent::ServerFirmaContratto_Implementation(FName Tipo, co
 void UValdorsoZainoComponent::ClientApriBottega_Implementation(uint8 Banco)
 {
 	ValdorsoBottegaSchermo::Apri(Cast<APlayerController>(GetOwner()),
-		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Lavori))));
+		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Armaiolo))));
 }
 
 void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
@@ -738,6 +739,15 @@ void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
 		Qualita = ValdorsoQualita::Forgiata(Punti, FMath::FRand());
 		TesseraDiProva();
 		Provenienza = Tessera.Nome.IsEmpty() ? FString(TEXT("Forgiata da un colono")) : FString::Printf(TEXT("Forgiata da %s"), *Tessera.Nome);
+		// (09/12, v0.2.9 voci 8 e 9) alle botteghe delle Arti (fucina, armaiolo, falegname) il grado dell'artigiano decide
+		// quanto spesso esce una cosa Buona o Rara (la tabella del Design), e dal Lavorante in su c'e' il suo marchio
+		EValdorsoArte Arte = EValdorsoArte::Fabbri;
+		if (ValdorsoArti::ArteDelBanco(R->Banco, Arte))
+		{
+			const EValdorsoGradoArte GradoArte = ValdorsoArti::Grado(Zaino, Arte);
+			Qualita = ValdorsoArti::QualitaFatta(GradoArte, Punti, FMath::FRand());
+			Provenienza = ValdorsoArti::Marchio(Tessera.Nome, Arte, GradoArte);
+		}
 	}
 	if (!Perche.IsEmpty() || !ValdorsoBotteghe::FaiCon(Zaino, *R, Qualita, Provenienza))
 	{
@@ -814,6 +824,8 @@ void UValdorsoZainoComponent::ArmiInMano()
 	if (UValdorsoArmiComponent* Armi = UValdorsoArmiComponent::Di(Controllore->GetPawn()))
 	{
 		Armi->Imposta(Zaino.Destra, Zaino.Sinistra);
+		// (09/12, v0.2.9 voce 5) e l'armatura addosso
+		Armi->ImpostaArmatura(Zaino.Indossati);
 	}
 }
 

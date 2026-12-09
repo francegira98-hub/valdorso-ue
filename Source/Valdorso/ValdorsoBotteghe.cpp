@@ -283,6 +283,35 @@ namespace
 			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Guardie"), Cuo, TEXT("Cucina"), TEXT("La cena delle guardie"), TEXT("GuardiaCorrado"), TEXT("Corrado"), TEXT("Carne_Cotta"), 2, 8));
 			T.Add(BottegaLavoro(TEXT("Lav_Cuo_Mulino"), Cuo, TEXT("Cucina"), TEXT("Il pranzo del mugnaio"), TEXT("Teodoro"), TEXT("Teodoro"), TEXT("Stufato"), 1, 8));
 		}
+		// (09/12, v0.2.9 voce 6) il banco dell'armaiolo: le armature si fanno con il cuoio e il ferro (il colono le fa
+		// da se': il grado dalla sua mano, come le armi); le piu' semplici, di cuoio, si possono anche comprare fatte.
+		{
+			struct FBottegaPezzo
+			{
+				const TCHAR* Sigla;
+				int32 Roba;
+			};
+			static const FBottegaPezzo Pezzi[] = { { TEXT("Elmo"), 2 }, { TEXT("Pettorale"), 4 }, { TEXT("Spallacci"), 2 }, { TEXT("Bracciali"), 1 }, { TEXT("Schinieri"), 2 } };
+			// (i nomi restano vivi per tutto il gioco: la tabella tiene i puntatori)
+			static TArray<FString> Nomi;
+			Nomi.Reset();
+			Nomi.Reserve(64);
+			auto Testo = [](const FString& Nuovo) -> const TCHAR* { return *Nomi[Nomi.Add(Nuovo)]; };
+			const B Arm = B::Armaiolo;
+			for (const FBottegaPezzo& P : Pezzi)
+			{
+				const TCHAR* Cuoio = Testo(FString::Printf(TEXT("%s_Cuoio"), P.Sigla));
+				const TCHAR* Maglia = Testo(FString::Printf(TEXT("%s_Maglia"), P.Sigla));
+				const TCHAR* Piastre = Testo(FString::Printf(TEXT("%s_Piastre"), P.Sigla));
+				T.Add(BottegaForgia(BottegaServe(BottegaRicetta(Testo(FString::Printf(TEXT("Armaiolo_Fai_%s_Cuoio"), P.Sigla)), Arm, TEXT("Cuci"), Cuoio),
+					TEXT("Cuoio"), P.Roba * 2)));
+				T.Add(BottegaForgia(BottegaServe(BottegaRicetta(Testo(FString::Printf(TEXT("Armaiolo_Fai_%s_Maglia"), P.Sigla)), Arm, TEXT("Intreccia"), Maglia),
+					TEXT("Lingotto_Ferro"), P.Roba, TEXT("Cuoio"), 1)));
+				T.Add(BottegaForgia(BottegaServe(BottegaRicetta(Testo(FString::Printf(TEXT("Armaiolo_Fai_%s_Piastre"), P.Sigla)), Arm, TEXT("Batti"), Piastre),
+					TEXT("Lingotto_Ferro"), P.Roba * 2, TEXT("Cuoio"), 1)));
+				T.Add(BottegaDi(BottegaCompra(Testo(FString::Printf(TEXT("Armaiolo_Compra_%s_Cuoio"), P.Sigla)), Arm, Cuoio, P.Roba * 18), TEXT("Fattura dell'armaiolo")));
+			}
+		}
 		return T;
 	}
 
@@ -512,6 +541,7 @@ namespace ValdorsoBotteghe
 		case EValdorsoTipoBanco::Carovana: return LOCTEXT("TitoloCarovana", "La carovana di Sibilla");
 		case EValdorsoTipoBanco::Osteria: return LOCTEXT("TitoloOsteria", "L'osteria di posta");
 		case EValdorsoTipoBanco::Lavori: return LOCTEXT("TitoloLavori", "I lavori del giorno");
+		case EValdorsoTipoBanco::Armaiolo: return LOCTEXT("TitoloArmaiolo", "Il banco dell'armaiolo");
 		default: return LOCTEXT("TitoloLocanda", "La locanda di Bruno");
 		}
 	}
@@ -527,6 +557,7 @@ namespace ValdorsoBotteghe
 		case EValdorsoTipoBanco::Carovana: return LOCTEXT("InvitoCarovana", "Guarda le merci di Sibilla");
 		case EValdorsoTipoBanco::Osteria: return LOCTEXT("InvitoOsteria", "Ordina da Gemma");
 		case EValdorsoTipoBanco::Lavori: return LOCTEXT("InvitoLavori", "Guarda i lavori del giorno");
+		case EValdorsoTipoBanco::Armaiolo: return LOCTEXT("InvitoArmaiolo", "Lavora al banco dell'armaiolo");
 		default: return LOCTEXT("InvitoLocanda", "Ordina da Bruno");
 		}
 	}

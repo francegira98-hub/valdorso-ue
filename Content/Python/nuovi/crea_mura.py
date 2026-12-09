@@ -4374,6 +4374,129 @@ LEGNO_CARTELLA = "V:/Texture/valdorso/villaggio"
 LEGNO_DEST = "/Game/Valle/Villaggio/Texture"
 
 
+# ------------------------------------------------------------------------------------------------ (09/12, v0.2.9) le armature
+# La consegna della chat 3D dell'08/12 (V:/Texture/valdorso/armature): 24 pezzi d'armatura (tre corredi di otto) e i 5
+# pezzi della bottega dell'armaiolo. "Mura: 17" li importa in /Game/Valle/Armature (da li' li prende il C++:
+# UValdorsoArmiComponent::PezzoArmatura). "Mura: 18" mette la bottega dove guarda la telecamera: il banco con il lato di
+# lavoro verso di te, il manichino e la cesta ai lati, e sul banco l'AValdorsoBanco di tipo Armaiolo (E: le armature).
+# La rastrelliera e l'insegna sono da muro: si importano, ma non le metto (non so dov'e' il muro).
+ARMATURE_CARTELLA = "V:/Texture/valdorso/armature"
+ARMATURE_DEST = "/Game/Valle/Armature"
+ARMATURE_CORREDI = ("Cuoio", "Maglia", "Piastre")
+ARMATURE_PEZZI = ("Elmo", "Pettorale", "Spallaccio_Sx", "Spallaccio_Dx", "Bracciale_Sx", "Bracciale_Dx", "Schiniere_Sx", "Schiniere_Dx")
+ARMAIOLO_PEZZI = ("SM_Armaiolo_Banco", "SM_Armaiolo_Manichino", "SM_Armaiolo_Rastrelliera", "SM_Armaiolo_Cesta", "SM_Armaiolo_Insegna")
+ARMAIOLO = "ValdorsoArmaiolo"
+ARMAIOLO_LIVELLO = "Valle/Villaggio/Armaiolo"
+ARMAIOLO_POSTO = "armaiolo_posto.json"
+
+
+def armature_importa():
+    """Importa i 29 modelli in /Game/Valle/Armature con i materiali del villaggio dove lo slot li ha (ferro, legno);
+    cuoio, maglia e stoffa tengono il colore del modello. Restituisce i modelli per nome."""
+    global CARTELLA, PEZZI
+    nomi = ["SM_Armatura_%s_%s" % (c, p) for c in ARMATURE_CORREDI for p in ARMATURE_PEZZI] + list(ARMAIOLO_PEZZI)
+    if not os.path.isdir(ARMATURE_CARTELLA + "/glb"):
+        avviso("armature: manca la cartella %s/glb: niente" % ARMATURE_CARTELLA)
+        return {}
+    mat = materiali()
+    vecchia_cartella, vecchi_pezzi = CARTELLA, PEZZI
+    CARTELLA, PEZZI = ARMATURE_CARTELLA, ARMATURE_DEST
+    # (cuoio, maglia e stoffa non hanno un materiale del villaggio: e' voluto, niente avviso per loro)
+    prima = len(righe)
+    try:
+        pezzi = importa(nomi, mat)
+    finally:
+        CARTELLA, PEZZI = vecchia_cartella, vecchi_pezzi
+    voluti = ("lo slot cuoio", "lo slot maglia", "lo slot stoffa")
+    righe[prima:] = [r for r in righe[prima:] if not (r.startswith("ATTENZIONE") and any(v in r for v in voluti))]
+    scrivi("armature: %d modelli su %d in %s" % (len(pezzi), len(nomi), ARMATURE_DEST))
+    return pezzi
+
+
+def fai_armature():
+    pezzi = armature_importa()
+    if len(pezzi) < 29:
+        avviso("armature: non ci sono tutti i modelli (%d su 29)" % len(pezzi))
+    scrivi("armature: fatto. Per vederle: in Play indossa un pezzo dallo zaino (clic destro). Per sistemarle sul corpo: "
+           "Valdorso.Armatura.Presa <pezzo> x y z pitch yaw roll")
+
+
+def fai_armaiolo():
+    classe_banco = getattr(unreal, "ValdorsoBanco", None)
+    tipo = getattr(getattr(unreal, "ValdorsoTipoBanco", None), "ARMAIOLO", None)
+    if classe_banco is None or tipo is None:
+        avviso("armaiolo: manca il banco di tipo Armaiolo nel C++ (compilare Valdorso, poi rilanciare): non ho messo niente")
+        return
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    if not any(isinstance(a, unreal.Landscape) for a in attori.get_all_level_actors()):
+        avviso("armaiolo: nel livello aperto non c'e' il paesaggio. Apri L_Valle.")
+        return
+    punto, cam = punto_guardato(mondo)
+    if punto is None:
+        avviso("armaiolo: %s. Non ho messo niente." % cam)
+        return
+    pezzi = {}
+    for n in ARMAIOLO_PEZZI:
+        a = unreal.load_asset("%s/%s.%s" % (ARMATURE_DEST, n, n))
+        if isinstance(a, unreal.StaticMesh):
+            pezzi[n] = a
+    if "SM_Armaiolo_Banco" not in pezzi:
+        pezzi = armature_importa()
+    if "SM_Armaiolo_Banco" not in pezzi:
+        avviso("armaiolo: manca il modello del banco: non ho messo niente")
+        return
+    # il lato di lavoro del banco (+X del pezzo) verso la telecamera
+    yaw0 = round(math.degrees(math.atan2(cam.y - punto.y, cam.x - punto.x)), 1)
+    # via la bottega di prima
+    tolti = 0
+    for a in list(attori.get_all_level_actors()):
+        try:
+            if a.actor_has_tag(unreal.Name(ARMAIOLO)):
+                attori.destroy_actor(a)
+                tolti += 1
+        except Exception:  # noqa: BLE001
+            pass
+    if tolti:
+        scrivi("armaiolo: tolti %d pezzi della bottega di prima" % tolti)
+
+    def a_terra(locale):
+        p = al_mondo(unreal.Vector(punto.x, punto.y, punto.z), yaw0, locale)
+        q = terreno(mondo, p.x, p.y, punto.z)
+        return unreal.Vector(p.x, p.y, (q if q is not None else punto.z) + locale[2])
+
+    def mio(a, nome):
+        a.set_actor_label(nome)
+        a.set_folder_path(ARMAIOLO_LIVELLO)
+        a.set_editor_property("tags", [unreal.Name(ARMAIOLO)])
+        return a
+
+    messi = 0
+    for n, locale, giro in (("SM_Armaiolo_Banco", (0.0, 0.0, 0.0), 0.0),
+                            ("SM_Armaiolo_Manichino", (-30.0, 160.0, 0.0), 20.0),
+                            ("SM_Armaiolo_Cesta", (40.0, -135.0, 0.0), 0.0)):
+        m = pezzi.get(n)
+        if m is None:
+            avviso("armaiolo: manca %s" % n)
+            continue
+        a = attori.spawn_actor_from_object(m, a_terra(locale), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 + giro))
+        if a:
+            mio(a, "Armaiolo %s" % n.replace("SM_Armaiolo_", ""))
+            messi += 1
+    try:
+        pb = a_terra((60.0, 0.0, 95.0))
+        banco = attori.spawn_actor_from_class(classe_banco, pb, unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0))
+        if banco:
+            banco.set_editor_property("banco", tipo)
+            mio(banco, "Armaiolo banco (E: le armature)")
+            messi += 1
+    except Exception as ex:  # noqa: BLE001
+        avviso("armaiolo: banco non messo (%s)" % ex)
+    with open(file_claude(ARMAIOLO_POSTO), "w", encoding="utf-8") as g:
+        json.dump({"x": punto.x, "y": punto.y, "z": punto.z, "yaw": yaw0}, g, indent=1)
+    scrivi("armaiolo: messi %d pezzi in (%.0f, %.0f, %.0f), lato di lavoro verso %.0f gradi. Rastrelliera e insegna sono da "
+           "muro: importate, non messe. Salva il livello (Ctrl+S)." % (messi, punto.x, punto.y, punto.z, yaw0))
+
+
 def fai_legno():
     compiti = []
     for n in ("T_Trave", "T_Trave_N"):
@@ -4447,6 +4570,10 @@ try:
         fai_osteria(False)
     elif MODO == "legno":
         fai_legno()
+    elif MODO == "armature":
+        fai_armature()
+    elif MODO == "armaiolo":
+        fai_armaiolo()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

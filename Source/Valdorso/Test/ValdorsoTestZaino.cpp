@@ -18,6 +18,9 @@
 #include "ValdorsoRegistro.h"
 #include "ValdorsoTessera.h"
 #include "ValdorsoZainoDati.h"
+#include "ValdorsoArti.h"
+#include "ValdorsoBotteghe.h"
+#include "ValdorsoQualita.h"
 #include "JsonObjectConverter.h"
 
 namespace ValdorsoTestZaino
@@ -583,6 +586,66 @@ bool FValdorsoTestArmature::RunTest(const FString& Parameters)
 	ValdorsoZaino::SistemaMani(Zaino);
 	TestTrue(TEXT("lasciato l'elmo, la testa e' nuda"), ValdorsoZaino::Indossato(Zaino, 1).IsNone());
 	TestEqual(TEXT("e non ferma piu' niente"), ValdorsoZaino::Protezione(Zaino), 0.f);
+	return true;
+}
+
+// (09/12, v0.2.9 voci 8 e 9) Le Arti: si sale un grado alla volta, con i punti e (da Lavorante) un capolavoro fatto da
+// se'; Lavorante in due Arti al massimo, Maestro in una; il marchio dal Lavorante in su; la qualita' segue il grado.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestArti, "Valdorso.Zaino.Arti", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestArti::RunTest(const FString& Parameters)
+{
+	using A = EValdorsoArte;
+	using G = EValdorsoGradoArte;
+	EValdorsoArte Arte = A::Cuochi;
+	TestTrue(TEXT("la fucina e' dei fabbri"), ValdorsoArti::ArteDelBanco(EValdorsoTipoBanco::Fucina, Arte) && Arte == A::Fabbri);
+	TestTrue(TEXT("il banco dell'armaiolo degli armaioli"), ValdorsoArti::ArteDelBanco(EValdorsoTipoBanco::Armaiolo, Arte) && Arte == A::Armaioli);
+	TestFalse(TEXT("la locanda non e' ancora di un'Arte aperta"), ValdorsoArti::ArteDelBanco(EValdorsoTipoBanco::Locanda, Arte));
+	TestTrue(TEXT("un pettorale e' degli armaioli"), ValdorsoArti::ArteDellOggetto(TEXT("Pettorale_Maglia"), Arte) && Arte == A::Armaioli);
+	TestTrue(TEXT("una spada corta dei fabbri"), ValdorsoArti::ArteDellOggetto(TEXT("Spada_Corta"), Arte) && Arte == A::Fabbri);
+	TestFalse(TEXT("una mela di nessuno"), ValdorsoArti::ArteDellOggetto(TEXT("Mela"), Arte));
+	FValdorsoZaino Zaino;
+	ValdorsoZaino::Sistema(Zaino);
+	TestTrue(TEXT("si comincia novizi"), ValdorsoArti::Grado(Zaino, A::Fabbri) == G::Novizio);
+	TestFalse(TEXT("con 10 punti niente garzone"), ValdorsoArti::Sali(Zaino, A::Fabbri, 10.f, -1));
+	TestTrue(TEXT("con 25 si'"), ValdorsoArti::Sali(Zaino, A::Fabbri, 25.f, -1));
+	TestTrue(TEXT("garzone dei fabbri"), ValdorsoArti::Grado(Zaino, A::Fabbri) == G::Garzone);
+	TestFalse(TEXT("lavorante senza capolavoro no"), ValdorsoArti::Sali(Zaino, A::Fabbri, 60.f, -1));
+	TestFalse(TEXT("con un capolavoro comune nemmeno"), ValdorsoArti::Sali(Zaino, A::Fabbri, 60.f, ValdorsoQualita::Comune));
+	// il capolavoro: una spada fatta da lui, Buona; quella di un altro non vale, e nemmeno quella di "Franco" per "Fra"
+	ValdorsoZaino::AggiungiCon(Zaino, TEXT("Spada_Corta"), 1, ValdorsoQualita::Rara, TEXT("Forgiata da Franco"));
+	TestEqual(TEXT("la spada di Franco non e' di Fra"), ValdorsoArti::CapolavoroNelloZaino(Zaino, A::Fabbri, TEXT("Fra")), -1);
+	ValdorsoZaino::AggiungiCon(Zaino, TEXT("Spada_Corta"), 1, ValdorsoQualita::Buona, TEXT("Forgiata da Fra"));
+	TestEqual(TEXT("la sua, Buona, si'"), ValdorsoArti::CapolavoroNelloZaino(Zaino, A::Fabbri, TEXT("Fra")), static_cast<int32>(ValdorsoQualita::Buona));
+	TestEqual(TEXT("ma non vale per gli armaioli"), ValdorsoArti::CapolavoroNelloZaino(Zaino, A::Armaioli, TEXT("Fra")), -1);
+	TestTrue(TEXT("lavorante con il capolavoro"), ValdorsoArti::Sali(Zaino, A::Fabbri, 60.f, ValdorsoArti::CapolavoroNelloZaino(Zaino, A::Fabbri, TEXT("Fra"))));
+	TestEqual(TEXT("prima il nome"), ValdorsoArti::Marchio(TEXT("Fra"), A::Fabbri, G::Garzone), FString(TEXT("Forgiata da Fra")));
+	TestEqual(TEXT("poi il marchio"), ValdorsoArti::Marchio(TEXT("Fra"), A::Fabbri, G::Lavorante), FString(TEXT("Marchio di Fra, lavorante dei fabbri")));
+	// una cosa con il marchio vale come capolavoro per il grado dopo
+	ValdorsoZaino::AggiungiCon(Zaino, TEXT("Spada_Lunga"), 1, ValdorsoQualita::Rara, ValdorsoArti::Marchio(TEXT("Fra"), A::Fabbri, G::Lavorante));
+	TestEqual(TEXT("il capolavoro raro, con il marchio"), ValdorsoArti::CapolavoroNelloZaino(Zaino, A::Fabbri, TEXT("Fra")), static_cast<int32>(ValdorsoQualita::Rara));
+	TestFalse(TEXT("maestro con 60 punti no"), ValdorsoArti::Sali(Zaino, A::Fabbri, 60.f, ValdorsoQualita::Rara));
+	TestTrue(TEXT("con 80 e il capolavoro raro si'"), ValdorsoArti::Sali(Zaino, A::Fabbri, 80.f, ValdorsoQualita::Rara));
+	TestTrue(TEXT("maestro dei fabbri"), ValdorsoArti::Grado(Zaino, A::Fabbri) == G::Maestro);
+	TestFalse(TEXT("oltre il maestro non si sale"), ValdorsoArti::Sali(Zaino, A::Fabbri, 100.f, ValdorsoQualita::Epica));
+	// contro i tuttologi
+	TestTrue(TEXT("garzone degli armaioli"), ValdorsoArti::Sali(Zaino, A::Armaioli, 80.f, -1));
+	TestTrue(TEXT("lavorante degli armaioli (il secondo)"), ValdorsoArti::Sali(Zaino, A::Armaioli, 80.f, ValdorsoQualita::Buona));
+	TestFalse(TEXT("maestro di due Arti no"), ValdorsoArti::Sali(Zaino, A::Armaioli, 80.f, ValdorsoQualita::Rara));
+	TestTrue(TEXT("garzone dei falegnami"), ValdorsoArti::Sali(Zaino, A::Falegnami, 80.f, -1));
+	TestFalse(TEXT("lavorante in tre Arti no"), ValdorsoArti::Sali(Zaino, A::Falegnami, 80.f, ValdorsoQualita::Buona));
+	TestFalse(TEXT("i cuochi non accolgono ancora"), ValdorsoArti::Sali(Zaino, A::Cuochi, 80.f, ValdorsoQualita::Rara));
+	TestTrue(TEXT("lascia i fabbri"), ValdorsoArti::Lascia(Zaino, A::Fabbri));
+	TestTrue(TEXT("e torna novizio"), ValdorsoArti::Grado(Zaino, A::Fabbri) == G::Novizio);
+	TestFalse(TEXT("due volte non si lascia"), ValdorsoArti::Lascia(Zaino, A::Fabbri));
+	TestTrue(TEXT("adesso maestro degli armaioli si'"), ValdorsoArti::Sali(Zaino, A::Armaioli, 80.f, ValdorsoQualita::Rara));
+	// la qualita' segue il grado (la tabella del Design)
+	TestEqual(TEXT("al novizio di solito esce comune"), ValdorsoArti::QualitaFatta(G::Novizio, 0.f, 0.5f), ValdorsoQualita::Comune);
+	TestEqual(TEXT("con molta fortuna una buona"), ValdorsoArti::QualitaFatta(G::Novizio, 0.f, 0.97f), ValdorsoQualita::Buona);
+	TestEqual(TEXT("mai una rara"), ValdorsoArti::QualitaFatta(G::Novizio, 0.f, 1.f), ValdorsoQualita::Buona);
+	TestEqual(TEXT("al maestro la stessa fortuna da' una buona"), ValdorsoArti::QualitaFatta(G::Maestro, 75.f, 0.5f), ValdorsoQualita::Buona);
+	TestEqual(TEXT("e con piu' fortuna una rara"), ValdorsoArti::QualitaFatta(G::Maestro, 75.f, 0.9f), ValdorsoQualita::Rara);
+	TestEqual(TEXT("solo al maestro, con la fortuna migliore, un'epica"), ValdorsoArti::QualitaFatta(G::Maestro, 100.f, 0.99f), ValdorsoQualita::Epica);
+	TestEqual(TEXT("al lavorante no"), ValdorsoArti::QualitaFatta(G::Lavorante, 100.f, 1.f), ValdorsoQualita::Rara);
 	return true;
 }
 

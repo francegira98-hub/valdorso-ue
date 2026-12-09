@@ -41,6 +41,9 @@ enum class EValdorsoTipoBanco : uint8
 	/** (08/12, v0.2.9) I lavori del giorno: le piccole commissioni degli abitanti, sulla bacheca della Gilda (non e' un
 	 *  banco nel livello: si apre dalla bacheca, e "vicino" vuol dire vicino alla bacheca della Gilda). */
 	Lavori,
+	/** (09/12, v0.2.9 voce 6) Il banco dell'armaiolo, accanto alla fucina di Marta: le armature (lo mette crea_mura.py,
+	 *  "Mura: 17"). */
+	Armaiolo,
 };
 
 /** Un ingrediente: quale oggetto e quanti. */

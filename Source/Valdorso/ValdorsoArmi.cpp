@@ -9,7 +9,9 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "ReferenceSkeleton.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -83,6 +85,144 @@ namespace
 		TEXT("Valdorso.Armi.Animazioni"),
 		1,
 		TEXT("1 = ogni famiglia d'arma colpisce con la sua animazione (Greystone); 0 = tutte con il gesto del pugno."));
+
+	// --- (09/12, v0.2.9 voce 5) l'armatura addosso: gli otto pezzi e il loro osso. Dove e come stanno sull'osso lo
+	// CALCOLA il gioco dallo scheletro del corpo che si vede, nella sua posa di riposo (ArmiPresaCalcolata): i primi
+	// numeri messi a calcolo da Claude erano sbagliati (prova di Fra del 09/12: il pettorale stava sdraiato in avanti).
+	// I pezzi della chat 3D hanno l'origine al centro dello spazio vuoto, Z in alto (verso il gomito o il ginocchio) e il
+	// davanti verso +X. Quello che resta da aggiustare a occhio e' una correzione piccola (ArmiPosPezzi / ArmiRotPezzi, in
+	// cm e gradi negli assi del pezzo: di serie zero), con Valdorso.Armatura.Presa.
+	const TCHAR* const ArmiNomiPezzi[8] = { TEXT("Elmo"), TEXT("Pettorale"), TEXT("SpallaccioSx"), TEXT("SpallaccioDx"), TEXT("BraccialeSx"),
+		TEXT("BraccialeDx"), TEXT("SchiniereSx"), TEXT("SchiniereDx") };
+	const TCHAR* const ArmiOssiPezzi[8] = { TEXT("head"), TEXT("spine_04"), TEXT("clavicle_l"), TEXT("clavicle_r"), TEXT("lowerarm_l"),
+		TEXT("lowerarm_r"), TEXT("calf_l"), TEXT("calf_r") };
+	// (per bracciali e schinieri: l'osso dopo, cioe' la mano o il piede; il pezzo sta a meta' strada)
+	const TCHAR* const ArmiOssiDopo[8] = { nullptr, nullptr, nullptr, nullptr, TEXT("hand_l"), TEXT("hand_r"), TEXT("foot_l"), TEXT("foot_r") };
+	const int32 ArmiPostiPezzi[8] = { 1, 2, 3, 3, 4, 4, 5, 5 };
+	FVector ArmiPosPezzi[8] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector,
+		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+	FRotator ArmiRotPezzi[8] = { FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator,
+		FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator };
+
+	/** Un osso nella posa di riposo del modello, nello spazio del corpo (falso se quel corpo non ha l'osso). */
+	bool ArmiOssoRiposo(const USkeletalMeshComponent* Corpo, const TCHAR* Nome, FTransform& Out)
+	{
+		const USkeletalMesh* Modello = Corpo ? Corpo->GetSkeletalMeshAsset() : nullptr;
+		if (!Modello || !Nome)
+		{
+			return false;
+		}
+		const FReferenceSkeleton& Scheletro = Modello->GetRefSkeleton();
+		const int32 Indice = Scheletro.FindBoneIndex(FName(Nome));
+		if (Indice == INDEX_NONE)
+		{
+			return false;
+		}
+		Out = Scheletro.GetRefBonePose()[Indice];
+		for (int32 Padre = Scheletro.GetParentIndex(Indice); Padre != INDEX_NONE; Padre = Scheletro.GetParentIndex(Padre))
+		{
+			Out = Out * Scheletro.GetRefBonePose()[Padre];
+		}
+		return true;
+	}
+
+	/**
+	 * Come sta un pezzo rispetto al suo osso, calcolato dalla posa di riposo: dritto (Z in alto, il davanti dove guarda
+	 * il colono) per elmo, pettorale e spallacci; lungo l'osso, a meta' fra gomito e polso (o ginocchio e caviglia), per
+	 * bracciali e schinieri. Falso se a quel corpo mancano le ossa.
+	 */
+	bool ArmiPresaCalcolata(const USkeletalMeshComponent* Corpo, int32 Quale, FTransform& Out)
+	{
+		FTransform Osso;
+		FTransform SpallaSx;
+		FTransform SpallaDx;
+		if (Quale < 0 || Quale >= 8 || !ArmiOssoRiposo(Corpo, ArmiOssiPezzi[Quale], Osso) || !ArmiOssoRiposo(Corpo, TEXT("upperarm_l"), SpallaSx)
+			|| !ArmiOssoRiposo(Corpo, TEXT("upperarm_r"), SpallaDx))
+		{
+			return false;
+		}
+		// dove guarda il colono, dalle spalle (cosi' non serve sapere com'e' girato il modello)
+		const FVector Su = FVector::UpVector;
+		FVector Destra = SpallaDx.GetLocation() - SpallaSx.GetLocation();
+		Destra.Z = 0.0;
+		if (!Destra.Normalize())
+		{
+			return false;
+		}
+		const FVector Avanti = FVector::CrossProduct(Destra, Su);
+		FVector Centro = Osso.GetLocation();
+		FQuat Verso = FRotationMatrix::MakeFromZX(Su, Avanti).ToQuat();
+		if (Quale == 0)
+		{
+			// l'osso della testa sta alla base del cranio: il centro della testa e' un palmo piu' su, un dito piu' avanti
+			Centro += Su * 10.0 + Avanti * 2.0;
+		}
+		else if (Quale == 1)
+		{
+			// il torace: in mezzo alle spalle, meta' dei suoi 46 cm sotto le clavicole
+			Centro = (SpallaSx.GetLocation() + SpallaDx.GetLocation()) * 0.5 - Su * 21.0;
+		}
+		else if (Quale == 2 || Quale == 3)
+		{
+			// il centro della spalla: dove comincia il braccio
+			Centro = (Quale == 2 ? SpallaSx : SpallaDx).GetLocation() + Su * 2.0;
+		}
+		else
+		{
+			FTransform Dopo;
+			if (!ArmiOssoRiposo(Corpo, ArmiOssiDopo[Quale], Dopo))
+			{
+				return false;
+			}
+			const FVector Lungo = (Osso.GetLocation() - Dopo.GetLocation()).GetSafeNormal();
+			if (Lungo.IsNearlyZero())
+			{
+				return false;
+			}
+			Centro = (Osso.GetLocation() + Dopo.GetLocation()) * 0.5;
+			Verso = FRotationMatrix::MakeFromZX(Lungo, Avanti).ToQuat();
+		}
+		Out = FTransform(Verso, Centro).GetRelativeTransform(Osso);
+		Out.SetScale3D(FVector::OneVector);
+		return true;
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs ComandoArmaturaPresa(
+		TEXT("Valdorso.Armatura.Presa"),
+		TEXT("Valdorso.Armatura.Presa <pezzo> <x> <y> <z> <pitch> <yaw> <roll>: la correzione a occhio di un pezzo d'armatura (cm e gradi negli assi del pezzo: x avanti, y a destra, z in alto; di serie tutto zero, il posto lo calcola il gioco). Senza numeri: scrive quelli di adesso. Pezzi: Elmo, Pettorale, SpallaccioSx, SpallaccioDx, BraccialeSx, BraccialeDx, SchiniereSx, SchiniereDx (o Tutti, senza numeri)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Argomenti, UWorld* Mondo)
+		{
+			auto Scrivi = [](int32 Pezzo)
+			{
+				UE_LOG(LogValdorso, Display, TEXT("Valdorso.Armatura.Presa %s %.1f %.1f %.1f %.1f %.1f %.1f  (osso %s: da mandare a Claude)"), ArmiNomiPezzi[Pezzo],
+					ArmiPosPezzi[Pezzo].X, ArmiPosPezzi[Pezzo].Y, ArmiPosPezzi[Pezzo].Z, ArmiRotPezzi[Pezzo].Pitch, ArmiRotPezzi[Pezzo].Yaw, ArmiRotPezzi[Pezzo].Roll,
+					ArmiOssiPezzi[Pezzo]);
+			};
+			int32 Quale = INDEX_NONE;
+			for (int32 i = 0; i < 8; ++i)
+			{
+				if (Argomenti.Num() > 0 && Argomenti[0].Equals(ArmiNomiPezzi[i], ESearchCase::IgnoreCase))
+				{
+					Quale = i;
+				}
+			}
+			if (Quale == INDEX_NONE)
+			{
+				// senza un pezzo (o con "Tutti"): li scrive tutti
+				for (int32 i = 0; i < 8; ++i)
+				{
+					Scrivi(i);
+				}
+				return;
+			}
+			if (Argomenti.Num() >= 7)
+			{
+				ArmiPosPezzi[Quale] = FVector(FCString::Atof(*Argomenti[1]), FCString::Atof(*Argomenti[2]), FCString::Atof(*Argomenti[3]));
+				ArmiRotPezzi[Quale] = FRotator(FCString::Atof(*Argomenti[4]), FCString::Atof(*Argomenti[5]), FCString::Atof(*Argomenti[6]));
+				ArmiRimettiTutte(Mondo);
+			}
+			Scrivi(Quale);
+		}));
 
 	FAutoConsoleCommandWithWorldAndArgs ComandoArmaPresa(
 		TEXT("Valdorso.Arma.Presa"),
@@ -158,6 +298,38 @@ namespace ValdorsoArmi
 	FName Osso(int32 Posto)
 	{
 		return FName(ArmiOssi[FMath::Clamp(Posto, 0, NumeroPosti - 1)]);
+	}
+
+	int32 PostoDelPezzo(int32 Pezzo)
+	{
+		return ArmiPostiPezzi[FMath::Clamp(Pezzo, 0, PezziArmatura - 1)];
+	}
+
+	FString ModelloArmatura(FName IdOggetto, int32 Pezzo)
+	{
+		// "Spallacci_Cuoio" -> il pezzo ("Spallacci") e il corredo ("Cuoio")
+		FString Parte;
+		FString Corredo;
+		const FValdorsoTipoOggetto* Tipo = IdOggetto.IsNone() ? nullptr : ValdorsoOggetti::Trova(IdOggetto);
+		if (Pezzo < 0 || Pezzo >= PezziArmatura || !Tipo || Tipo->PostoArmatura != PostoDelPezzo(Pezzo)
+			|| !IdOggetto.ToString().Split(TEXT("_"), &Parte, &Corredo) || Corredo.IsEmpty())
+		{
+			return FString();
+		}
+		static const TCHAR* const Modelli[8] = { TEXT("Elmo"), TEXT("Pettorale"), TEXT("Spallaccio_Sx"), TEXT("Spallaccio_Dx"), TEXT("Bracciale_Sx"),
+			TEXT("Bracciale_Dx"), TEXT("Schiniere_Sx"), TEXT("Schiniere_Dx") };
+		return FString::Printf(TEXT("SM_Armatura_%s_%s"), *Corredo, Modelli[Pezzo]);
+	}
+
+	FName OssoArmatura(int32 Pezzo)
+	{
+		return FName(ArmiOssiPezzi[FMath::Clamp(Pezzo, 0, PezziArmatura - 1)]);
+	}
+
+	FTransform PresaArmatura(int32 Pezzo)
+	{
+		const int32 Quale = FMath::Clamp(Pezzo, 0, PezziArmatura - 1);
+		return FTransform(ArmiRotPezzi[Quale], ArmiPosPezzi[Quale]);
 	}
 
 	UAnimSequenceBase* AnimazioneColpo(FName IdArma, int32 Numero, float& OutIstante, float& OutVelocita)
@@ -256,8 +428,13 @@ void UValdorsoArmiComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	// il corpo MetaHuman arriva (o cambia) dopo: le armi passano nelle sue mani
 	USkeletalMeshComponent* Dove = Mano();
-	const bool bSpostare = (InDestra && InDestra->IsVisible() && InDestra->GetAttachParent() != Dove)
+	bool bSpostare = (InDestra && InDestra->IsVisible() && InDestra->GetAttachParent() != Dove)
 		|| (InSinistra && InSinistra->IsVisible() && InSinistra->GetAttachParent() != Dove);
+	// (09/12, v0.2.9 voce 5) anche i pezzi dell'armatura seguono il corpo che si vede
+	for (const TObjectPtr<UStaticMeshComponent>& UnPezzo : Addosso)
+	{
+		bSpostare |= UnPezzo && UnPezzo->IsVisible() && UnPezzo->GetAttachParent() != Dove;
+	}
 	if (bSpostare)
 	{
 		Mostra();
@@ -282,6 +459,7 @@ void UValdorsoArmiComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	DOREPLIFETIME(UValdorsoArmiComponent, Destra);
 	DOREPLIFETIME(UValdorsoArmiComponent, Sinistra);
 	DOREPLIFETIME(UValdorsoArmiComponent, bRiposte);
+	DOREPLIFETIME(UValdorsoArmiComponent, Indossati);
 }
 
 void UValdorsoArmiComponent::BeginPlay()
@@ -292,6 +470,15 @@ void UValdorsoArmiComponent::BeginPlay()
 
 void UValdorsoArmiComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// (09/12, v0.2.9 voce 5) via anche i pezzi dell'armatura
+	for (TObjectPtr<UStaticMeshComponent>& UnPezzo : Addosso)
+	{
+		if (UnPezzo)
+		{
+			UnPezzo->DestroyComponent();
+			UnPezzo = nullptr;
+		}
+	}
 	for (TObjectPtr<UStaticMeshComponent>* Parte : { &InDestra, &InSinistra })
 	{
 		if (*Parte)
@@ -318,6 +505,17 @@ void UValdorsoArmiComponent::Imposta(FName NuovaDestra, FName NuovaSinistra)
 	Destra = NuovaDestra;
 	Sinistra = NuovaSinistra;
 	// sul server (o giocando da soli) OnRep non arriva: si mostra subito
+	Mostra();
+}
+
+void UValdorsoArmiComponent::ImpostaArmatura(const TArray<FName>& Nuova)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || Nuova == Indossati)
+	{
+		return;
+	}
+	Indossati = Nuova;
+	// (sul server che ha anche lo schermo: da soli, o chi ospita)
 	Mostra();
 }
 
@@ -388,6 +586,66 @@ void UValdorsoArmiComponent::Mostra()
 	InDestra = Pezzo(InDestra, Portata ? Destra : NAME_None, bArco ? (bRiposte ? ValdorsoArmi::PostoSchiena : ValdorsoArmi::PostoArco)
 		: (bRiposte ? ValdorsoArmi::PostoFianco : ValdorsoArmi::PostoDestra));
 	InSinistra = Pezzo(InSinistra, ScudoPortato() ? Sinistra : NAME_None, bRiposte ? ValdorsoArmi::PostoSchiena : ValdorsoArmi::PostoSinistra);
+	// (09/12, v0.2.9 voce 5) l'armatura addosso: otto pezzi sulle loro ossa
+	Addosso.SetNum(ValdorsoArmi::PezziArmatura);
+	for (int32 i = 0; i < ValdorsoArmi::PezziArmatura; ++i)
+	{
+		Addosso[i] = PezzoArmatura(Addosso[i], i);
+	}
+}
+
+UStaticMeshComponent* UValdorsoArmiComponent::PezzoArmatura(UStaticMeshComponent* Attuale, int32 Quale)
+{
+	USkeletalMeshComponent* Corpo = Mano();
+	const int32 Posto = ValdorsoArmi::PostoDelPezzo(Quale);
+	const FName Id = Indossati.IsValidIndex(Posto - 1) ? Indossati[Posto - 1] : FName();
+	const FString Nome = ValdorsoArmi::ModelloArmatura(Id, Quale);
+	UStaticMesh* Modello = nullptr;
+	if (!Nome.IsEmpty() && Corpo)
+	{
+		Modello = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Valle/Armature/%s.%s"), *Nome, *Nome), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Modello)
+		{
+			// (l'importazione dei .glb puo' mettere il modello in una sottocartella, come per le armi)
+			Modello = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Valle/Armature/%s/StaticMeshes/%s.%s"), *Nome, *Nome, *Nome), nullptr,
+				LOAD_NoWarn | LOAD_Quiet);
+		}
+		if (!Modello)
+		{
+			UE_LOG(LogValdorso, Warning, TEXT("Armature: manca il modello %s (Menu Valdorso -> Mura: 17, le armature)."), *Nome);
+		}
+	}
+	if (!Modello)
+	{
+		if (Attuale)
+		{
+			Attuale->SetVisibility(false);
+			Attuale->SetStaticMesh(nullptr);
+		}
+		return Attuale;
+	}
+	if (!Attuale)
+	{
+		Attuale = NewObject<UStaticMeshComponent>(GetOwner());
+		Attuale->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Attuale->SetGenerateOverlapEvents(false);
+		Attuale->SetCanEverAffectNavigation(false);
+		Attuale->SetCastShadow(true);
+		Attuale->SetIsReplicated(false);
+		Attuale->RegisterComponent();
+	}
+	Attuale->SetStaticMesh(Modello);
+	// (se il corpo che si vede non ha quell'osso il pezzo si attacca alla radice: si vede storto, e si capisce subito)
+	Attuale->AttachToComponent(Corpo, FAttachmentTransformRules::SnapToTargetNotIncludingScale, ValdorsoArmi::OssoArmatura(Quale));
+	// (09/12) il posto lo calcola il gioco dallo scheletro; sopra, la correzione a occhio (prima lei, negli assi del pezzo)
+	FTransform Calcolata = FTransform::Identity;
+	if (!ArmiPresaCalcolata(Corpo, Quale, Calcolata))
+	{
+		UE_LOG(LogValdorso, Warning, TEXT("Armature: al corpo che si vede mancano le ossa per %s."), *Nome);
+	}
+	Attuale->SetRelativeTransform(ValdorsoArmi::PresaArmatura(Quale) * Calcolata);
+	Attuale->SetVisibility(true);
+	return Attuale;
 }
 
 UStaticMeshComponent* UValdorsoArmiComponent::Pezzo(UStaticMeshComponent* Attuale, FName Id, int32 Posto)

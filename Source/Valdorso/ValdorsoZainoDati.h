@@ -106,6 +106,11 @@ struct FValdorsoZaino
 	UPROPERTY()
 	TArray<FName> Indossati;
 
+	/** (09/12, v0.2.9 voci 8 e 9) Il grado del colono in ogni Arte (ValdorsoArti.h: un numero per Arte, 0 Novizio,
+	 *  1 Garzone, 2 Lavorante, 3 Maestro; vuoto = Novizio dappertutto). */
+	UPROPERTY()
+	TArray<uint8> GradiArti;
+
 	/** (12/11, v0.2.0) Il baule del colono, da Bruno alla locanda (ValdorsoBaule.h): altri posti, che non pesano e non
 	 *  si portano dietro. Nei file di prima manca: si legge vuoto (Sistema lo mette della misura giusta). */
 	UPROPERTY()

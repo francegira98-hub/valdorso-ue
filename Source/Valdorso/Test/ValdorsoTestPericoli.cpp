@@ -444,7 +444,7 @@ bool FValdorsoTestBotteghe::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	for (uint8 b = 0; b <= static_cast<uint8>(EValdorsoTipoBanco::Lavori); ++b)
+	for (uint8 b = 0; b <= static_cast<uint8>(EValdorsoTipoBanco::Armaiolo); ++b)
 	{
 		TestTrue(TEXT("ogni banco ha le sue ricette"), ValdorsoBotteghe::Del(static_cast<EValdorsoTipoBanco>(b)).Num() > 0);
 	}
@@ -502,6 +502,27 @@ bool FValdorsoTestBotteghe::RunTest(const FString& Parameters)
 				}
 			}
 			ValdorsoBotteghe::GiornoLavoriDiProva(0);
+		}
+	}
+	// (09/12, v0.2.9 voce 6) il banco dell'armaiolo: ogni pezzo d'armatura si puo' fare (15 ricette), quelli di cuoio si
+	// possono anche comprare (5); le piastre vogliono piu' ferro della maglia
+	{
+		int32 SiFanno = 0;
+		int32 SiComprano = 0;
+		for (const FValdorsoRicetta* R : ValdorsoBotteghe::Del(EValdorsoTipoBanco::Armaiolo))
+		{
+			const FValdorsoTipoOggetto* Pezzo = R->Risultato ? ValdorsoOggetti::Trova(R->Risultato) : nullptr;
+			TestTrue(FString::Printf(TEXT("%s: da' un pezzo d'armatura"), R->Id), Pezzo && Pezzo->PostoArmatura > 0);
+			SiFanno += R->bForgia ? 1 : 0;
+			SiComprano += R->Costo > 0 ? 1 : 0;
+		}
+		TestEqual(TEXT("quindici pezzi si fanno"), SiFanno, 15);
+		TestEqual(TEXT("cinque si comprano"), SiComprano, 5);
+		const FValdorsoRicetta* Maglia = ValdorsoBotteghe::Trova(TEXT("Armaiolo_Fai_Pettorale_Maglia"));
+		const FValdorsoRicetta* Piastre = ValdorsoBotteghe::Trova(TEXT("Armaiolo_Fai_Pettorale_Piastre"));
+		if (TestNotNull(TEXT("il pettorale di maglia"), Maglia) && TestNotNull(TEXT("il pettorale di piastre"), Piastre))
+		{
+			TestTrue(TEXT("le piastre vogliono piu' ferro"), Piastre->Serve[0].Quanti > Maglia->Serve[0].Quanti);
 		}
 	}
 	// (05/12, v0.2.8.1) l'osteria di posta: il pane e il sidro di Gemma costano meno di quelli di Bruno

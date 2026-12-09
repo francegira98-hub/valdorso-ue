@@ -67,6 +67,28 @@ namespace ValdorsoArmi
 
 	/** L'osso del posto ("hand_r", "hand_l", "pelvis", "spine_05"). */
 	VALDORSO_API FName Osso(int32 Posto);
+
+	// --- (09/12, v0.2.9 voce 5) L'armatura addosso -------------------------------------------------------------------
+	// I pezzi della chat 3D (Valdorso-armature-armaiolo-08-12: rigidi, l'origine al centro dello spazio vuoto, Z in alto,
+	// il davanti verso +X) si attaccano alle ossa del corpo che si vede, come le armi. Otto modelli per cinque oggetti:
+	// l'elmo e il pettorale sono uno, spallacci, bracciali e schinieri sono due (sinistro e destro). Li importa
+	// Content/Python/nuovi/crea_mura.py ("Mura: 17") in /Game/Valle/Armature. Dove stanno sull'osso lo calcola il gioco
+	// dallo scheletro del corpo (ValdorsoArmi.cpp, ArmiPresaCalcolata); la correzione a occhio si fa in gioco con
+	// Valdorso.Armatura.Presa <pezzo> <x> <y> <z> <pitch> <yaw> <roll> (scrive i numeri nel registro, da mandare a Claude).
+
+	/** Gli otto pezzi che si vedono: 0 elmo, 1 pettorale, 2-3 spallacci (sx, dx), 4-5 bracciali, 6-7 schinieri. */
+	inline constexpr int32 PezziArmatura = 8;
+
+	/** Il posto dello zaino (1..5: ValdorsoZaino::PostiArmatura) di quel pezzo che si vede. */
+	VALDORSO_API int32 PostoDelPezzo(int32 Pezzo);
+
+	/** Il nome del modello di quel pezzo per l'oggetto indossato ("Spallacci_Cuoio", pezzo 3 -> "SM_Armatura_Cuoio_Spallaccio_Dx");
+	 *  vuoto se l'oggetto non e' un pezzo d'armatura di quel posto. */
+	VALDORSO_API FString ModelloArmatura(FName IdOggetto, int32 Pezzo);
+
+	/** L'osso di quel pezzo e la sua correzione a occhio (di serie niente: il posto lo calcola il gioco). */
+	VALDORSO_API FName OssoArmatura(int32 Pezzo);
+	VALDORSO_API FTransform PresaArmatura(int32 Pezzo);
 }
 
 UCLASS(ClassGroup = (Valdorso))
@@ -81,6 +103,10 @@ public:
 
 	/** Solo sul server: cosa ha in mano (dallo zaino). */
 	void Imposta(FName NuovaDestra, FName NuovaSinistra);
+
+	/** (09/12, v0.2.9 voce 5) Solo sul server: l'armatura che ha addosso (dallo zaino: FValdorsoZaino::Indossati). */
+	void ImpostaArmatura(const TArray<FName>& Nuova);
+	const TArray<FName>& GetIndossati() const { return Indossati; }
 
 	FName GetDestra() const { return Destra; }
 	FName GetSinistra() const { return Sinistra; }
@@ -132,6 +158,17 @@ private:
 	bool bRiposteMostrate = false;
 	/** Sul server: non si ripone e si sfodera di continuo. */
 	double ProssimoCambio = 0.0;
+
+	/** (09/12, v0.2.9 voce 5) L'armatura addosso, posto per posto (arriva a tutti, cosi' tutti la vedono). */
+	UPROPERTY(ReplicatedUsing = OnRep_Armi)
+	TArray<FName> Indossati;
+
+	/** (09/12) I modelli dei pezzi addosso (ValdorsoArmi::PezziArmatura; quelli che non ci sono restano vuoti). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Addosso;
+
+	/** (09/12) Mette (o toglie) il modello di un pezzo d'armatura sul suo osso. */
+	UStaticMeshComponent* PezzoArmatura(UStaticMeshComponent* Attuale, int32 Quale);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> InDestra;
