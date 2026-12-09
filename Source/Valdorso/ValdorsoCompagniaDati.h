@@ -15,6 +15,19 @@
 #include "CoreMinimal.h"
 #include "ValdorsoCompagniaDati.generated.h"
 
+/** (09/12, v0.2.9 voce 12) Una riga del diario della compagnia: quando e che cosa. */
+USTRUCT()
+struct FValdorsoRigaCompagnia
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	int64 Quando = 0;
+
+	UPROPERTY()
+	FString Testo;
+};
+
 /** Una compagnia: il capo, i compagni (il capo e' il primo), quando hanno firmato. */
 USTRUCT()
 struct FValdorsoCompagnia
@@ -34,6 +47,16 @@ struct FValdorsoCompagnia
 	/** Quando e' stato firmato il patto (secondi Unix). */
 	UPROPERTY()
 	int64 FirmataIl = 0;
+
+	/** (09/12, v0.2.9 voce 11) La fama della compagnia: sale con gli incarichi della Gilda compiuti insieme
+	 *  (ValdorsoCompagnia::FamaIncarico); non scende. Il nome che ne viene: ValdorsoCompagnia::NomeFama. */
+	UPROPERTY()
+	int32 Fama = 0;
+
+	/** (09/12, v0.2.9 voce 12) Il diario della compagnia, alla Gilda: le ultime RigheDiario cose fatte insieme (la
+	 *  piu' nuova in fondo). */
+	UPROPERTY()
+	TArray<FValdorsoRigaCompagnia> Diario;
 };
 
 /** Tutte le compagnie della valle, come stanno nel file. */
@@ -112,6 +135,26 @@ namespace ValdorsoCompagnia
 
 	/** Il capo scioglie la compagnia. Falso se non e' un capo. OutCompagni: chi c'era. */
 	VALDORSO_API bool Sciogli(FValdorsoCompagnieSalvate& Tutte, const FString& Capo, TArray<FString>& OutCompagni);
+
+	// --- (09/12, v0.2.9 voci 11 e 12) La fama e il diario della compagnia ---------------------------------------
+	// Ogni incarico della Gilda compiuto da un compagno da' fama a tutta la compagnia (di piu' i fogli di grado alto) e
+	// una riga nel suo diario, che si legge al bancone di Lucia. Il patto firmato e chi entra o se ne va finiscono nel
+	// diario anche loro (li scrive ValdorsoCompagnia.cpp). La fama per ora e' un nome e un vanto: cosa apre si decidera'.
+
+	/** Quante righe tiene il diario (le piu' vecchie se ne vanno). */
+	inline constexpr int32 RigheDiario = 40;
+
+	/** La fama di un incarico compiuto, dal suo grado (0 Comune 1, 1 Bronzo 2, 2 Argento 4, 3 Oro 8). */
+	VALDORSO_API int32 FamaIncarico(int32 Grado);
+
+	/** "Sconosciuta" (meno di 5), "Nota al villaggio" (da 5), "Stimata nella valle" (da 20), "Celebre" (da 50). */
+	VALDORSO_API const TCHAR* NomeFama(int32 Fama);
+
+	/** Scrive nel diario della compagnia di quel colono e le da' fama (0 = solo la riga). Falso se non ha compagnia. */
+	VALDORSO_API bool Annota(FValdorsoCompagnieSalvate& Tutte, const FString& Nome, const FString& Testo, int32 Fama, int64 Adesso);
+
+	/** Le righe del diario da leggere, la piu' nuova per prima ("oggi: ...", "ieri: ...", "3 giorni fa: ..."); al massimo Quante. */
+	VALDORSO_API TArray<FString> RigheDelDiario(const FValdorsoCompagnia& Compagnia, int64 Adesso, int32 Quante = 6);
 
 	/** Le parti di una paga divisa tra Quanti: uguali, e quello che avanza va alla prima (quella del capo). */
 	VALDORSO_API TArray<int32> Parti(int32 Monete, int32 Quanti);

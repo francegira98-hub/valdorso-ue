@@ -144,6 +144,56 @@ namespace ValdorsoCompagnia
 		return true;
 	}
 
+	int32 FamaIncarico(int32 Grado)
+	{
+		return 1 << FMath::Clamp(Grado, 0, 3);
+	}
+
+	const TCHAR* NomeFama(int32 Fama)
+	{
+		if (Fama >= 50)
+		{
+			return TEXT("Celebre");
+		}
+		if (Fama >= 20)
+		{
+			return TEXT("Stimata nella valle");
+		}
+		return Fama >= 5 ? TEXT("Nota al villaggio") : TEXT("Sconosciuta");
+	}
+
+	bool Annota(FValdorsoCompagnieSalvate& Tutte, const FString& Nome, const FString& Testo, int32 Fama, int64 Adesso)
+	{
+		const int32 Indice = Trova(Tutte, Nome);
+		if (!Tutte.Compagnie.IsValidIndex(Indice) || Testo.IsEmpty())
+		{
+			return false;
+		}
+		FValdorsoCompagnia& C = Tutte.Compagnie[Indice];
+		C.Fama = FMath::Clamp(C.Fama + FMath::Max(0, Fama), 0, 100000);
+		FValdorsoRigaCompagnia& Riga = C.Diario.AddDefaulted_GetRef();
+		Riga.Quando = Adesso;
+		Riga.Testo = Testo.Left(160);
+		if (C.Diario.Num() > RigheDiario)
+		{
+			C.Diario.RemoveAt(0, C.Diario.Num() - RigheDiario);
+		}
+		return true;
+	}
+
+	TArray<FString> RigheDelDiario(const FValdorsoCompagnia& Compagnia, int64 Adesso, int32 Quante)
+	{
+		TArray<FString> Righe;
+		for (int32 i = Compagnia.Diario.Num() - 1; i >= 0 && Righe.Num() < Quante; --i)
+		{
+			const FValdorsoRigaCompagnia& R = Compagnia.Diario[i];
+			const int64 Giorni = FMath::Max<int64>(0, Adesso / 86400 - R.Quando / 86400);
+			const FString Quando = Giorni == 0 ? FString(TEXT("oggi")) : (Giorni == 1 ? FString(TEXT("ieri")) : FString::Printf(TEXT("%lld giorni fa"), Giorni));
+			Righe.Add(FString::Printf(TEXT("%s: %s"), *Quando, *R.Testo));
+		}
+		return Righe;
+	}
+
 	TArray<int32> Parti(int32 Monete, int32 Quanti)
 	{
 		TArray<int32> Fuori;

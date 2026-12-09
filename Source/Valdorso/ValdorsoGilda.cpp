@@ -950,6 +950,16 @@ void UValdorsoGildaComponent::ServerBancone_Implementation(int32 Numero, uint8 A
 			return true;
 		});
 		Annota(FString::Printf(TEXT("compiuto il n. %d: %s (%d Lucio, %d punti)"), Numero, *Foglio.Titolo, Paga, Compiuto.Foglio.Punti));
+		// (09/12, v0.2.9 voci 11 e 12) se e' in una compagnia: una riga nel suo diario, e la fama che viene dal grado del foglio
+		if (UValdorsoCompagnie* Compagnie = UValdorsoCompagnie::Di(this))
+		{
+			const FString Mio = UValdorsoCompagnie::NomeDi(Cast<APlayerController>(GetOwner()));
+			if (ValdorsoCompagnia::Annota(Compagnie->Dati(), Mio, FString::Printf(TEXT("%s ha compiuto \u00AB%s\u00BB"), *Mio, *Foglio.Titolo),
+				ValdorsoCompagnia::FamaIncarico(static_cast<int32>(Compiuto.Foglio.Grado)), UValdorsoBacheche::Adesso()))
+			{
+				Compagnie->Cambiate();
+			}
+		}
 		// (10/11) i punti dicono quando si e' pronti; il grado lo da' una persona (Nomina)
 		const bool bPronto = ValdorsoGilda::DaAvvisarePronto(Gilda);
 		Avvisa(bPronto

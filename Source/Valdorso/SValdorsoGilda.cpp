@@ -621,6 +621,18 @@ TSharedRef<SWidget> SValdorsoGilda::PannelloCompagnia()
 		}
 		Scrivi(FText::Format(LOCTEXT("LaMia", "Compagnia n. {0} · capo {1} · {2}"), FText::AsNumber(Vista.Mia.Numero), FText::FromString(Vista.Mia.Capo),
 			FText::FromString(FString::Join(Nomi, TEXT(", ")))), false);
+		// (09/12, v0.2.9 voci 11 e 12) la fama e il diario della compagnia (le ultime cose fatte insieme)
+		Scrivi(FText::Format(LOCTEXT("FamaCompagnia", "Fama: {0} ({1})"), FText::FromString(ValdorsoCompagnia::NomeFama(Vista.Mia.Fama)),
+			FText::AsNumber(Vista.Mia.Fama)), false);
+		const TArray<FString> Diario = ValdorsoCompagnia::RigheDelDiario(Vista.Mia, FDateTime::UtcNow().ToUnixTimestamp(), 5);
+		if (Diario.IsEmpty())
+		{
+			Scrivi(LOCTEXT("DiarioVuoto", "Il diario della compagnia e' ancora bianco: compite un incarico della Gilda."), true);
+		}
+		for (const FString& Riga : Diario)
+		{
+			Scrivi(FText::FromString(Riga), true);
+		}
 		if (bCapo)
 		{
 			const bool bPosto = Vista.Mia.Compagni.Num() < ValdorsoCompagnia::Massimo;

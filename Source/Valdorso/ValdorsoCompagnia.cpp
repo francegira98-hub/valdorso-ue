@@ -368,6 +368,8 @@ void UValdorsoCompagniaComponent::ServerFirma_Implementation()
 	}
 	Quelle->TogliInvito(Nome);
 	Annota(FString::Printf(TEXT("patto firmato: compagnia n. %d"), Numero));
+	// (09/12, v0.2.9 voce 12) il diario della compagnia comincia dal patto
+	ValdorsoCompagnia::Annota(Quelle->Dati(), Nome, FString::Printf(TEXT("%s ha firmato il patto alla Gilda"), *Nome), 0, FDateTime::UtcNow().ToUnixTimestamp());
 	Avvisa(LOCTEXT("Firmato", "Lucia timbra il patto: la compagnia e' tua. Adesso invita chi ti sta accanto."), 6.f);
 	Quelle->Cambiate();
 }
@@ -444,6 +446,7 @@ void UValdorsoCompagniaComponent::ServerRispondi_Implementation(bool bAccetta)
 	}
 	Quelle->TogliInvito(Nome);
 	Annota(FString::Printf(TEXT("entra nella compagnia n. %d di %s"), Numero, *Da));
+	ValdorsoCompagnia::Annota(Quelle->Dati(), Nome, FString::Printf(TEXT("%s e' entrato nella compagnia"), *Nome), 0, FDateTime::UtcNow().ToUnixTimestamp());
 	Avvisa(FText::Format(LOCTEXT("Entrato", "Hai firmato: sei nella compagnia di {0}."), FText::FromString(Da)), 6.f);
 	CompagniaAvviso(Capo, FText::Format(LOCTEXT("EntratoCapo", "{0} ha firmato il patto."), FText::FromString(Nome)), 5.f);
 	Quelle->Cambiate();
@@ -471,6 +474,15 @@ void UValdorsoCompagniaComponent::ServerLascia_Implementation()
 		return;
 	}
 	Annota(bSciolta ? FString(TEXT("lascia la compagnia, che si scioglie")) : FString(TEXT("lascia la compagnia")));
+	// (09/12, v0.2.9 voce 12) nel diario di chi resta (lo si trova da un compagno rimasto)
+	for (const FString& Rimasto : Prima)
+	{
+		if (!bSciolta && Rimasto != Nome)
+		{
+			ValdorsoCompagnia::Annota(Quelle->Dati(), Rimasto, FString::Printf(TEXT("%s ha lasciato la compagnia"), *Nome), 0, FDateTime::UtcNow().ToUnixTimestamp());
+			break;
+		}
+	}
 	Avvisa(LOCTEXT("Lasciata", "Hai lasciato la compagnia."));
 	for (const FString& Compagno : Prima)
 	{
@@ -505,6 +517,10 @@ void UValdorsoCompagniaComponent::ServerAllontana_Implementation(const FString& 
 		return;
 	}
 	Annota(FString::Printf(TEXT("allontana %s dalla compagnia"), *Lui));
+	if (!bSciolta)
+	{
+		ValdorsoCompagnia::Annota(Quelle->Dati(), Capo, FString::Printf(TEXT("%s e' stato allontanato dalla compagnia"), *Lui), 0, FDateTime::UtcNow().ToUnixTimestamp());
+	}
 	Avvisa(FText::Format(LOCTEXT("Allontanato", "{0} non e' piu' nella compagnia."), FText::FromString(Lui)));
 	CompagniaAvviso(Quelle->Collegato(Lui), FText::Format(LOCTEXT("TiHannoAllontanato", "{0} ti ha tolto dalla compagnia."), FText::FromString(Capo)), 6.f);
 	Quelle->Cambiate();

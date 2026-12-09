@@ -701,6 +701,42 @@ bool FValdorsoTestCompagnia::RunTest(const FString& Parameters)
 	TestTrue(TEXT("le parti fanno il totale"), Tre.Num() == 3 && Tre[0] + Tre[1] + Tre[2] == 100);
 	TestEqual(TEXT("niente monete, niente parti"), ValdorsoCompagnia::Parti(0, 3).Num(), 0);
 	TestEqual(TEXT("nessuno, niente parti"), ValdorsoCompagnia::Parti(50, 0).Num(), 0);
+	// (09/12, v0.2.9 voci 11 e 12) la fama e il diario della compagnia
+	{
+		FValdorsoCompagnieSalvate ValleFama;
+		const int64 OggiFama = 1796601600;
+		TestFalse(TEXT("chi non ha compagnia non scrive nel diario"), ValdorsoCompagnia::Annota(ValleFama, TEXT("Aldo"), TEXT("una riga"), 1, OggiFama));
+		const int32 NumeroFama = ValdorsoCompagnia::Firma(ValleFama, TEXT("Aldo"), OggiFama);
+		TestTrue(TEXT("Aldo firma"), NumeroFama > 0);
+		TestTrue(TEXT("Berto entra"), ValdorsoCompagnia::Entra(ValleFama, NumeroFama, TEXT("Berto")));
+		TestEqual(TEXT("un foglio comune da' 1 di fama"), ValdorsoCompagnia::FamaIncarico(0), 1);
+		TestEqual(TEXT("uno d'oro 8"), ValdorsoCompagnia::FamaIncarico(3), 8);
+		TestEqual(TEXT("si comincia sconosciuti"), FString(ValdorsoCompagnia::NomeFama(0)), FString(TEXT("Sconosciuta")));
+		TestTrue(TEXT("Berto compie un incarico"), ValdorsoCompagnia::Annota(ValleFama, TEXT("Berto"), TEXT("Berto ha compiuto un incarico"), 4, OggiFama));
+		TestTrue(TEXT("e Aldo un altro, il giorno dopo"), ValdorsoCompagnia::Annota(ValleFama, TEXT("Aldo"), TEXT("Aldo ha compiuto un incarico"), 2, OggiFama + 86400));
+		const int32 IndiceFama = ValdorsoCompagnia::Trova(ValleFama, TEXT("Aldo"));
+		if (TestTrue(TEXT("la compagnia c'e'"), ValleFama.Compagnie.IsValidIndex(IndiceFama)))
+		{
+			const FValdorsoCompagnia& CompagniaFama = ValleFama.Compagnie[IndiceFama];
+			TestEqual(TEXT("la fama e' di tutti: 6"), CompagniaFama.Fama, 6);
+			TestEqual(TEXT("ora e' nota al villaggio"), FString(ValdorsoCompagnia::NomeFama(CompagniaFama.Fama)), FString(TEXT("Nota al villaggio")));
+			const TArray<FString> RigheFama = ValdorsoCompagnia::RigheDelDiario(CompagniaFama, OggiFama + 86400 + 60);
+			if (TestEqual(TEXT("due righe nel diario"), RigheFama.Num(), 2))
+			{
+				TestTrue(TEXT("la piu' nuova per prima, di oggi"), RigheFama[0].StartsWith(TEXT("oggi: Aldo")));
+				TestTrue(TEXT("poi quella di ieri"), RigheFama[1].StartsWith(TEXT("ieri: Berto")));
+			}
+		}
+		for (int32 RigaFama = 0; RigaFama < ValdorsoCompagnia::RigheDiario + 10; ++RigaFama)
+		{
+			ValdorsoCompagnia::Annota(ValleFama, TEXT("Aldo"), FString::Printf(TEXT("riga %d"), RigaFama), 0, OggiFama + 2 * 86400);
+		}
+		if (ValleFama.Compagnie.IsValidIndex(IndiceFama))
+		{
+			TestEqual(TEXT("il diario tiene solo le ultime righe"), ValleFama.Compagnie[IndiceFama].Diario.Num(), ValdorsoCompagnia::RigheDiario);
+			TestEqual(TEXT("una riga senza fama non la cambia"), ValleFama.Compagnie[IndiceFama].Fama, 6);
+		}
+	}
 	return true;
 }
 
