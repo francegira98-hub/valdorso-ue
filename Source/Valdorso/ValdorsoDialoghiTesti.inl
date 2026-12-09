@@ -2393,6 +2393,90 @@ namespace
 		return D;
 	}
 
+	/** (09/12, v0.2.9 voce 6) Ansaldo, detto «Ribattino», l'armaiolo: ha il banco sotto la tettoia della fucina, accanto a
+	 *  Marta (lo mette crea_mura.py, "Mura: 19"). Dalla chat Cronache (09/12, approvato da Fra con «vai avanti»): corazzaio
+	 *  di Aurelia, chiacchierone, pignolo sulle misure, un po' superstizioso; parla per misure e per detti di bottega; di
+	 *  rune e storie antiche non sa niente e cambia discorso. Il suo segreto (il punzone falso) qui NON c'e': e' per una
+	 *  storia piu' avanti. Le armature si fanno al suo banco (il banco "Armaiolo", ValdorsoBotteghe.h), non dal dialogo. */
+	FValdorsoDialogo DialoghiAnsaldo()
+	{
+		FValdorsoDialogo D;
+		D.Id = TEXT("Ansaldo");
+		D.NomeBreve = TEXT("Ansaldo");
+		D.Titolo = TEXT("Ansaldo «Ribattino», l'armaiolo");
+		D.Inizio = TEXT("primo");
+		D.Ritorno = TEXT("ritorno");
+
+		D.Nodo(TEXT("primo"), {
+			TEXT("(Un uomo magro, sui cinquanta, con un grembiule di cuoio pieno di tasche, ti guarda da capo a piedi contando qualcosa sulle dita. Al collo ha una corda piena di nodi.)"),
+			TEXT("Spalle da quarantaquattro, collo da quindici, e ti sei piegato a destra entrando. Stai fermo, che ti sto già vestendo."),
+			TEXT("Ansaldo. Qui mi chiamano Ribattino, per via di questi. (Fa tintinnare una manciata di chiodini nella tasca.) Faccio le cose che fermano le cose che taglia Marta. Che ti serve?"),
+			})
+			.Scelta(TEXT("Che armature fai?"), TEXT("mestiere"))
+			.Scelta(TEXT("Da dove vieni?"), TEXT("aurelia"))
+			.Scelta(TEXT("E con Marta come va?"), TEXT("marta"))
+			.Scelta(TEXT("Niente, guardavo."), TEXT("congedo"));
+
+		D.Nodo(TEXT("ritorno"), {
+			TEXT("(Ansaldo alza gli occhi dal banco e ti misura di nuovo, per abitudine.)"),
+			TEXT("Sei cresciuto di un dito sulle spalle, o è la giubba? Di' pure: lavoro, o chiacchiere? Le chiacchiere sono gratis, ma non a chi contratta."),
+			})
+			.Scelta(TEXT("Che armature fai?"), TEXT("mestiere"))
+			.Scelta(TEXT("Due chiacchiere."), TEXT("ancora"))
+			.Scelta(TEXT("Passavo soltanto."), TEXT("congedo"));
+
+		D.Nodo(TEXT("ancora"), {
+			TEXT("(Ansaldo posa il martelletto e conta i ribattini che ha in mano. Due volte.)"),
+			TEXT("Ventitré. Bene. Dimmi."),
+			})
+			.Scelta(TEXT("Che armature fai?"), TEXT("mestiere"))
+			.Scelta(TEXT("Da dove vieni?"), TEXT("aurelia"))
+			.Scelta(TEXT("E con Marta come va?"), TEXT("marta"))
+			.Scelta(TEXT("Basta così. Buon lavoro."), TEXT("congedo"));
+
+		D.Nodo(TEXT("mestiere"), {
+			TEXT("Tre cose, e ognuna ha il suo carattere. La maglia non ferma il colpo: lo convince a fermarsi. Il cuoio invece lo discute. Le piastre non discutono."),
+			TEXT("Il cuoio è leggero e non ti stanca: roba da cacciatori. La maglia pesa, ma è quella della milizia, e un motivo ci sarà. Le piastre fermano più di tutto e ti lasciano senza fiato a metà salita: scegli tu dove vuoi morire, di spada o di fatica."),
+			TEXT("Elmo, petto, spalle, braccia, gambe: cinque pezzi, e puoi mescolarli. Il banco è lì: se hai il cuoio conciato o i lingotti, li fai da te e ci metti la tua mano. I pezzi di cuoio te li vendo anche fatti. Una cotta intera sono dodici Aureus di lavoro; un bracciale, pochi Lucio."),
+			})
+			.Scelta(TEXT("E quanto ci vuole?"), TEXT("tempo"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Vado al banco. Grazie."), TEXT("congedo"));
+
+		D.Nodo(TEXT("tempo"), {
+			TEXT("(Ansaldo ride, e i ribattini in tasca ridono con lui.)"),
+			TEXT("Marta ti dice tre giorni? Io te ne dico quattro. Il giorno in più lo capisci quando qualcuno ti colpisce."),
+			TEXT("E mai di venerdì sera: un lavoro cominciato di venerdì sera si scuce da solo. Non ridere. L'ho visto."),
+			})
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Me lo ricorderò."), TEXT("congedo"));
+
+		D.Nodo(TEXT("aurelia"), {
+			TEXT("Da Aurelia. Vent'anni di corazzaio: maglie per la milizia, giubbe per le scorte delle carovane, e ogni tanto un petto di piastre per chi poteva pagarlo."),
+			TEXT("In città c'è un corazzaio ogni dieci passi; qui uno solo. Fate voi i conti. La milizia e la Guardia al passo hanno maglie da rammendare tutto l'anno, e il Patto dà un posto a chi porta un mestiere. Sono salito con una carovana e non sono più sceso."),
+			TEXT("(Per un momento conta i ribattini senza guardarli. Poi sorride di nuovo, forse un po' troppo in fretta.) Si sta bene, qui. Meno gente che fa domande."),
+			})
+			.Scelta(TEXT("E con Marta come va?"), TEXT("marta"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Buon lavoro, Ansaldo."), TEXT("congedo"));
+
+		D.Nodo(TEXT("marta"), {
+			TEXT("Mi affitta metà tettoia e il fuoco: per le piastre mi serve la sua forgia. Io le pago il carbone e le rammendo il grembiule. Lei fa le cose che tagliano, io quelle che le fermano."),
+			TEXT("Ogni tanto prova un anello delle mie maglie con una delle sue lame, e io segno su quella tavola chi ha vinto. (Indica una tavoletta piena di tacche, quasi tutte dalla stessa parte.) Per adesso vince quasi sempre lei. Per adesso."),
+			TEXT("Io parlo per due, lei per nessuno: funziona. È l'unica a cui lascio toccare i miei attrezzi. E io sono l'unico che può dirle che i suoi chiodi sono storti. Glielo dico spesso."),
+			})
+			.Scelta(TEXT("Da dove vieni?"), TEXT("aurelia"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Non glielo riferirò."), TEXT("congedo"));
+
+		D.Nodo(TEXT("congedo"), {
+			TEXT("Va', va'. E tieni dritta quella spalla, che se no il petto te lo devo fare storto."),
+			TEXT("(Ansaldo è già tornato a contare.)"),
+			}).Fine();
+
+		return D;
+	}
+
 	/** (03/12, v0.2.8 voce 13) Gemma, l'ostessa dell'osteria di posta, fuori dalle mura sulla strada: spiccia, di poche
 	 *  parole, abituata ai carrettieri. Tre camere a meta' prezzo (ValdorsoLocanda.h: OsteriaCamera, OsteriaRendi), una
 	 *  camerata e il fienile. (05/12) Il nome e' definitivo (deciso con Fra); l'Id del dialogo resta "Ostessa". Da mangiare si ordina al
@@ -2560,6 +2644,7 @@ namespace
 		Tutti.Add(DialoghiArresto());
 		// (03/12, v0.2.8 voce 13) l'ostessa dell'osteria di posta
 		Tutti.Add(DialoghiOstessa());
+		Tutti.Add(DialoghiAnsaldo());
 		return Tutti;
 	}
 
@@ -2629,6 +2714,11 @@ namespace
 		{ TEXT("Ostessa"), 0, TEXT("I muli alla vasca, i piedi al fuoco. In quest'ordine.") },
 		{ TEXT("Ostessa"), 1, TEXT("Le porte del villaggio chiudono presto. La mia no.") },
 		{ TEXT("Ostessa"), 2, TEXT("Piano sulla scala, che di sopra dormono.") },
+		// (09/12, v0.2.9 voce 6) Ansaldo, l'armaiolo
+		{ TEXT("Ansaldo"), 0, TEXT("Spalle da quarantadue. No, quarantatre'. Avvicinati, che da li' sbaglio.") },
+		{ TEXT("Ansaldo"), 0, TEXT("Il cuoio discute, la maglia convince, le piastre non parlano. Scegli con chi vuoi stare.") },
+		{ TEXT("Ansaldo"), 1, TEXT("A quest'ora conto i ribattini e chiudo. Se e' una cosa svelta, di'.") },
+		{ TEXT("Ansaldo"), 2, TEXT("Di notte non si prendono misure: le ombre allargano le spalle.") },
 	};
 
 }

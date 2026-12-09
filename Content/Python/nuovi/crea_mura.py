@@ -4497,6 +4497,61 @@ def fai_armaiolo():
            "muro: importate, non messe. Salva il livello (Ctrl+S)." % (messi, punto.x, punto.y, punto.z, yaw0))
 
 
+def fai_ansaldo():
+    """(09/12) Ansaldo «Ribattino», l'armaiolo, in piedi al lato di lavoro del suo banco (dove sta adesso: anche se e'
+    stato spostato a mano), e il punto E del banco rimesso sopra il banco."""
+    classe_png = getattr(unreal, "ValdorsoPNG", None)
+    if classe_png is None:
+        avviso("ansaldo: manca la classe C++ ValdorsoPNG: non ho messo niente")
+        return
+    banco_legno = None
+    punto_e = None
+    for a in list(attori.get_all_level_actors()):
+        try:
+            if not a.actor_has_tag(unreal.Name(ARMAIOLO)):
+                continue
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(a, classe_png):
+            attori.destroy_actor(a)          # l'Ansaldo di prima
+        elif isinstance(a, unreal.StaticMeshActor) and "Banco" in a.get_actor_label():
+            banco_legno = a
+        elif a.get_class().get_name().startswith("ValdorsoBanco"):
+            punto_e = a
+    if banco_legno is None:
+        avviso("ansaldo: non trovo il banco dell'armaiolo nel livello (lancia prima 'Mura: 18'): non ho messo niente")
+        return
+    dove = banco_legno.get_actor_location()
+    yaw0 = banco_legno.get_actor_rotation().yaw
+    # il posto dell'armaiolo dalla scheda della chat 3D: (75, 0, 0) davanti al lato di lavoro, girato verso il banco
+    p = al_mondo(dove, yaw0, (75.0, 0.0, 0.0))
+    try:
+        png = attori.spawn_actor_from_class(classe_png, unreal.Vector(p.x, p.y, dove.z + 92.0),
+                                            unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0 + 180.0))
+        if png is None:
+            avviso("ansaldo: non riesco a metterlo")
+        else:
+            png.set_editor_property("dialogo", unreal.Name("Ansaldo"))
+            for prop, valore in (("donna", False), ("testa", -1)):
+                try:
+                    png.set_editor_property(prop, valore)
+                except Exception as ex:  # noqa: BLE001
+                    avviso("ansaldo: non riesco a impostare %s (%s)" % (prop, ex))
+            png.set_actor_label("Ansaldo «Ribattino», l'armaiolo")
+            png.set_folder_path(ARMAIOLO_LIVELLO)
+            png.set_editor_property("tags", [unreal.Name(ARMAIOLO)])
+            scrivi("ansaldo: messo al suo banco in (%.0f, %.0f, %.0f)" % (p.x, p.y, dove.z))
+    except Exception as ex:  # noqa: BLE001
+        avviso("ansaldo: non messo (%s)" % ex)
+    if punto_e is not None:
+        q = al_mondo(dove, yaw0, (20.0, 0.0, 0.0))
+        punto_e.set_actor_location(unreal.Vector(q.x, q.y, dove.z + 95.0), False, False)
+        scrivi("ansaldo: il punto E del banco rimesso sopra il banco")
+    else:
+        avviso("ansaldo: non trovo il punto E del banco ('Armaiolo banco (E: le armature)'): rilancia 'Mura: 18'")
+    scrivi("ansaldo: fatto. Salva il livello (Ctrl+S).")
+
+
 def fai_legno():
     compiti = []
     for n in ("T_Trave", "T_Trave_N"):
@@ -4574,6 +4629,8 @@ try:
         fai_armature()
     elif MODO == "armaiolo":
         fai_armaiolo()
+    elif MODO == "ansaldo":
+        fai_ansaldo()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001
