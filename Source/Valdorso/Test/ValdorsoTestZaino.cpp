@@ -19,6 +19,7 @@
 #include "ValdorsoTessera.h"
 #include "ValdorsoZainoDati.h"
 #include "ValdorsoArti.h"
+#include "ValdorsoLoggia.h"
 #include "ValdorsoBotteghe.h"
 #include "ValdorsoQualita.h"
 #include "JsonObjectConverter.h"
@@ -736,3 +737,45 @@ bool FValdorsoTestZainoBaule::RunTest(const FString& Parameters)
 }
 
 #endif
+
+// (10/12, v0.2.9 voce 8) Il Libro delle Arti: una riga per Arte con il grado, i punti e il perche'; chi puo' salire ha il
+// perche' vuoto; le Arti chiuse non accolgono; il marchio arriva dal Lavorante; la bacheca ha le regole.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestLibroArti, "Valdorso.Zaino.Libro", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestLibroArti::RunTest(const FString& Parameters)
+{
+	using A = EValdorsoArte;
+	FValdorsoZaino Zaino = ValdorsoTestZaino::Vuoto();
+	float PuntiFabbri = 30.f;
+	auto Punti = [&PuntiFabbri](EValdorsoArte Arte) { return Arte == EValdorsoArte::Fabbri ? PuntiFabbri : 0.f; };
+	FValdorsoLibroVista Libro = ValdorsoLoggia::Vista(Zaino, TEXT("Fra"), Punti);
+	TestEqual(TEXT("una riga per Arte"), Libro.Righe.Num(), ValdorsoArti::NumeroArti);
+	TestEqual(TEXT("il nome per il marchio"), Libro.Nome, FString(TEXT("Fra")));
+	const FValdorsoRigaArte& Fabbri = Libro.Righe[static_cast<int32>(A::Fabbri)];
+	TestEqual(TEXT("si comincia novizi"), Fabbri.Grado, static_cast<uint8>(EValdorsoGradoArte::Novizio));
+	TestTrue(TEXT("i fabbri accolgono"), Fabbri.bAperta);
+	TestEqual(TEXT("con i suoi punti"), Fabbri.Punti, 30);
+	TestTrue(TEXT("con 30 punti puo' diventare garzone"), Fabbri.Perche.IsEmpty());
+	TestFalse(TEXT("negli armaioli, a 0 punti, no"), Libro.Righe[static_cast<int32>(A::Armaioli)].Perche.IsEmpty());
+	TestFalse(TEXT("i conciatori non accolgono ancora"), Libro.Righe[static_cast<int32>(A::Conciatori)].bAperta);
+	TestFalse(TEXT("e dicono perche'"), Libro.Righe[static_cast<int32>(A::Conciatori)].Perche.IsEmpty());
+	TestTrue(TEXT("niente marchio da novizio"), ValdorsoLoggia::MarchioDi(Zaino, TEXT("Fra")).IsEmpty());
+	// garzone: per il lavorante servono 50 punti e il capolavoro
+	TestTrue(TEXT("sale a garzone"), ValdorsoArti::Sali(Zaino, A::Fabbri, PuntiFabbri, -1));
+	Libro = ValdorsoLoggia::Vista(Zaino, TEXT("Fra"), Punti);
+	TestEqual(TEXT("il Libro lo scrive garzone"), Libro.Righe[static_cast<int32>(A::Fabbri)].Grado, static_cast<uint8>(EValdorsoGradoArte::Garzone));
+	TestFalse(TEXT("con 30 punti lavorante no"), Libro.Righe[static_cast<int32>(A::Fabbri)].Perche.IsEmpty());
+	PuntiFabbri = 55.f;
+	Libro = ValdorsoLoggia::Vista(Zaino, TEXT("Fra"), Punti);
+	TestFalse(TEXT("con 55 punti ma senza capolavoro nemmeno"), Libro.Righe[static_cast<int32>(A::Fabbri)].Perche.IsEmpty());
+	ValdorsoZaino::AggiungiCon(Zaino, TEXT("Spada_Corta"), 1, ValdorsoQualita::Buona, TEXT("Forgiata da Fra"));
+	Libro = ValdorsoLoggia::Vista(Zaino, TEXT("Fra"), Punti);
+	TestTrue(TEXT("con la spada buona fatta da lui si'"), Libro.Righe[static_cast<int32>(A::Fabbri)].Perche.IsEmpty());
+	TestTrue(TEXT("il Libro di un altro non vede il suo capolavoro"), !ValdorsoLoggia::Vista(Zaino, TEXT("Franco"), Punti).Righe[static_cast<int32>(A::Fabbri)].Perche.IsEmpty());
+	TestTrue(TEXT("sale a lavorante"), ValdorsoArti::Sali(Zaino, A::Fabbri, PuntiFabbri, ValdorsoArti::CapolavoroNelloZaino(Zaino, A::Fabbri, TEXT("Fra"))));
+	TestEqual(TEXT("il marchio nel registro"), ValdorsoLoggia::MarchioDi(Zaino, TEXT("Fra")), FString(TEXT("Marchio di Fra, lavorante dei fabbri")));
+	// la bacheca e gli inviti
+	TestTrue(TEXT("la bacheca ha le regole"), ValdorsoLoggia::Regole().Num() >= 5);
+	TestFalse(TEXT("l'invito del Libro"), ValdorsoLoggia::Invito(EValdorsoPostoLoggia::Libro).IsEmpty());
+	TestFalse(TEXT("l'invito del registro"), ValdorsoLoggia::Invito(EValdorsoPostoLoggia::Registro).IsEmpty());
+	return true;
+}

@@ -27,6 +27,7 @@
 #include "Engine/TimerHandle.h"
 #include "ValdorsoZainoDati.h"
 #include "ValdorsoTessera.h"
+#include "ValdorsoLoggia.h"
 #include "ValdorsoZaino.generated.h"
 
 class APlayerController;
@@ -35,6 +36,7 @@ class SValdorsoTessera;
 class SValdorsoContratto;
 class SValdorsoBottega;
 class SValdorsoBaule;
+class SValdorsoLibroArti;
 struct FValdorsoRegistro;
 
 UCLASS(ClassGroup = (Valdorso))
@@ -162,6 +164,22 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerRitira(int32 PostoBaule);
 
+	/** (10/12, v0.2.9 voce 8) Server: il colono usa un punto della Loggia (EValdorsoPostoLoggia: il Libro delle Arti, la
+	 *  bacheca, il registro dei marchi). Lo chiama AValdorsoPuntoLoggia::Interagisci. */
+	void ApriLoggia(uint8 Posto);
+
+	/** (10/12) Apre (o rifa') il Libro delle Arti su questo PC (SValdorsoLibroArti.h). */
+	UFUNCTION(Client, Reliable)
+	void ClientLibro(const FValdorsoLibroVista& Vista);
+
+	/** (10/12) Al Libro delle Arti: sale di un grado in quell'Arte (EValdorsoArte), o la lascia (bLascia). Il server
+	 *  controlla che il colono sia al Libro e le regole delle Arti (ValdorsoArti.h). */
+	UFUNCTION(Server, Reliable)
+	void ServerArte(uint8 Arte, bool bLascia);
+
+	/** (10/12) Il Libro delle Arti aperto (solo sul PC del giocatore). */
+	TSharedPtr<SValdorsoLibroArti> SchermataLibro;
+
 	/** (12/11) Il baule aperto (solo sul PC del giocatore). */
 	TSharedPtr<SValdorsoBaule> SchermataBaule;
 
@@ -202,6 +220,8 @@ private:
 	FValdorsoTesseraVista TesseraDiAdesso() const;
 	/** PC: (18/11) prova ad aprire il contratto arrivato; se c'e' ancora il dialogo aperto riprova fra un attimo. */
 	void ProvaAdAprireIlContratto();
+	/** Server: (10/12) il Libro delle Arti del colono com'e' adesso (i punti dalla sua crescita, il nome dalla tessera). */
+	FValdorsoLibroVista LibroDiAdesso();
 	/** Server: un avviso breve in alto sullo schermo del giocatore. */
 	void Avvisa(const FText& Testo, float Secondi = 2.5f);
 

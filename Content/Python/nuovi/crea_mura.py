@@ -4651,7 +4651,8 @@ def fai_loggia_posto():
 # con la Loggia, unita da Claude con il massimo pixel per pixel). E' di tutte le fasi (senza etichetta di fase).
 # Gli alberi della citta' che cadessero sotto la Loggia o sul sagrato si SPENGONO (non si cancellano: «spegni»); al lancio
 # dopo si riaccendono prima di ricontrollare. Il resto che c'e' li' sotto lo scrive e non lo tocca.
-# NON fa ancora (C++, voci 8 e 10): il Libro delle Arti, la bacheca e il registro non si usano con E; Vera console non c'e'.
+# (10/12, voce 8) Mette anche i tre punti con la E (AValdorsoPuntoLoggia): il Libro delle Arti, la bacheca, il registro.
+# NON fa ancora: la voce 10 (il maestro prende a bottega) e Vera console (non e' ancora un PNG).
 LOGGIA = "V:/Texture/valdorso/loggia"
 LOGGIA_DATI = "Valdorso_loggia.json"
 LOGGIA_TAG = "ValdorsoLoggia"
@@ -4885,6 +4886,34 @@ def fai_loggia():
         if lu:
             mia(lu, "%s luce %d" % (LOGGIA_NOME, k + 1))
             conti["luce"] = conti.get("luce", 0) + 1
+
+    # 8b. (10/12, v0.2.9 voce 8) i tre punti della Loggia (AValdorsoPuntoLoggia, invisibili): E vicino al leggio apre il
+    # Libro delle Arti, alla bacheca le regole delle Arti, al registro i marchi. Un metro sopra il pavimento, nei posti
+    # «punti_E» della consegna. Serve il C++ nuovo: se non c'e' ancora, lo dice e va avanti.
+    classe_punto = getattr(unreal, "ValdorsoPuntoLoggia", None)
+    posti_enum = getattr(unreal, "ValdorsoPostoLoggia", None)
+    punti_e = dati.get("punti_E", {})
+    if classe_punto is None or posti_enum is None:
+        avviso("loggia: manca il C++ del Libro delle Arti (compilare Valdorso, poi rilanciare «Mura: 21»): "
+               "Libro, bacheca e registro per ora non si usano con E")
+    else:
+        for chiave, valore, nome_p in (("libro_delle_arti", "LIBRO", "Libro delle Arti"),
+                                       ("bacheca_ordinazioni", "BACHECA", "bacheca delle ordinazioni"),
+                                       ("registro_dei_marchi", "REGISTRO", "registro dei marchi")):
+            pl = punti_e.get(chiave)
+            if not pl:
+                avviso("loggia: nei dati manca il punto %s" % chiave)
+                continue
+            dove = al_mondo(o, yaw0, (float(pl[0]), float(pl[1]), 100.0))
+            controlla("punto E " + chiave, dove, punti_e.get("_mondo", {}).get(chiave))
+            try:
+                pe = attori.spawn_actor_from_class(classe_punto, dove, unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw0))
+                if pe:
+                    pe.set_editor_property("posto", getattr(posti_enum, valore))
+                    mia(pe, "%s %s" % (LOGGIA_NOME, nome_p))
+                    conti["punto E"] = conti.get("punto E", 0) + 1
+            except Exception as ex:  # noqa: BLE001
+                avviso("loggia: %s non messo (%s)" % (nome_p, ex))
 
     # 9. i tre pali con la lanterna, appoggiati al prato vero, e la loro luce (sul braccio: 48 cm in avanti, 200 in alto)
     voci = dati.get("villaggio", {}).get("voci_nuove", [])

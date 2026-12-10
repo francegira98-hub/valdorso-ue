@@ -21,6 +21,7 @@
 #include "ValdorsoGameInstance.h"
 #include "SValdorsoBottega.h"
 #include "SValdorsoBaule.h"
+#include "SValdorsoLibroArti.h"
 #include "ValdorsoArmi.h"
 #include "ValdorsoCombattimento.h"
 #include "SValdorsoAccesso.h"
@@ -1000,6 +1001,8 @@ bool AValdorsoPlayerController::SchermataAperta() const
 		|| SchermataCodici.IsValid() || SchermataBacheca.IsValid() || SchermataDialogo.IsValid() || SchermataMappa.IsValid()
 		|| SchermataImpostazioni.IsValid() || ValdorsoTaccuino::Aperto(this) || ValdorsoZainoSchermo::Aperto(this) || (ValdorsoTesseraSchermo::Aperta(this) || ValdorsoContrattoSchermo::Aperto(this)) || ValdorsoFoto::Aperta(this)
 		|| ValdorsoBottegaSchermo::Aperta(this) || ValdorsoBauleSchermo::Aperto(this) || ValdorsoGildaSchermo::Aperta(this) || ValdorsoStaffSchermo::Aperta(this) || ValdorsoSchedaSchermo::Aperta(this) || (Chat && Chat->RigaAperta())
+		// (10/12, v0.2.9 voce 8) il Libro delle Arti
+		|| ValdorsoLibroSchermo::Aperto(this)
 		// (14/11, v0.2.4) la finestra di una storia del Battito
 		|| ValdorsoFinestraStoria::Aperta(this);
 }
@@ -1195,7 +1198,7 @@ void AValdorsoPlayerController::ChiudiMappa()
 
 void AValdorsoPlayerController::TastoInteragisci()
 {
-	if (Pausa.IsValid() || SchermataBacheca.IsValid() || SchermataDialogo.IsValid() || ValdorsoTaccuino::Aperto(this) || ValdorsoZainoSchermo::Aperto(this) || (ValdorsoTesseraSchermo::Aperta(this) || ValdorsoContrattoSchermo::Aperto(this)) || ValdorsoBottegaSchermo::Aperta(this) || ValdorsoBauleSchermo::Aperto(this) || ValdorsoGildaSchermo::Aperta(this) || ValdorsoStaffSchermo::Aperta(this) || ValdorsoSchedaSchermo::Aperta(this) || !GetPawn())
+	if (Pausa.IsValid() || SchermataBacheca.IsValid() || SchermataDialogo.IsValid() || ValdorsoTaccuino::Aperto(this) || ValdorsoZainoSchermo::Aperto(this) || (ValdorsoTesseraSchermo::Aperta(this) || ValdorsoContrattoSchermo::Aperto(this)) || ValdorsoBottegaSchermo::Aperta(this) || ValdorsoBauleSchermo::Aperto(this) || ValdorsoGildaSchermo::Aperta(this) || ValdorsoStaffSchermo::Aperta(this) || ValdorsoSchedaSchermo::Aperta(this) || ValdorsoLibroSchermo::Aperto(this) || !GetPawn())
 	{
 		return;
 	}

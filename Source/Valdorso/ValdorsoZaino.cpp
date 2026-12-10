@@ -6,6 +6,9 @@
 #include "SValdorsoZaino.h"
 #include "SValdorsoBottega.h"
 #include "SValdorsoBaule.h"
+#include "SValdorsoLibroArti.h"
+#include "ValdorsoLoggia.h"
+#include "ValdorsoRegistroEventi.h"
 #include "ValdorsoBotteghe.h"
 #include "ValdorsoArti.h"
 #include "ValdorsoMonete.h"
@@ -319,6 +322,15 @@ void UValdorsoZainoComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Viewport->RemoveViewportWidgetContent(SchermataBottega.ToSharedRef());
 		}
 		SchermataBottega.Reset();
+	}
+	if (SchermataLibro.IsValid())
+	{
+		UWorld* Mondo = GetWorld();
+		if (UGameViewportClient* Viewport = Mondo ? Mondo->GetGameViewport() : nullptr)
+		{
+			Viewport->RemoveViewportWidgetContent(SchermataLibro.ToSharedRef());
+		}
+		SchermataLibro.Reset();
 	}
 	if (SchermataTessera.IsValid())
 	{
@@ -704,6 +716,139 @@ void UValdorsoZainoComponent::ClientApriBottega_Implementation(uint8 Banco)
 {
 	ValdorsoBottegaSchermo::Apri(Cast<APlayerController>(GetOwner()),
 		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Armaiolo))));
+}
+
+// --- (10/12, v0.2.9 voce 8) La Loggia degli artigiani: il Libro delle Arti, la bacheca, il registro (ValdorsoLoggia.h) ---
+
+FValdorsoLibroVista UValdorsoZainoComponent::LibroDiAdesso()
+{
+	TesseraDiProva();
+	const UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::Di(Cast<APlayerController>(GetOwner()));
+	return ValdorsoLoggia::Vista(Zaino, Tessera.Nome, [Crescita](EValdorsoArte Arte)
+	{
+		return Crescita ? ValdorsoCrescere::Punti(Crescita->Contenuto(), ValdorsoArti::Abilita(Arte)) : 0.f;
+	});
+}
+
+void UValdorsoZainoComponent::ApriLoggia(uint8 Posto)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	if (!Controllore || !Controllore->HasAuthority())
+	{
+		return;
+	}
+	const EValdorsoPostoLoggia Quale = static_cast<EValdorsoPostoLoggia>(FMath::Min<uint8>(Posto, static_cast<uint8>(EValdorsoPostoLoggia::Registro)));
+	if (Quale == EValdorsoPostoLoggia::Libro)
+	{
+		ClientLibro(LibroDiAdesso());
+		return;
+	}
+	FValdorsoContrattoVista Foglio;
+	Foglio.Intestazione = TEXT("LOGGIA DI VALDORSO");
+	Foglio.Controparte = TEXT("Quello che porta il tuo marchio, porta il tuo nome.");
+	if (Quale == EValdorsoPostoLoggia::Bacheca)
+	{
+		Foglio.Tipo = FName(TEXT("BachecaLoggia"));
+		Foglio.Titolo = TEXT("Le Arti di Valdorso");
+		Foglio.Righe = ValdorsoLoggia::Regole();
+		MostraFoglio(Foglio);
+		return;
+	}
+	// il registro dei marchi: quelli dei coloni che sono nella valle adesso (il colono stesso per primo)
+	Foglio.Tipo = FName(TEXT("RegistroMarchi"));
+	Foglio.Titolo = TEXT("Il registro dei marchi");
+	TesseraDiProva();
+	const FString Mio = ValdorsoLoggia::MarchioDi(Zaino, Tessera.Nome);
+	if (!Mio.IsEmpty())
+	{
+		Foglio.Righe.Add(Mio);
+	}
+	if (UWorld* Mondo = GetWorld())
+	{
+		for (FConstPlayerControllerIterator It = Mondo->GetPlayerControllerIterator(); It; ++It)
+		{
+			UValdorsoZainoComponent* Altro = UValdorsoZainoComponent::Di(It->Get());
+			if (!Altro || Altro == this || !Altro->HaPersonaggio())
+			{
+				continue;
+			}
+			const FString Suo = ValdorsoLoggia::MarchioDi(Altro->Contenuto(), Altro->NomeSullaTessera());
+			if (!Suo.IsEmpty())
+			{
+				Foglio.Righe.Add(Suo);
+			}
+		}
+	}
+	if (Foglio.Righe.IsEmpty())
+	{
+		Foglio.Righe.Add(TEXT("Nessun marchio, per ora. Il primo lavorante della valle scrivera' qui il suo."));
+	}
+	Foglio.Righe.Add(TEXT("(Si leggono i marchi dei coloni che sono nella valle adesso.)"));
+	MostraFoglio(Foglio);
+}
+
+void UValdorsoZainoComponent::ClientLibro_Implementation(const FValdorsoLibroVista& Vista)
+{
+	ValdorsoLibroSchermo::Apri(Cast<APlayerController>(GetOwner()), Vista);
+}
+
+void UValdorsoZainoComponent::ServerArte_Implementation(uint8 Arte, bool bLascia)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	if (!Corpo || Arte >= ValdorsoArti::NumeroArti || TroppeRichieste())
+	{
+		return;
+	}
+	const UValdorsoPericoliComponent* Pericoli = UValdorsoPericoliComponent::Di(Corpo);
+	if (Pericoli && Pericoli->Caduto())
+	{
+		return;
+	}
+	// il server non si fida: il colono deve essere davvero al Libro
+	if (!ValdorsoLoggia::Vicino(Corpo, EValdorsoPostoLoggia::Libro))
+	{
+		Avvisa(LOCTEXT("LontanoLibro", "Sei troppo lontano dal Libro delle Arti."), 2.f);
+		return;
+	}
+	const EValdorsoArte Quale = static_cast<EValdorsoArte>(Arte);
+	const FText NomeArte = FText::FromString(ValdorsoArti::Nome(Quale));
+	TesseraDiProva();
+	if (bLascia)
+	{
+		const EValdorsoGradoArte Era = ValdorsoArti::Grado(Zaino, Quale);
+		if (ValdorsoArti::Lascia(Zaino, Quale))
+		{
+			Cambiato();
+			ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("lascia l'Arte dei %s (era %s)"), ValdorsoArti::Nome(Quale), ValdorsoArti::NomeGrado(Era)));
+			Avvisa(FText::Format(LOCTEXT("Lasciata", "Hai lasciato l'Arte dei {0}: torni Novizio."), NomeArte), 3.f);
+		}
+	}
+	else
+	{
+		const UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::Di(Controllore);
+		const float Punti = Crescita ? ValdorsoCrescere::Punti(Crescita->Contenuto(), ValdorsoArti::Abilita(Quale)) : 0.f;
+		const int32 Capolavoro = ValdorsoArti::CapolavoroNelloZaino(Zaino, Quale, Tessera.Nome);
+		const FText Perche = ValdorsoArti::PercheNoSale(Zaino, Quale, Punti, Capolavoro);
+		if (!Perche.IsEmpty() || !ValdorsoArti::Sali(Zaino, Quale, Punti, Capolavoro))
+		{
+			Avvisa(Perche.IsEmpty() ? LOCTEXT("NonSale", "Il Libro non ti scrive, per ora.") : Perche, 3.f);
+		}
+		else
+		{
+			Cambiato();
+			const EValdorsoGradoArte Adesso = ValdorsoArti::Grado(Zaino, Quale);
+			ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("%s dei %s"), ValdorsoArti::NomeGrado(Adesso), ValdorsoArti::Nome(Quale)));
+			Avvisa(Adesso >= EValdorsoGradoArte::Lavorante
+				? FText::Format(LOCTEXT("SalitoMarchio", "Il Libro delle Arti ti scrive {0} dei {1}. Da oggi quello che fai porta il tuo marchio."),
+					FText::FromString(ValdorsoArti::NomeGrado(Adesso)), NomeArte)
+				: FText::Format(LOCTEXT("Salito", "Il Libro delle Arti ti scrive {0} dei {1}."), FText::FromString(ValdorsoArti::NomeGrado(Adesso)), NomeArte), 4.f);
+		}
+	}
+	// il Libro aperto si rifa' con le righe nuove
+	ClientLibro(LibroDiAdesso());
 }
 
 void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
