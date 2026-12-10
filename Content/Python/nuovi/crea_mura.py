@@ -1112,13 +1112,16 @@ STRADE_PEZZI = "/Game/Valle/Villaggio/Pezzi"
 #   calpestabili solo i tratti staccati dalla strada della fase 1 (..._Fase12), le altre senza collisione.
 # - cose spostate dalla fase 3: ogni voce con " (fase 3)" nel nome e' la copia spostata della voce con lo stesso nome
 #   senza " (fase 3)" (case, le loro porte, le loro "Vita", luci): l'originale resta fino alla fase 2.
-STRADE_INIZI = ("SM_Villaggio_Strade", "SM_Fase3_Strada", "SM_Fase3_Strade_", "SM_Fase3_Raccordi", "SM_Fase2_Strade_Porte")
+STRADE_INIZI = ("SM_Villaggio_Strade", "SM_Fase3_Strada", "SM_Fase3_Strade_", "SM_Fase3_Raccordi", "SM_Fase2_Strade_Porte",
+                # (10/12, v0.2.9) il sagrato e il sentiero della Loggia degli artigiani (senza collisione, come le altre)
+                "SM_Loggia_Strada")
 STRADA_BASE = "SM_Villaggio_Strade"
 # (16/11 sera) i lampioni del villaggio: il palo della lanterna 7 (dietro la pieve) e' un pezzo a parte, uno per le
 # fasi 1-2 e uno spostato per la fase 3; il modello "Lanterne" si aggiorna (senza quel palo). Stessa origine.
 # gruppi: (nome dell'attore di base, modello di base, inizi dei nomi dei modelli, chi e' calpestabile/con collisione)
 GRUPPI = (("Strade del villaggio", STRADA_BASE, STRADE_INIZI, lambda c: c["asset"].endswith("_Fase12")),
-          ("Lanterne", "SM_Villaggio_Lanterne", ("SM_Villaggio_Lanterne", "SM_Lanterna7_"), lambda c: True))
+          # (10/12) anche il palo della lanterna 12, spostato di 3,5 m perche' stava in mezzo al sagrato della Loggia
+          ("Lanterne", "SM_Villaggio_Lanterne", ("SM_Villaggio_Lanterne", "SM_Lanterna7_", "SM_Lanterna12_"), lambda c: True))
 TUTTI_GLI_INIZI = tuple(x for g in GRUPPI for x in g[2])
 SEGNO_FASE3 = " (fase 3)"
 STRADE_NUOVE = "ValdorsoStradeNuove"
@@ -4635,6 +4638,333 @@ def fai_loggia_posto():
     scrivi("loggia: numeri in Saved/Claude/loggia_posto.json (da dare alla chat 3D). Non ho messo niente nel livello.")
 
 
+# ------------------------------------------------------------------------------- (10/12, v0.2.9) la Loggia degli artigiani
+# «Mura: 21. la Loggia degli artigiani». La consegna della chat 3D del 10/12 (zip Valdorso-loggia-artigiani-10-12, copiata
+# in V:/Texture/valdorso/loggia): la Loggia nel posto scelto da Fra con «Mura: 20» (centro 10491, 39553), ma girata di
+# mezzo giro dalla chat 3D (yaw 180,5) perche' gli archi guardino la strada del villaggio (+Y del mondo). Il posto, il
+# pavimento (5530,9) e tutti i posti degli arredi vengono da Valdorso_loggia.json: lo script non sceglie niente.
+# Mette: l'edificio, la porta della sala (AValdorsoPorta, senza chiave), Libro delle Arti, bacheca delle ordinazioni,
+# registro dei marchi, la panca, 6 piedistalli, 6 stendardi sui pilastri, le 3 luci di dentro, i 3 pali con la lanterna
+# (SM_Lanterna_Palo, quello dell'osteria) con le loro luci; sposta la «Luce lanterna 12» (il palo 12 si e' spostato di
+# 3,5 m: stava in mezzo al sagrato). Poi fa da se' «Mura: 4» (fai_strade), che legge Villaggio_3000.json: il sagrato e il
+# sentiero (SM_Loggia_Strada), il modello delle lanterne senza il palo 12 e il palo 12 spostato, e l'erba (T_SenzaErba
+# con la Loggia, unita da Claude con il massimo pixel per pixel). E' di tutte le fasi (senza etichetta di fase).
+# Gli alberi della citta' che cadessero sotto la Loggia o sul sagrato si SPENGONO (non si cancellano: «spegni»); al lancio
+# dopo si riaccendono prima di ricontrollare. Il resto che c'e' li' sotto lo scrive e non lo tocca.
+# NON fa ancora (C++, voci 8 e 10): il Libro delle Arti, la bacheca e il registro non si usano con E; Vera console non c'e'.
+LOGGIA = "V:/Texture/valdorso/loggia"
+LOGGIA_DATI = "Valdorso_loggia.json"
+LOGGIA_TAG = "ValdorsoLoggia"
+LOGGIA_SPENTO = "ValdorsoLoggiaSpento"        # un albero della citta' spento perche' stava sotto la Loggia
+LOGGIA_NOME = "Loggia degli artigiani"
+LOGGIA_CARTELLA = "Valle/Villaggio/Loggia degli artigiani"
+LOGGIA_PIANTA = 150000.0                      # Pianta (Villaggio_3000.json) = mondo + 150000 in x e y
+LOGGIA_SAGRATO = (-760.0, 760.0, -1800.0, -700.0)   # x0, x1, y0, y1 nel sistema della Loggia: davanti agli archi
+# (10/12 sera, deciso da Fra: «non ha senso che stiano SULLA strada») i pali che stavano sulla terra battuta sono
+# stati spostati da Claude nel prato accanto, con il braccio verso la strada: la 12 (SM_Lanterna12_Loggia) e i pali delle
+# luci 5, 10 e 11 dentro SM_Villaggio_Lanterne; L1 e L3 della Loggia nei dati della Loggia. Qui le luci dei pali del
+# villaggio: nome, posti dove puo' essere adesso (x, y del mondo), posto nuovo, + z se parte dal primo posto.
+LUCI_SPOSTATE = (("Luce lanterna 12", ((10355.0, 40828.0), (10005.0, 40828.0)), (10005.7, 41088.7), 2.1),
+                 ("Luce lanterna 5", ((21355.0, 42428.0),), (21261.6, 42045.7), 0.0),
+                 ("Luce lanterna 10", ((16155.0, 46228.0),), (15825.0, 46229.1), 0.0),
+                 ("Luce lanterna 11", ((16155.0, 50228.0),), (15825.0, 50229.1), 0.0),
+                 # (10/12, 22:50, Fra: «queste due le sposterei», «questa e' ancora qui») i due pali appiccicati sul
+                 # bordo ovest della piazza vanno ai due lati dell'imbocco della strada ovest; quello all'imbocco della
+                 # strada est va nel prato a nord
+                 ("Luce lanterna 0", ((13355.0, 40728.0),), (12649.9, 40705.0), 0.0),
+                 ("Luce lanterna 9", ((12955.0, 40828.0),), (12650.1, 41245.0), 0.0),
+                 ("Luce lanterna 4", ((17755.0, 42428.0),), (17865.4, 42042.1), 0.0))
+# la base dei pali spostati (x, y del mondo): da dove a dove. Sono pezzi del villaggio, la quota non si adatta da sola:
+# dopo «Mura: 4» si guarda che il prato sia alla stessa quota
+PALI_SPOSTATI = (("palo 12", (9950.0, 40828.6), (10005.6, 41143.7)),
+                 ("palo della luce 5", (21300.0, 42429.0), (21261.7, 41990.7)),
+                 ("palo della luce 10", (16100.0, 46229.0), (15770.0, 46229.0)),
+                 ("palo della luce 11", (16100.0, 50229.0), (15770.0, 50229.0)),
+                 ("palo della luce 0", (13300.0, 40729.0), (12650.0, 40650.0)),
+                 ("palo della luce 9", (12900.0, 40829.0), (12650.0, 41300.0)),
+                 ("palo della luce 4", (17700.0, 42429.0), (17860.7, 41987.3)))
+
+
+def fai_loggia():
+    global CARTELLA
+    f = LOGGIA + "/" + LOGGIA_DATI
+    if not os.path.exists(f):
+        avviso("loggia: manca %s (va copiata la consegna della chat 3D): niente" % f)
+        return
+    with open(f, "r", encoding="utf-8-sig") as g:
+        dati = json.load(g)
+    classe_porta = getattr(unreal, "ValdorsoPorta", None)
+    if classe_porta is None:
+        avviso("loggia: manca la classe C++ ValdorsoPorta: compila")
+        return
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    if not any(isinstance(a, unreal.Landscape) for a in attori.get_all_level_actors()):
+        avviso("loggia: nel livello aperto non c'e' il paesaggio. Apri L_Valle.")
+        return
+    posto = dati["posto"]
+    oc = posto["origine_mondo_cm"]
+    o = unreal.Vector(float(oc[0]), float(oc[1]), float(oc[2]))
+    yaw0 = float(posto["yaw_mondo"])
+    sy = numero_specchio() or 1.0
+
+    # 1. i pezzi: l'edificio e gli arredi dalla cartella della Loggia; il palo con la lanterna e' quello dell'osteria.
+    # carta (fogli, libro, registro) e stoffa (drappi, copertine) tengono il colore del modello: e' voluto.
+    mat = materiali()
+    materiali_interni()               # pavimento_pietra e pavimento_legno (le lastre e il tavolato della sala)
+    nomi = {"SM_Loggia_Artigiani", "SM_Loggia_Anta"}
+    for ar in dati.get("arredi", []):
+        if ar.get("pezzo"):
+            nomi.add(ar["pezzo"])
+    vecchia = CARTELLA
+    CARTELLA = LOGGIA
+    prima = len(righe)
+    try:
+        pezzi = importa(sorted(nomi), mat)
+    finally:
+        CARTELLA = vecchia
+    righe[prima:] = [r for r in righe[prima:] if not (r.startswith("ATTENZIONE") and ("lo slot carta" in r or "lo slot stoffa" in r))]
+    palo = None
+    if libreria.does_asset_exist("%s/SM_Lanterna_Palo" % PEZZI):
+        palo = unreal.load_asset("%s/SM_Lanterna_Palo" % PEZZI)
+    if not isinstance(palo, unreal.StaticMesh):
+        CARTELLA = LOCANDE
+        try:
+            palo = importa(["SM_Lanterna_Palo"], mat).get("SM_Lanterna_Palo")
+        finally:
+            CARTELLA = vecchia
+    modello = pezzi.get("SM_Loggia_Artigiani")
+    if modello is None:
+        avviso("loggia: il modello SM_Loggia_Artigiani non c'e': niente")
+        return
+
+    def mia(a, nome):
+        a.set_actor_label(nome)
+        a.set_folder_path(LOGGIA_CARTELLA)
+        a.set_editor_property("tags", [unreal.Name(LOGGIA_TAG)])
+        return a
+
+    # 2. via quello messo da un lancio di prima; gli alberi spenti allora si riaccendono (si ricontrollano sotto)
+    tolte, riaccesi = 0, 0
+    for a in attori.get_all_level_actors():
+        if not a:
+            continue
+        if a.actor_has_tag(LOGGIA_TAG):
+            attori.destroy_actor(a)
+            tolte += 1
+        elif a.actor_has_tag(LOGGIA_SPENTO):
+            spegni(a, False)
+            a.set_editor_property("tags", [t for t in a.get_editor_property("tags") if str(t) != LOGGIA_SPENTO])
+            riaccesi += 1
+    if tolte or riaccesi:
+        scrivi("tolte %d cose messe prima; riaccesi %d alberi spenti prima" % (tolte, riaccesi))
+
+    # 3. il terreno sotto: il pavimento e' a quota fissa (dai dati); qui si guarda soltanto che torni
+    x0, x1, y0, y1 = -650.0, 650.0, -670.0, 670.0
+    quote = []
+    for i in range(7):
+        for j in range(7):
+            lx, ly = x0 + (x1 - x0) * i / 6.0, y0 + (y1 - y0) * j / 6.0
+            w = al_mondo(o, yaw0, (lx, ly, 0.0))
+            q = terreno(mondo, w.x, w.y, o.z)
+            if q is not None:
+                quote.append((q, lx, ly))
+    if len(quote) < 40:
+        avviso("loggia: non riesco a misurare il prato sotto (%d punti su 49). Non ho messo niente." % len(quote))
+        return
+    alto, basso = max(quote), min(quote)
+    scrivi("prato sotto la Loggia: da %.0f a %.0f; pavimento a %.0f (cioe' da %.0f a %.0f cm sopra il prato); "
+           "il piu' alto in (%.0f, %.0f), il piu' basso in (%.0f, %.0f) del sistema della Loggia"
+           % (basso[0], alto[0], o.z, o.z - alto[0], o.z - basso[0], alto[1], alto[2], basso[1], basso[2]))
+    if alto[0] > o.z - 2.0:
+        avviso("loggia: in (%.0f, %.0f) il prato arriva a %.0f cm dal pavimento: lo copre (da guardare)"
+               % (alto[1], alto[2], o.z - alto[0]))
+    if o.z - basso[0] > 95.0:
+        avviso("loggia: in (%.0f, %.0f) il pavimento e' %.0f cm sopra il prato: la fondazione (100) quasi non basta"
+               % (basso[1], basso[2], o.z - basso[0]))
+
+    # 4. che cosa c'e' gia' sotto la Loggia e sul sagrato: gli alberi della citta' si spengono, il resto si scrive
+    a0 = math.radians(yaw0)
+    ing = posto.get("ingombro_cm", {})
+    zone = (("sotto la Loggia", (float(ing.get("x", [-690, 695])[0]), float(ing.get("x", [-690, 695])[1]),
+                                 float(ing.get("y", [-720, 715])[0]), float(ing.get("y", [-720, 715])[1]))),
+            ("sul sagrato", LOGGIA_SAGRATO))
+    spenti, vicine, bosco = [], [], 0
+    for b in attori.get_all_level_actors():
+        if not b or isinstance(b, unreal.Landscape) or b.actor_has_tag(LOGGIA_TAG):
+            continue
+        cn = b.get_class().get_name()
+        if "Landscape" in cn or "Light" in cn or "Fog" in cn or "Sky" in cn or "Volume" in cn or "HLOD" in cn:
+            continue
+        if "ValdorsoBosco" in cn:
+            # i pezzi di bosco sono grandi: si contano solo gli alberi che cadono dentro (non si toccano)
+            c = b.get_actor_location()
+            if math.hypot(c.x - o.x, c.y - o.y) > 75000.0:
+                continue
+            for sp in b.get_editor_property("specie"):
+                for t in sp.get_editor_property("dove"):
+                    dx, dy = c.x + t.translation.x - o.x, c.y + t.translation.y - o.y
+                    lx, ly = dx * math.cos(a0) + dy * math.sin(a0), -dx * math.sin(a0) + dy * math.cos(a0)
+                    if any(z[0] <= lx <= z[1] and z[2] <= ly <= z[3] for _, z in zone):
+                        bosco += 1
+            continue
+        bo, be = b.get_actor_bounds(False)
+        if max(be.x, be.y) > 3000.0 or max(be.x, be.y, be.z) < 1.0 or abs(bo.z - o.z) > 3000.0:
+            continue
+        dx, dy = bo.x - o.x, bo.y - o.y
+        lx, ly = dx * math.cos(a0) + dy * math.sin(a0), -dx * math.sin(a0) + dy * math.cos(a0)
+        albero = b.actor_has_tag("ValdorsoAlberoCitta")
+        r = 150.0 if albero else max(be.x, be.y)       # un albero: conta il tronco (1,5 m), non la chioma
+        for chi, z in zone:
+            if z[0] - r < lx < z[1] + r and z[2] - r < ly < z[3] + r:
+                n = b.get_actor_label()
+                if albero:
+                    spegni(b, True)
+                    b.set_editor_property("tags", list(b.get_editor_property("tags")) + [unreal.Name(LOGGIA_SPENTO)])
+                    spenti.append("%s (%s)" % (n, chi))
+                elif not n.startswith(("Strade", "Strada", "Lanterne", "Lanterna 12", "Luce lanterna 12", "Piazza")):
+                    vicine.append("%s (%s)" % (n, chi))
+                break
+    scrivi("alberi della citta' spenti: %s" % (", ".join(spenti) if spenti else "nessuno"))
+    if vicine:
+        avviso("loggia: ci sono gia' (non toccati, da guardare): %s" % ", ".join(sorted(set(vicine))[:25]))
+    else:
+        scrivi("sotto la Loggia e sul sagrato non c'e' nient'altro")
+    if bosco:
+        avviso("loggia: %d alberi del bosco cadono sotto la Loggia o sul sagrato (non toccati: dillo a Claude)" % bosco)
+
+    # 5. l'edificio, con il controllo dei posti dei dati (la chat 3D li da' gia' girati nel mondo: devono tornare)
+    casa = metti_mesh(modello, o, yaw0, LOGGIA_NOME, sy)
+    if casa is None:
+        return
+    mia(casa, LOGGIA_NOME)
+    scrivi("%s a (%.0f, %.0f, %.1f), yaw %.1f" % (LOGGIA_NOME, o.x, o.y, o.z, yaw0))
+    conti = {}
+    scarti = []
+
+    def controlla(nome, dove, dato):
+        if isinstance(dato, (list, tuple)) and len(dato) >= 2:
+            d = math.hypot(dove.x - float(dato[0]), dove.y - float(dato[1]))
+            if d > 3.0:
+                scarti.append("%s %.0f cm" % (nome, d))
+
+    # 6. la porta della sala (apre verso la sala, da 0 a +90: verso +1), senza chiave
+    pt = dati.get("porta", {})
+    anta = pezzi.get(pt.get("anta", "SM_Loggia_Anta"))
+    if anta is None:
+        avviso("loggia: manca SM_Loggia_Anta: niente porta")
+    else:
+        dove = al_mondo(o, yaw0, pt.get("cardine_cm", [187, 11, 0]))
+        controlla("porta", dove, pt.get("cardine_mondo", {}).get("mondo_cm"))
+        num = re.search(r"da\s*([+-]?\d+(?:\.\d+)?)\s*a\s*([+-]?\d+(?:\.\d+)?)", str(pt.get("apre", "")))
+        verso = 1 if not num or float(num.group(2)) > float(num.group(1)) else -1
+        a = porta_vera(classe_porta, anta, dove, yaw0 + float(pt.get("yaw_chiusa", 0)), verso, None, LOGGIA_NOME + " porta", sy)
+        if a:
+            mia(a, LOGGIA_NOME + " porta")
+            conti["porta"] = 1
+
+    # 7. gli arredi (gli stendardi hanno la quota dell'asta nei dati: 430 sopra il pavimento)
+    for ar in dati.get("arredi", []):
+        nome = "%s %s" % (LOGGIA_NOME, ar["nome"])
+        mp = pezzi.get(ar.get("pezzo"))
+        if mp is None:
+            avviso("%s: manca il modello %s" % (nome, ar.get("pezzo")))
+            continue
+        dove = al_mondo(o, yaw0, ar["posizione_cm"])
+        controlla(ar["nome"], dove, ar.get("mondo_cm"))
+        a = metti_mesh(mp, dove, yaw0 + float(ar.get("yaw", 0)), nome, sy)
+        if a:
+            mia(a, nome)
+            k = ar["nome"].split("_")[0]
+            conti[k] = conti.get(k, 0) + 1
+
+    # 8. le luci di dentro (2 nella loggia, 1 nella sala)
+    for k, l in enumerate(dati.get("luci_cm", [])):
+        dove = al_mondo(o, yaw0, l["pos"])
+        controlla("luce %d" % (k + 1), dove, l.get("mondo_cm"))
+        lu = luce_calda(dove, "%s luce %d" % (LOGGIA_NOME, k + 1), LUCE_INTENSITA, 650.0)
+        if lu:
+            mia(lu, "%s luce %d" % (LOGGIA_NOME, k + 1))
+            conti["luce"] = conti.get("luce", 0) + 1
+
+    # 9. i tre pali con la lanterna, appoggiati al prato vero, e la loro luce (sul braccio: 48 cm in avanti, 200 in alto)
+    voci = dati.get("villaggio", {}).get("voci_nuove", [])
+    luce_palo = (48.0, 0.0, 200.0)
+    for v in voci:
+        if v.get("tipo") != "mesh" or v.get("asset") != "SM_Lanterna_Palo":
+            continue
+        if palo is None:
+            avviso("loggia: manca SM_Lanterna_Palo: niente %s" % v["nome"])
+            continue
+        px, py = float(v["pos"][0]) - LOGGIA_PIANTA, float(v["pos"][1]) - LOGGIA_PIANTA
+        q = terreno(mondo, px, py, float(v["pos"][2]))
+        dove = unreal.Vector(px, py, q if q is not None else float(v["pos"][2]))
+        if q is not None and abs(q - float(v["pos"][2])) > 15.0:
+            scrivi("  %s: il prato e' %+.0f cm rispetto ai dati: appoggiato al prato" % (v["nome"], q - float(v["pos"][2])))
+        a = metti_mesh(palo, dove, float(v.get("gradi", 0.0)), v["nome"], sy)
+        if a:
+            mia(a, v["nome"])
+            conti["palo"] = conti.get("palo", 0) + 1
+            lp = al_mondo(dove, float(v.get("gradi", 0.0)), luce_palo)
+            # la luce dei dati (voce «Luce <nome del palo>») deve stare li': se no lo si scrive
+            ld = next((x for x in voci if x.get("tipo") == "luce" and x.get("nome") == "Luce " + v["nome"][0].lower() + v["nome"][1:]), None)
+            if ld is not None:
+                controlla("luce di " + v["nome"], lp, [float(ld["pos"][0]) - LOGGIA_PIANTA, float(ld["pos"][1]) - LOGGIA_PIANTA])
+            nome_luce = ld["nome"] if ld is not None else "Luce " + v["nome"]
+            lu = luce_calda(lp, nome_luce, float(ld.get("intensita", 6.0)) if ld else 6.0,
+                            float(ld.get("raggio", 1100.0)) if ld else 1100.0)
+            if lu:
+                mia(lu, nome_luce)
+                conti["luce"] = conti.get("luce", 0) + 1
+    if scarti:
+        avviso("loggia: posti che non tornano con quelli della chat 3D: %s" % ", ".join(scarti))
+    else:
+        scrivi("tutti i posti tornano con quelli della chat 3D (entro 3 cm)")
+
+    # 10. le luci dei pali del villaggio spostati fuori dalla strada (i pali li rimette «Mura: 4» qui sotto)
+    per_nome = tutti_per_nome()
+    for nome_l, dove_prima, a_l, dz in LUCI_SPOSTATE:
+        lu = per_nome.get(nome_l)
+        if lu is None:
+            avviso("loggia: non trovo «%s»: da spostare a mano in (%.0f, %.0f)" % (nome_l, a_l[0], a_l[1]))
+            continue
+        p = lu.get_actor_location()
+        if math.hypot(p.x - a_l[0], p.y - a_l[1]) < 10.0:
+            scrivi("%s: e' gia' al posto nuovo" % nome_l)
+            continue
+        k = next((i for i, d in enumerate(dove_prima) if math.hypot(p.x - d[0], p.y - d[1]) < 30.0), None)
+        if k is None:
+            avviso("loggia: «%s» e' in (%.0f, %.0f), non dove me l'aspettavo: non la tocco" % (nome_l, p.x, p.y))
+            continue
+        lu.modify()
+        lu.set_actor_location(unreal.Vector(a_l[0], a_l[1], p.z + (dz if k == 0 else 0.0)), False, False)
+        scrivi("%s: spostata con il suo palo, fuori dalla strada" % nome_l)
+    scrivi("messi: " + ", ".join("%s %d" % (k, conti[k]) for k in sorted(conti)))
+
+    # 11. strada, lanterne ed erba: come «Mura: 4» (legge Villaggio_3000.json, rifa' il materiale della valle e salva)
+    scrivi("--- ora come «Mura: 4»: sagrato, sentiero, lanterne, erba ---")
+    fai_strade()
+    try:
+        unreal.SystemLibrary.execute_console_command(mondo, "grass.FlushCache")
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 12. i pali del villaggio spostati sono pezzi del villaggio: la quota della base resta quella di prima. Si guarda
+    # che il prato nel posto nuovo sia alla stessa quota di quello vecchio (se no il palo galleggia o affonda)
+    for chi, da_xy, a_xy in PALI_SPOSTATI:
+        q0 = terreno(mondo, da_xy[0], da_xy[1], o.z)
+        q1 = terreno(mondo, a_xy[0], a_xy[1], o.z)
+        if q0 is None or q1 is None:
+            avviso("loggia: %s: non riesco a misurare il prato: guardalo nella foto" % chi)
+        elif abs(q1 - q0) > 8.0:
+            avviso("loggia: %s: il prato nel posto nuovo e' %+.0f cm rispetto a quello vecchio: il palo %s di %.0f cm"
+                   % (chi, q1 - q0, "galleggia" if q1 < q0 else "affonda", abs(q1 - q0)))
+        else:
+            scrivi("  %s: prato alla stessa quota di prima (%+.0f cm)" % (chi, q1 - q0))
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    scrivi("LOGGIA FATTA e salvata. Da guardare e mandare a Claude tre foto: la Loggia dalla strada (archi e stendardi), "
+           "dentro la sala (porta e piedistalli), e di sera (lanterne). Poi 'PNG: panche, letti e porte' (la porta nuova).")
+
+
 def fai_legno():
     compiti = []
     for n in ("T_Trave", "T_Trave_N"):
@@ -4716,6 +5046,8 @@ try:
         fai_ansaldo()
     elif MODO == "loggia_posto":
         fai_loggia_posto()
+    elif MODO == "loggia":
+        fai_loggia()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001
