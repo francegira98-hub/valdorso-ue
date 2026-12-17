@@ -15,6 +15,14 @@ namespace
 	// Dalla versione piu' nuova. Per ogni versione: bruno, teodoro, agnese (un test controlla che ci siano tutti e tre).
 	const FNovitaFrase GNovitaFrasi[] =
 	{
+		// 0.2.9 "L'armaiolo e la Loggia": la Loggia e il Libro delle Arti, Ansaldo l'armaiolo, il recinto dei duelli al passo
+		{ TEXT("0.2.9"), TEXT("bruno"),
+			TEXT("E sulla piazza hanno aperto la Loggia: gli artigiani si scrivono nel Libro delle Arti, garzoni, lavoranti, maestri. Ho chiesto se c'è un'Arte degli osti. Mi hanno detto di aspettare. Aspetto, ma con un boccale in mano.") },
+		{ TEXT("0.2.9"), TEXT("teodoro"),
+			TEXT("E al passo hanno piantato un recinto per i duelli, con la capitana Livia a fare da giudice. Nessuno muore, dicono. Io guardo da fuori: è il posto più sicuro di tutti.") },
+		{ TEXT("0.2.9"), TEXT("agnese"),
+			TEXT("E sotto la tettoia di Marta adesso c'è Ansaldo, l'armaiolo: batte cuoio e ferro dalla mattina alla sera. Fa un rumore del diavolo, ma almeno vuol dire che qualcuno lavora.") },
+
 		// 0.2.8.1 "La posta": l'osteria di posta fuori dalle mura, Gemma, il pane e il sidro a meno
 		{ TEXT("0.2.8.1"), TEXT("bruno"),
 			TEXT("E fuori dalle mura ha aperto la posta. La tiene Gemma: paglia fresca e un Lucio a notte. Dice che il suo pane costa meno del mio. È vero. È anche più duro.") },

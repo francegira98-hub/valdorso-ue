@@ -1,6 +1,6 @@
 {
  "gioco": "Valdorso",
- "aggiornato": "2026-11-26",
+ "aggiornato": "2026-12-17",
  "_come": "Le tappe, dalla prima. stato: fatta, in_corso, prossima, futura. data (per le fatte) AAAA-MM-GG; se è vuota, prepara_aggiornamento.py ci mette il giorno in cui pubblichi quella versione.",
  "intro": "La strada di Valdorso, tappa per tappa, dalla prima pietra alla 1.0: sei alpha, quattro beta e il regno. Ogni tappa è una versione che si può giocare.",
  "tappe": [
@@ -462,7 +462,8 @@
   {
    "versione": "0.2.8",
    "nome": "Le fondamenta",
-   "stato": "in_corso",
+   "stato": "fatta",
+   "data": "2026-12-04",
    "voci": [
     "Il server vero della valle, sempre acceso, con le copie notturne",
     "Registrazione con l'email e recupero della password",
@@ -500,7 +501,8 @@
   {
    "versione": "0.2.9",
    "nome": "L'armaiolo e la Loggia",
-   "stato": "prossima",
+   "stato": "fatta",
+   "data": "",
    "voci": [
     "Le armature",
     "L'armaiolo",
@@ -534,7 +536,7 @@
   {
    "versione": "0.2.10",
    "nome": "Lettere e sigilli",
-   "stato": "futura",
+   "stato": "prossima",
    "voci": [
     "Le lettere e la posta",
     "I sigilli di ceralacca",

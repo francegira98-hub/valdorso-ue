@@ -1,8 +1,46 @@
 {
  "gioco": "Valdorso",
- "aggiornato": "2026-11-26",
+ "aggiornato": "2026-12-17",
  "_come": "Le note delle patch, dalla versione più nuova. data AAAA-MM-GG (se è vuota, prepara_aggiornamento.py ci mette la data del giorno in cui pubblichi quella versione). gruppi: titolo e voci; i gruppi che cominciano con 'Sistem' sono d'oro, gli altri di brace.",
  "versioni": [
+  {
+   "versione": "0.2.9",
+   "nome": "L'armaiolo e la Loggia",
+   "data": "",
+   "sommario": "Arrivano le armature e Ansaldo, l'armaiolo. Sulla piazza apre la Loggia degli artigiani con il Libro delle Arti: si diventa garzoni, lavoranti con il proprio marchio e maestri, e un maestro può prendere a bottega altri coloni. E poi i lavori del giorno, le serate da Bruno, i duelli nel recinto al passo e la fama della compagnia.",
+   "gruppi": [
+    {
+     "titolo": "Novità",
+     "voci": [
+      "Le armature: elmo, pettorale, spallacci, bracciali e schinieri, in cuoio, in maglia o a piastre. Si indossano dallo zaino, si vedono addosso, proteggono e pesano.",
+      "Ansaldo «Ribattino», l'armaiolo, lavora al suo banco sotto la tettoia della fucina di Marta: venti ricette, e con lui si può parlare.",
+      "Sulla piazza c'è la Loggia degli artigiani: il Libro delle Arti, la bacheca con le regole e il registro dei marchi di chi è nella valle.",
+      "Le Arti: nel Libro ci si scrive Garzone, poi Lavorante con il proprio marchio su quello che si fa, poi Maestro. Servono punti nell'abilità e un capolavoro fatto da te. Maestro di un'Arte sola, Lavorante al massimo in due. Per ora accolgono i fabbri, gli armaioli e i falegnami.",
+      "A bottega: un Maestro prende fino a tre allievi della sua Arte, al Libro, se loro accettano. L'allievo impara una volta e mezza più in fretta, il doppio lavorando vicino al maestro; ogni allievo che sale di grado dà fama al maestro.",
+      "I lavori del giorno, sulla bacheca della Gilda: le cose che chiedono gli abitanti, pagate in monete e fiducia. Con le abilità nuove Raccogliere, Tagliare la legna e Cucina.",
+      "La sera alla locanda di Bruno: dadi, braccio di ferro, la sua storia, una canzone, e chi resta seduto si riposa.",
+      "I duelli: /sfida e il nome, /accetto o /rifiuto, nel recinto al passo davanti alla casermetta, con la capitana Livia giudice. Nessuno muore, nessuna colpa. Le vittorie vanno nel torneo della settimana (/torneo).",
+      "Gli affinamenti: ogni dieci punti in un'abilità si sceglie una via fra due, per sempre.",
+      "La fama della compagnia fa pagare meglio gli incarichi, e al bancone di Lucia c'è il diario della compagnia con le sue imprese."
+     ]
+    },
+    {
+     "titolo": "Più bello",
+     "voci": [
+      "Le Rovine degli Antichi sono rifatte: il tumulo d'erba con l'ingresso di pietra, menhir storti, colonne spezzate, muschio e pietra vecchia.",
+      "Le lanterne del villaggio non stanno più in mezzo alle strade: sono nel prato, accanto.",
+      "Bruno, Teodoro e Agnese hanno qualcosa da dire sulle novità."
+     ]
+    },
+    {
+     "titolo": "Sistemazioni",
+     "voci": [
+      "Con l'elmo in testa i capelli non passano più attraverso l'elmo.",
+      "Spada e scudo stanno meglio in mano: la spada chiusa nel pugno, lo scudo fuori dal braccio."
+     ]
+    }
+   ]
+  },
   {
    "versione": "0.2.8.1",
    "nome": "La posta",

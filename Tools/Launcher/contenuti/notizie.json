@@ -1,8 +1,16 @@
 {
  "gioco": "Valdorso",
- "aggiornato": "2026-11-26",
+ "aggiornato": "2026-12-17",
  "_come": "Le notizie del launcher, dalla più nuova. data AAAA-MM-GG; etichetta (facoltativa) es. Patch; link: un indirizzo web oppure #patch #roadmap #cronache #opzioni; immagine: un file in immagini/ (jpg o png, al massimo 3 MB). voci: le frasi che girano nel riquadro 'Voci dalla locanda'.",
  "notizie": [
+  {
+   "data": "2026-12-18",
+   "etichetta": "Patch",
+   "titolo": "L'armaiolo e la Loggia: v0.2.9",
+   "immagine": "valle.jpg",
+   "link": "#patch",
+   "testo": "Le armature e Ansaldo l'armaiolo; sulla piazza la Loggia degli artigiani con il Libro delle Arti, dove si diventa garzoni, lavoranti e maestri, e i maestri prendono allievi a bottega. E poi i lavori del giorno, le serate da Bruno, i duelli nel recinto al passo davanti a Livia e la fama della compagnia."
+  },
   {
    "data": "2026-12-08",
    "etichetta": "Patch",
