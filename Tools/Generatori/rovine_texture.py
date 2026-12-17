@@ -21,7 +21,7 @@ def _pietra(rng):
     # i buchini della pietra consumata
     buchi = np.clip((rumore(rng, 6, esponente=1.2) - 2.3) * 1.5, 0, 1) * np.clip(morbido(rng, 5) + 0.6, 0, 1)
     alt = alt - crepa * 0.4 - buchi * 0.25
-    base = np.array([0.50, 0.47, 0.42])
+    base = np.array([0.385, 0.350, 0.295])          # (17/12) più scura e calda: arenaria/calcare vecchio e sporco
     col = np.ones((N, N, 3), np.float32) * base
     col *= (1 + 0.16 * grosso + 0.07 * medio + 0.07 * fine)[..., None]
     calda = np.clip(morbido(rng, 4), -1, 1)
@@ -34,7 +34,7 @@ def _pietra(rng):
     incavo = np.clip(0.45 - sfoca(alt, 6), 0, 1)
     col *= (1 - incavo[..., None] * 0.5)
     # licheni: macchie tonde chiare (grigio-verdi) e qualcuna gialla-arancio, sulle parti sporgenti
-    for celle, soglia, tinta, forza in ((9, 0.9, (0.62, 0.65, 0.55), 0.6), (14, 1.35, (0.72, 0.58, 0.24), 0.65), (28, 1.3, (0.78, 0.78, 0.72), 0.55)):
+    for celle, soglia, tinta, forza in ((9, 0.9, (0.47, 0.48, 0.40), 0.6), (14, 1.35, (0.56, 0.44, 0.19), 0.65), (28, 1.3, (0.58, 0.56, 0.50), 0.55)):
         m = np.clip((morbido(rng, celle) * 0.8 + fine * 0.2 - soglia) * 3.0, 0, 1) * np.clip(alt * 2 - 0.7, 0, 1)
         col = col * (1 - m[..., None] * forza) + np.array(tinta) * m[..., None] * forza
         alt = alt + m * 0.04

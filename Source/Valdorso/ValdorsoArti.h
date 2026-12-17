@@ -101,4 +101,38 @@ namespace ValdorsoArti
 	 * 0..1. Al Maestro, con la fortuna migliore, esce un'Epica. Mai Leggendaria.
 	 */
 	VALDORSO_API uint8 QualitaFatta(EValdorsoGradoArte Grado, float PuntiAbilita, float Caso);
+
+	// --- (17/12, v0.2.9 voce 10) A bottega da un maestro --------------------------------------------------------------
+	// Un Maestro prende a bottega altri coloni nella sua Arte (al Libro delle Arti, tutti e due li' davanti; l'allievo deve
+	// accettare). L'allievo cresce prima nell'abilita' di quell'Arte quando lavora a una bottega di quell'Arte: meta' in
+	// piu', il doppio se il maestro e' li' vicino. Il maestro si fa una fama: 1 quando un allievo diventa Garzone, 2 quando
+	// diventa Lavorante; da Lavorante l'allievo ha imparato ed esce di bottega. Chi sta a bottega da chi: ValdorsoLoggia.h.
+
+	/** Quanti allievi alla volta, per maestro. */
+	inline constexpr int32 AllieviMassimi = 3;
+	/** Entro quanto il maestro conta come "li' vicino" (cm). */
+	inline constexpr float MaestroVicino = 1500.f;
+	/** Quanto cresce di piu' l'allievo: sempre, e con il maestro vicino. */
+	inline constexpr float CrescitaAllievo = 1.5f;
+	inline constexpr float CrescitaAllievoVicino = 2.f;
+
+	/** L'Arte in cui il colono e' Maestro (una sola, MaestriMassimi): falso se in nessuna. */
+	VALDORSO_API bool ArteDaMaestro(const FValdorsoZaino& Zaino, EValdorsoArte& OutArte);
+
+	/**
+	 * Perche' quel maestro non puo' prendere a bottega quel colono in quell'Arte (vuoto se puo'): il maestro dev'essere
+	 * Maestro di un'Arte aperta, avere meno di AllieviMassimi allievi; l'allievo dev'essere un altro, Novizio o Garzone in
+	 * quell'Arte, e non stare gia' a bottega da qualcuno.
+	 */
+	VALDORSO_API FText PercheNoBottega(EValdorsoGradoArte GradoMaestro, EValdorsoGradoArte GradoAllievo, EValdorsoArte Arte, int32 AllieviDelMaestro,
+		bool bAllievoGiaABottega, bool bStessoColono);
+
+	/** La fama che il maestro guadagna quando un suo allievo sale a quel grado (Garzone 1, Lavorante 2, altrimenti 0). */
+	VALDORSO_API int32 FamaPerGrado(EValdorsoGradoArte Nuovo);
+
+	/** Da quel grado l'allievo ha imparato ed esce di bottega (Lavorante e oltre). */
+	VALDORSO_API bool HaImparato(EValdorsoGradoArte Grado);
+
+	/** Quanto rende un uso dell'abilita' dell'Arte: 1 fuori di bottega, CrescitaAllievo a bottega, CrescitaAllievoVicino col maestro vicino. */
+	VALDORSO_API float CrescitaABottega(bool bABottega, bool bMaestroVicino);
 }

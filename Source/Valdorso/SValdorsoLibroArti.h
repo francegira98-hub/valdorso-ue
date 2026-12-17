@@ -14,6 +14,7 @@
 
 class APlayerController;
 class FValdorsoCaratteri;
+class SVerticalBox;
 class UValdorsoZainoComponent;
 
 class VALDORSO_API SValdorsoLibroArti : public SCompoundWidget
@@ -37,6 +38,9 @@ public:
 
 private:
 	TSharedRef<SWidget> Riga(int32 Indice);
+	/** (17/12, v0.2.9 voce 10) La parte della bottega (proposta, maestro, allievi): si rifa' a ogni Aggiorna. */
+	void RifaiBottega();
+	TSharedRef<SWidget> Pulsante(const FText& Testo, uint8 Azione, const FString& Chi, bool bAbilitato = true);
 	const FValdorsoRigaArte* RigaDi(int32 Indice) const;
 	FText TestoMarchio() const;
 
@@ -49,6 +53,7 @@ private:
 	FSlateBrush Velo;
 	FSlateBrush Riquadro;
 	FSlateBrush RiquadroChiuso;
+	TSharedPtr<SVerticalBox> Bottega;
 	/** Dove era il colono quando si e' aperto (allontanandosi si chiude). */
 	FVector Partenza = FVector::ZeroVector;
 	/** "Lascia" premuto una volta: quale riga e fino a quando aspetta la conferma (secondi della finestra). */

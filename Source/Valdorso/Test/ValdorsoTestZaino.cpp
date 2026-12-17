@@ -736,8 +736,6 @@ bool FValdorsoTestZainoBaule::RunTest(const FString& Parameters)
 	return true;
 }
 
-#endif
-
 // (10/12, v0.2.9 voce 8) Il Libro delle Arti: una riga per Arte con il grado, i punti e il perche'; chi puo' salire ha il
 // perche' vuoto; le Arti chiuse non accolgono; il marchio arriva dal Lavorante; la bacheca ha le regole.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestLibroArti, "Valdorso.Zaino.Libro", ValdorsoTestZaino::Bandiere)
@@ -779,3 +777,73 @@ bool FValdorsoTestLibroArti::RunTest(const FString& Parameters)
 	TestFalse(TEXT("l'invito del registro"), ValdorsoLoggia::Invito(EValdorsoPostoLoggia::Registro).IsEmpty());
 	return true;
 }
+
+// (17/12, v0.2.9 voce 10) A bottega da un maestro: le regole (ValdorsoArti.h) e il registro delle botteghe (ValdorsoLoggia.h)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestBottegaMaestro, "Valdorso.Zaino.Bottega", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestBottegaMaestro::RunTest(const FString& Parameters)
+{
+	using A = EValdorsoArte;
+	using G = EValdorsoGradoArte;
+	// le regole
+	TestTrue(TEXT("un maestro prende un novizio"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Novizio, A::Fabbri, 0, false, false).IsEmpty());
+	TestTrue(TEXT("e un garzone"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Garzone, A::Fabbri, 2, false, false).IsEmpty());
+	TestFalse(TEXT("un lavorante no: ha imparato"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Lavorante, A::Fabbri, 0, false, false).IsEmpty());
+	TestFalse(TEXT("chi non e' maestro no"), ValdorsoArti::PercheNoBottega(G::Lavorante, G::Novizio, A::Fabbri, 0, false, false).IsEmpty());
+	TestFalse(TEXT("in un'Arte chiusa no"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Novizio, A::Cuochi, 0, false, false).IsEmpty());
+	TestFalse(TEXT("con tre allievi no"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Novizio, A::Fabbri, ValdorsoArti::AllieviMassimi, false, false).IsEmpty());
+	TestFalse(TEXT("chi sta gia' a bottega no"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Novizio, A::Fabbri, 0, true, false).IsEmpty());
+	TestFalse(TEXT("se stesso no"), ValdorsoArti::PercheNoBottega(G::Maestro, G::Novizio, A::Fabbri, 0, false, true).IsEmpty());
+	TestEqual(TEXT("fama per il garzone"), ValdorsoArti::FamaPerGrado(G::Garzone), 1);
+	TestEqual(TEXT("fama per il lavorante"), ValdorsoArti::FamaPerGrado(G::Lavorante), 2);
+	TestEqual(TEXT("niente per il maestro"), ValdorsoArti::FamaPerGrado(G::Maestro), 0);
+	TestTrue(TEXT("da lavorante ha imparato"), ValdorsoArti::HaImparato(G::Lavorante));
+	TestFalse(TEXT("da garzone no"), ValdorsoArti::HaImparato(G::Garzone));
+	TestEqual(TEXT("fuori di bottega si cresce come sempre"), ValdorsoArti::CrescitaABottega(false, true), 1.f);
+	TestEqual(TEXT("a bottega la meta' in piu'"), ValdorsoArti::CrescitaABottega(true, false), ValdorsoArti::CrescitaAllievo);
+	TestEqual(TEXT("col maestro vicino il doppio"), ValdorsoArti::CrescitaABottega(true, true), ValdorsoArti::CrescitaAllievoVicino);
+	// il maestro nello zaino
+	FValdorsoZaino Marta = ValdorsoTestZaino::Vuoto();
+	A Arte = A::Cuochi;
+	TestFalse(TEXT("un novizio non e' maestro di niente"), ValdorsoArti::ArteDaMaestro(Marta, Arte));
+	Marta.GradiArti.SetNumZeroed(ValdorsoArti::NumeroArti);
+	Marta.GradiArti[static_cast<int32>(A::Fabbri)] = static_cast<uint8>(G::Maestro);
+	TestTrue(TEXT("maestra dei fabbri"), ValdorsoArti::ArteDaMaestro(Marta, Arte) && Arte == A::Fabbri);
+	// il registro
+	FValdorsoBotteghe Registro;
+	TestTrue(TEXT("Marta prende Aldo"), ValdorsoLoggia::Prendi(Registro, TEXT("Marta"), TEXT("Aldo"), A::Fabbri));
+	TestFalse(TEXT("Aldo due volte no"), ValdorsoLoggia::Prendi(Registro, TEXT("Ugo"), TEXT("Aldo"), A::Fabbri));
+	TestFalse(TEXT("se stessa no"), ValdorsoLoggia::Prendi(Registro, TEXT("Marta"), TEXT("Marta"), A::Fabbri));
+	TestTrue(TEXT("Bice"), ValdorsoLoggia::Prendi(Registro, TEXT("Marta"), TEXT("Bice"), A::Fabbri));
+	TestTrue(TEXT("Carlo"), ValdorsoLoggia::Prendi(Registro, TEXT("Marta"), TEXT("Carlo"), A::Fabbri));
+	TestFalse(TEXT("il quarto no"), ValdorsoLoggia::Prendi(Registro, TEXT("Marta"), TEXT("Dino"), A::Fabbri));
+	TArray<FString> Nomi;
+	TestEqual(TEXT("tre allievi"), ValdorsoLoggia::AllieviDi(Registro, TEXT("Marta"), &Nomi), 3);
+	TestTrue(TEXT("con i nomi"), Nomi.Contains(TEXT("Bice")));
+	const FValdorsoABottega* DiAldo = ValdorsoLoggia::MaestroDi(Registro, TEXT("Aldo"));
+	TestTrue(TEXT("Aldo sta da Marta, nei fabbri"), DiAldo && DiAldo->Maestro == TEXT("Marta") && DiAldo->Arte == static_cast<uint8>(A::Fabbri));
+	TestEqual(TEXT("la fama sale"), ValdorsoLoggia::AggiungiFama(Registro, TEXT("Marta"), 2), 2);
+	TestEqual(TEXT("e si somma"), ValdorsoLoggia::AggiungiFama(Registro, TEXT("Marta"), 1), 3);
+	TestTrue(TEXT("Aldo esce"), ValdorsoLoggia::Chiudi(Registro, TEXT("Aldo")));
+	TestFalse(TEXT("due volte no"), ValdorsoLoggia::Chiudi(Registro, TEXT("Aldo")));
+	TestTrue(TEXT("ora c'e' posto"), ValdorsoLoggia::Prendi(Registro, TEXT("Marta"), TEXT("Dino"), A::Fabbri));
+	// il file: si rilegge uguale
+	const FValdorsoBotteghe Riletto = ValdorsoLoggia::BottegheDaJson(ValdorsoLoggia::BottegheInJson(Registro));
+	TestEqual(TEXT("riletto: gli allievi"), ValdorsoLoggia::AllieviDi(Riletto, TEXT("Marta")), 3);
+	TestEqual(TEXT("riletto: la fama"), ValdorsoLoggia::FamaDi(Riletto, TEXT("Marta")), 3);
+	TestEqual(TEXT("un file rotto: vuoto"), ValdorsoLoggia::BottegheDaJson(TEXT("{rotto")).Righe.Num(), 0);
+	// il registro dei marchi dice degli allievi
+	TestTrue(TEXT("nel registro dei marchi la fama"), ValdorsoLoggia::RigaRegistro(Marta, TEXT("Marta"), Registro).Contains(TEXT("fama di maestro 3")));
+	TestEqual(TEXT("chi lascia l'Arte chiude la bottega"), ValdorsoLoggia::ChiudiTutte(Registro, TEXT("Marta")), 3);
+	TestEqual(TEXT("e non ha piu' allievi"), ValdorsoLoggia::AllieviDi(Registro, TEXT("Marta")), 0);
+	// le proposte
+	ValdorsoLoggia::Proponi(TEXT("Elsa"), TEXT("Marta"), A::Fabbri, 100.0);
+	FString Chi;
+	A ArteProposta = A::Cuochi;
+	TestTrue(TEXT("la proposta c'e'"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 50.0, Chi, ArteProposta) && Chi == TEXT("Marta") && ArteProposta == A::Fabbri);
+	TestFalse(TEXT("e scade"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 150.0, Chi, ArteProposta));
+	ValdorsoLoggia::TogliProposta(TEXT("Elsa"));
+	TestFalse(TEXT("tolta"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 50.0, Chi, ArteProposta));
+	return true;
+}
+
+#endif

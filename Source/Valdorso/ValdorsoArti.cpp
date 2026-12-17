@@ -232,6 +232,71 @@ namespace ValdorsoArti
 		}
 		return ValdorsoQualita::Comune;
 	}
+
+	// --- (17/12, v0.2.9 voce 10) A bottega da un maestro ---
+
+	bool ArteDaMaestro(const FValdorsoZaino& Zaino, EValdorsoArte& OutArte)
+	{
+		for (int32 i = 0; i < NumeroArti; ++i)
+		{
+			if (Grado(Zaino, static_cast<EValdorsoArte>(i)) == EValdorsoGradoArte::Maestro)
+			{
+				OutArte = static_cast<EValdorsoArte>(i);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	FText PercheNoBottega(EValdorsoGradoArte GradoMaestro, EValdorsoGradoArte GradoAllievo, EValdorsoArte Arte, int32 AllieviDelMaestro,
+		bool bAllievoGiaABottega, bool bStessoColono)
+	{
+		if (bStessoColono)
+		{
+			return LOCTEXT("BottegaSeStesso", "Non puoi prendere a bottega te stesso.");
+		}
+		if (GradoMaestro != EValdorsoGradoArte::Maestro || !Aperta(Arte))
+		{
+			return LOCTEXT("BottegaNonMaestro", "Prende a bottega solo un Maestro, nella sua Arte.");
+		}
+		if (AllieviDelMaestro >= AllieviMassimi)
+		{
+			return FText::Format(LOCTEXT("BottegaPiena", "Hai gia' {0} allievi: e' il massimo."), FText::AsNumber(AllieviMassimi));
+		}
+		if (bAllievoGiaABottega)
+		{
+			return LOCTEXT("BottegaGiaAllievo", "Sta gia' a bottega da un altro maestro.");
+		}
+		if (ArtiNumero(GradoAllievo) >= ArtiNumero(EValdorsoGradoArte::Lavorante))
+		{
+			return FText::Format(LOCTEXT("BottegaGiaImparato", "E' gia' lavorante dei {0}: ha imparato."), FText::FromString(Nome(Arte)));
+		}
+		return FText::GetEmpty();
+	}
+
+	int32 FamaPerGrado(EValdorsoGradoArte Nuovo)
+	{
+		switch (Nuovo)
+		{
+		case EValdorsoGradoArte::Garzone: return 1;
+		case EValdorsoGradoArte::Lavorante: return 2;
+		default: return 0;
+		}
+	}
+
+	bool HaImparato(EValdorsoGradoArte Grado)
+	{
+		return ArtiNumero(Grado) >= ArtiNumero(EValdorsoGradoArte::Lavorante);
+	}
+
+	float CrescitaABottega(bool bABottega, bool bMaestroVicino)
+	{
+		if (!bABottega)
+		{
+			return 1.f;
+		}
+		return bMaestroVicino ? CrescitaAllievoVicino : CrescitaAllievo;
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

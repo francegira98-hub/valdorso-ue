@@ -13,6 +13,9 @@
 //     serve per riconoscere i capolavori del colono nel suo zaino.
 //   * la bacheca delle ordinazioni: un foglio con le regole delle Arti (le ordinazioni tra coloni verranno dopo).
 //   * il registro dei marchi: un foglio con i marchi dei coloni che sono nella valle adesso.
+// - (17/12, v0.2.9 voce 10) Al Libro un Maestro prende a bottega altri coloni (UValdorsoZainoComponent::ServerBottega):
+//   chi sta a bottega da chi e la fama dei maestri stanno nel registro del server Saved/<Server|Solo|Prova>/Botteghe.json
+//   (FValdorsoBotteghe), le proposte in attesa solo in memoria; le regole in ValdorsoArti.h.
 // - Salire e lasciare li decide il server (UValdorsoZainoComponent::ServerArte): il colono dev'essere al Libro, le regole
 //   sono quelle di ValdorsoArti (le stesse del test Valdorso.Zaino.Arti); il grado sta nello zaino e si salva con lui.
 
@@ -75,6 +78,55 @@ struct FValdorsoLibroVista
 
 	UPROPERTY()
 	TArray<FValdorsoRigaArte> Righe;
+
+	// --- (17/12, v0.2.9 voce 10) la bottega ---
+
+	/** Maestro: in che Arte (EValdorsoArte; 255 = non e' Maestro), i suoi allievi e la sua fama di maestro. */
+	UPROPERTY()
+	uint8 ArteMaestro = 255;
+
+	UPROPERTY()
+	TArray<FString> Allievi;
+
+	UPROPERTY()
+	int32 Fama = 0;
+
+	/** Maestro: il colono piu' vicino, li' al Libro, che potrebbe prendere (vuoto = nessuno) e perche' no (vuoto = puo'). */
+	UPROPERTY()
+	FString Vicino;
+
+	UPROPERTY()
+	FString PercheNoVicino;
+
+	/** Allievo: da chi sta a bottega (vuoto = da nessuno) e in che Arte. */
+	UPROPERTY()
+	FString Maestro;
+
+	UPROPERTY()
+	uint8 ArteBottega = 0;
+
+	/** Una proposta da accettare: il maestro che lo vuole a bottega (vuoto = nessuna) e in che Arte. */
+	UPROPERTY()
+	FString Proposta;
+
+	UPROPERTY()
+	uint8 ArteProposta = 0;
+};
+
+/** (17/12, v0.2.9 voce 10) Un allievo a bottega da un maestro (per nome sulla tessera). */
+struct FValdorsoABottega
+{
+	FString Maestro;
+	FString Allievo;
+	uint8 Arte = 0;
+};
+
+/** (17/12) Il registro delle botteghe del server: chi sta a bottega da chi, e la fama dei maestri (anche di chi non e'
+ *  nel gioco: per questo sta in un file del server e non nello zaino). */
+struct FValdorsoBotteghe
+{
+	TArray<FValdorsoABottega> Righe;
+	TMap<FString, int32> Fama;
 };
 
 namespace ValdorsoLoggia
@@ -96,6 +148,47 @@ namespace ValdorsoLoggia
 
 	/** Solo sul server: c'e' quel punto della Loggia vicino al colono? */
 	VALDORSO_API bool Vicino(const APawn* Chi, EValdorsoPostoLoggia Posto);
+
+	// --- (17/12, v0.2.9 voce 10) A bottega: le regole sono in ValdorsoArti.h ---
+
+	/** Quanti allievi ha quel maestro (e, se serve, i loro nomi). */
+	VALDORSO_API int32 AllieviDi(const FValdorsoBotteghe& Registro, const FString& Maestro, TArray<FString>* OutNomi = nullptr);
+
+	/** Da chi sta a bottega quel colono (nullptr = da nessuno). */
+	VALDORSO_API const FValdorsoABottega* MaestroDi(const FValdorsoBotteghe& Registro, const FString& Allievo);
+
+	/** Scrive l'allievo a bottega dal maestro. Falso (e niente cambia) se i nomi mancano o sono uguali, se l'allievo sta gia'
+	 *  a bottega o se il maestro ha gia' AllieviMassimi allievi. Il resto delle regole (i gradi) lo guarda PercheNoBottega. */
+	VALDORSO_API bool Prendi(FValdorsoBotteghe& Registro, const FString& Maestro, const FString& Allievo, EValdorsoArte Arte);
+
+	/** L'allievo esce di bottega. Falso se non c'era. */
+	VALDORSO_API bool Chiudi(FValdorsoBotteghe& Registro, const FString& Allievo);
+
+	/** Escono di bottega tutti gli allievi di quel maestro (quando lascia la sua Arte). Quanti. */
+	VALDORSO_API int32 ChiudiTutte(FValdorsoBotteghe& Registro, const FString& Maestro);
+
+	/** La fama di maestro: aggiunge e dice quanta ne ha adesso. */
+	VALDORSO_API int32 AggiungiFama(FValdorsoBotteghe& Registro, const FString& Maestro, int32 Quanta);
+	VALDORSO_API int32 FamaDi(const FValdorsoBotteghe& Registro, const FString& Maestro);
+
+	/** Il registro come testo JSON, e di nuovo da testo (un testo vuoto o rotto da' un registro vuoto). */
+	VALDORSO_API FString BottegheInJson(const FValdorsoBotteghe& Registro);
+	VALDORSO_API FValdorsoBotteghe BottegheDaJson(const FString& Testo);
+
+	/** Solo sul server: il registro di questo mondo (Saved/<Server|Solo|Prova>/Botteghe.json, come le camere), e salvarlo. */
+	VALDORSO_API FValdorsoBotteghe& Botteghe(const UWorld* Mondo);
+	VALDORSO_API void SalvaBotteghe(const UWorld* Mondo);
+
+	/** Per quanto aspetta una proposta (secondi del mondo). */
+	inline constexpr double SecondiProposta = 180.0;
+
+	/** Solo sul server, in memoria: le proposte "ti prendo a bottega" in attesa, una per allievo (l'ultima vale). */
+	VALDORSO_API void Proponi(const FString& Allievo, const FString& Maestro, EValdorsoArte Arte, double Fino);
+	VALDORSO_API bool PropostaPer(const FString& Allievo, double Adesso, FString& OutMaestro, EValdorsoArte& OutArte);
+	VALDORSO_API void TogliProposta(const FString& Allievo);
+
+	/** La riga del registro dei marchi di un colono: il marchio, e da Maestro i suoi allievi e la sua fama. */
+	VALDORSO_API FString RigaRegistro(const FValdorsoZaino& Zaino, const FString& Nome, const FValdorsoBotteghe& Registro);
 }
 
 /** Un punto della Loggia: E vicino apre il Libro, la bacheca o il registro. */

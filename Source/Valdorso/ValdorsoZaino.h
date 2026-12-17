@@ -177,6 +177,20 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerArte(uint8 Arte, bool bLascia);
 
+	/** (17/12, v0.2.9 voce 10) Al Libro delle Arti, la bottega: 0 il maestro propone a Chi (il colono li' vicino) di venire
+	 *  a bottega, 1 l'allievo accetta, 2 rifiuta, 3 l'allievo lascia la bottega, 4 il maestro congeda Chi. Il server
+	 *  controlla tutto (al Libro tutti e due, le regole di ValdorsoArti.h). */
+	UFUNCTION(Server, Reliable)
+	void ServerBottega(uint8 Azione, const FString& Chi);
+
+	/** (17/12) Rifa' il Libro delle Arti su questo PC, ma solo se e' gia' aperto (per chi sta a bottega con chi lo cambia). */
+	UFUNCTION(Client, Reliable)
+	void ClientLibroSeAperto(const FValdorsoLibroVista& Vista);
+
+	/** (17/12) Server: quanto rende adesso un uso dell'abilita' di quell'Arte (a bottega da un maestro: di piu',
+	 *  ValdorsoArti::CrescitaABottega). */
+	float CrescitaABottega(EValdorsoArte Arte);
+
 	/** (10/12) Il Libro delle Arti aperto (solo sul PC del giocatore). */
 	TSharedPtr<SValdorsoLibroArti> SchermataLibro;
 
@@ -220,8 +234,11 @@ private:
 	FValdorsoTesseraVista TesseraDiAdesso() const;
 	/** PC: (18/11) prova ad aprire il contratto arrivato; se c'e' ancora il dialogo aperto riprova fra un attimo. */
 	void ProvaAdAprireIlContratto();
-	/** Server: (10/12) il Libro delle Arti del colono com'e' adesso (i punti dalla sua crescita, il nome dalla tessera). */
+	/** Server: (10/12) il Libro delle Arti del colono com'e' adesso (i punti dalla sua crescita, il nome dalla tessera;
+	 *  (17/12) e la bottega: allievi, maestro, proposte). */
 	FValdorsoLibroVista LibroDiAdesso();
+	/** Server: (17/12) lo zaino del colono con quel nome sulla tessera, se e' nella valle adesso (nullptr se no). */
+	UValdorsoZainoComponent* ColonoDiNome(const FString& Nome);
 	/** Server: un avviso breve in alto sullo schermo del giocatore. */
 	void Avvisa(const FText& Testo, float Secondi = 2.5f);
 

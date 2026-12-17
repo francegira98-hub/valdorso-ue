@@ -94,6 +94,12 @@ void SValdorsoLibroArti::Construct(const FArguments& InArgs)
 					[
 						Lista
 					]
+					// (17/12, v0.2.9 voce 10) la bottega: proposte, maestro, allievi
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SAssignNew(Bottega, SVerticalBox)
+					]
 					+ SVerticalBox::Slot()
 					.AutoHeight()
 					.Padding(FMargin(0.f, 10.f, 0.f, 0.f))
@@ -118,12 +124,144 @@ void SValdorsoLibroArti::Construct(const FArguments& InArgs)
 			]
 		]
 	];
+	RifaiBottega();
+}
+
+TSharedRef<SWidget> SValdorsoLibroArti::Pulsante(const FText& Testo, uint8 Azione, const FString& Chi, bool bAbilitato)
+{
+	TWeakObjectPtr<UValdorsoZainoComponent> Debole = Zaino;
+	return SNew(SButton)
+		.HAlign(HAlign_Center)
+		.IsEnabled(bAbilitato)
+		.OnClicked_Lambda([Debole, Azione, Chi]()
+		{
+			if (UValdorsoZainoComponent* Il = Debole.Get())
+			{
+				Il->ServerBottega(Azione, Chi);
+			}
+			return FReply::Handled();
+		})
+		[
+			SNew(STextBlock)
+			.Text(Testo)
+			.Font(Caratteri->Titolo(13.f, TEXT("Bold")))
+		];
+}
+
+void SValdorsoLibroArti::RifaiBottega()
+{
+	if (!Bottega.IsValid())
+	{
+		return;
+	}
+	Bottega->ClearChildren();
+	auto NomeArte = [](uint8 Arte) { return FText::FromString(ValdorsoArti::Nome(static_cast<EValdorsoArte>(FMath::Min<uint8>(Arte, static_cast<uint8>(ValdorsoArti::NumeroArti - 1))))); };
+	auto Scritta = [this](const FText& Testo, bool bTenue)
+	{
+		return SNew(STextBlock)
+			.Text(Testo)
+			.Font(Caratteri->Testo(15.f, bTenue ? TEXT("Italic") : TEXT("SemiBold")))
+			.ColorAndOpacity(bTenue ? ValdorsoTema::InchiostroTenue() : ValdorsoTema::Inchiostro())
+			.AutoWrapText(true);
+	};
+	auto Riquadrata = [this](const TSharedRef<SWidget>& Dentro)
+	{
+		return SNew(SBorder).BorderImage(&Riquadro).Padding(FMargin(12.f, 7.f))[Dentro];
+	};
+	// una proposta da accettare
+	if (!Vista.Proposta.IsEmpty())
+	{
+		Bottega->AddSlot().AutoHeight().Padding(FMargin(0.f, 8.f, 0.f, 0.f))
+		[
+			Riquadrata(SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					Scritta(FText::Format(LOCTEXT("PropostaBottega", "{0}, maestro dei {1}, ti vuole a bottega."), FText::FromString(Vista.Proposta), NomeArte(Vista.ArteProposta)), false)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(10.f, 0.f, 0.f, 0.f))
+				[
+					Pulsante(LOCTEXT("Accetta", "Accetta"), 1, FString())
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(6.f, 0.f, 0.f, 0.f))
+				[
+					Pulsante(LOCTEXT("Rifiuta", "Rifiuta"), 2, FString())
+				])
+		];
+	}
+	// da allievo
+	if (!Vista.Maestro.IsEmpty())
+	{
+		Bottega->AddSlot().AutoHeight().Padding(FMargin(0.f, 8.f, 0.f, 0.f))
+		[
+			Riquadrata(SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					Scritta(FText::Format(LOCTEXT("ABottega", "Sei a bottega da {0}, nell'Arte dei {1}: ci cresci piu' in fretta, il doppio lavorando vicino a lui. Da lavorante avrai imparato."),
+						FText::FromString(Vista.Maestro), NomeArte(Vista.ArteBottega)), false)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(10.f, 0.f, 0.f, 0.f))
+				[
+					Pulsante(LOCTEXT("LasciaBottega", "Lascia la bottega"), 3, FString())
+				])
+		];
+	}
+	// da maestro
+	if (Vista.ArteMaestro < ValdorsoArti::NumeroArti)
+	{
+		TSharedRef<SVerticalBox> Sua = SNew(SVerticalBox);
+		Sua->AddSlot().AutoHeight()
+		[
+			Scritta(FText::Format(LOCTEXT("TuaBottega", "La tua bottega di maestro dei {0}: {1} allievi su {2}, fama di maestro {3}."),
+				NomeArte(Vista.ArteMaestro), FText::AsNumber(Vista.Allievi.Num()), FText::AsNumber(ValdorsoArti::AllieviMassimi), FText::AsNumber(Vista.Fama)), false)
+		];
+		for (const FString& Allievo : Vista.Allievi)
+		{
+			Sua->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f, 0.f, 0.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					Scritta(FText::Format(LOCTEXT("Allievo", "· {0}"), FText::FromString(Allievo)), false)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					Pulsante(LOCTEXT("Congeda", "Congeda"), 4, Allievo)
+				]
+			];
+		}
+		if (Vista.Vicino.IsEmpty())
+		{
+			Sua->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f, 0.f, 0.f))
+			[
+				Scritta(LOCTEXT("NessunVicino", "Per prendere un allievo, fallo venire qui al Libro con te."), true)
+			];
+		}
+		else
+		{
+			const bool bPuo = Vista.PercheNoVicino.IsEmpty();
+			Sua->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f, 0.f, 0.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+				[
+					Scritta(bPuo ? FText::Format(LOCTEXT("VicinoPuo", "Qui c'e' {0}."), FText::FromString(Vista.Vicino))
+						: FText::Format(LOCTEXT("VicinoNo", "Qui c'e' {0}: {1}"), FText::FromString(Vista.Vicino), FText::FromString(Vista.PercheNoVicino)), !bPuo)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(10.f, 0.f, 0.f, 0.f))
+				[
+					Pulsante(LOCTEXT("PrendiBottega", "Prendi a bottega"), 0, Vista.Vicino, bPuo)
+				]
+			];
+		}
+		Bottega->AddSlot().AutoHeight().Padding(FMargin(0.f, 8.f, 0.f, 0.f))[Riquadrata(Sua)];
+	}
 }
 
 void SValdorsoLibroArti::Aggiorna(const FValdorsoLibroVista& Nuova)
 {
 	Vista = Nuova;
 	LasciaChiesto = INDEX_NONE;
+	RifaiBottega();
 }
 
 const FValdorsoRigaArte* SValdorsoLibroArti::RigaDi(int32 Indice) const

@@ -724,10 +724,103 @@ FValdorsoLibroVista UValdorsoZainoComponent::LibroDiAdesso()
 {
 	TesseraDiProva();
 	const UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::Di(Cast<APlayerController>(GetOwner()));
-	return ValdorsoLoggia::Vista(Zaino, Tessera.Nome, [Crescita](EValdorsoArte Arte)
+	FValdorsoLibroVista Libro = ValdorsoLoggia::Vista(Zaino, Tessera.Nome, [Crescita](EValdorsoArte Arte)
 	{
 		return Crescita ? ValdorsoCrescere::Punti(Crescita->Contenuto(), ValdorsoArti::Abilita(Arte)) : 0.f;
 	});
+	// (17/12, v0.2.9 voce 10) la bottega: da maestro gli allievi, la fama e chi c'e' li' vicino; da allievo il maestro;
+	// e una proposta da accettare
+	UWorld* Mondo = GetWorld();
+	if (!Mondo || Tessera.Nome.IsEmpty())
+	{
+		return Libro;
+	}
+	const FString Io = Tessera.Nome;
+	const FValdorsoBotteghe& Registro = ValdorsoLoggia::Botteghe(Mondo);
+	EValdorsoArte ArteMaestro = EValdorsoArte::Fabbri;
+	if (ValdorsoArti::ArteDaMaestro(Zaino, ArteMaestro))
+	{
+		Libro.ArteMaestro = static_cast<uint8>(ArteMaestro);
+		ValdorsoLoggia::AllieviDi(Registro, Io, &Libro.Allievi);
+		Libro.Fama = ValdorsoLoggia::FamaDi(Registro, Io);
+		const APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+		const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+		float Migliore = ValdorsoLoggia::Raggio;
+		for (FConstPlayerControllerIterator It = Mondo->GetPlayerControllerIterator(); Corpo && It; ++It)
+		{
+			UValdorsoZainoComponent* Altro = UValdorsoZainoComponent::Di(It->Get());
+			const APawn* SuoCorpo = It->Get() ? It->Get()->GetPawn() : nullptr;
+			if (!Altro || Altro == this || !Altro->HaPersonaggio() || !SuoCorpo)
+			{
+				continue;
+			}
+			const float Distanza = FVector::Dist(SuoCorpo->GetActorLocation(), Corpo->GetActorLocation());
+			if (Distanza > Migliore)
+			{
+				continue;
+			}
+			Migliore = Distanza;
+			Libro.Vicino = Altro->NomeSullaTessera();
+			Libro.PercheNoVicino = ValdorsoArti::PercheNoBottega(EValdorsoGradoArte::Maestro, ValdorsoArti::Grado(Altro->Contenuto(), ArteMaestro), ArteMaestro,
+				Libro.Allievi.Num(), ValdorsoLoggia::MaestroDi(Registro, Libro.Vicino) != nullptr, Libro.Vicino == Io).ToString();
+		}
+	}
+	if (const FValdorsoABottega* Mio = ValdorsoLoggia::MaestroDi(Registro, Io))
+	{
+		Libro.Maestro = Mio->Maestro;
+		Libro.ArteBottega = Mio->Arte;
+	}
+	FString ChiPropone;
+	EValdorsoArte ArteProposta = EValdorsoArte::Fabbri;
+	if (ValdorsoLoggia::PropostaPer(Io, Mondo->GetTimeSeconds(), ChiPropone, ArteProposta))
+	{
+		Libro.Proposta = ChiPropone;
+		Libro.ArteProposta = static_cast<uint8>(ArteProposta);
+	}
+	return Libro;
+}
+
+UValdorsoZainoComponent* UValdorsoZainoComponent::ColonoDiNome(const FString& Nome)
+{
+	UWorld* Mondo = GetWorld();
+	if (!Mondo || Nome.IsEmpty())
+	{
+		return nullptr;
+	}
+	for (FConstPlayerControllerIterator It = Mondo->GetPlayerControllerIterator(); It; ++It)
+	{
+		UValdorsoZainoComponent* Altro = UValdorsoZainoComponent::Di(It->Get());
+		if (Altro && (Altro == this || Altro->HaPersonaggio()) && Altro->NomeSullaTessera() == Nome)
+		{
+			return Altro;
+		}
+	}
+	return nullptr;
+}
+
+float UValdorsoZainoComponent::CrescitaABottega(EValdorsoArte Arte)
+{
+	UWorld* Mondo = GetWorld();
+	if (!Mondo)
+	{
+		return 1.f;
+	}
+	TesseraDiProva();
+	const FValdorsoABottega* Mio = ValdorsoLoggia::MaestroDi(ValdorsoLoggia::Botteghe(Mondo), Tessera.Nome);
+	if (!Mio || Mio->Arte != static_cast<uint8>(Arte))
+	{
+		return 1.f;
+	}
+	// il maestro e' li' vicino (nella valle adesso, a meno di 15 m)?
+	const FString SuoMaestro = Mio->Maestro;
+	const APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	const UValdorsoZainoComponent* Lui = ColonoDiNome(SuoMaestro);
+	const APlayerController* SuoControllore = Lui ? Cast<APlayerController>(Lui->GetOwner()) : nullptr;
+	const APawn* SuoCorpo = SuoControllore ? SuoControllore->GetPawn() : nullptr;
+	const bool bVicino = Corpo && SuoCorpo && SuoCorpo != Corpo
+		&& FVector::Dist(Corpo->GetActorLocation(), SuoCorpo->GetActorLocation()) <= ValdorsoArti::MaestroVicino;
+	return ValdorsoArti::CrescitaABottega(true, bVicino);
 }
 
 void UValdorsoZainoComponent::ApriLoggia(uint8 Posto)
@@ -758,7 +851,9 @@ void UValdorsoZainoComponent::ApriLoggia(uint8 Posto)
 	Foglio.Tipo = FName(TEXT("RegistroMarchi"));
 	Foglio.Titolo = TEXT("Il registro dei marchi");
 	TesseraDiProva();
-	const FString Mio = ValdorsoLoggia::MarchioDi(Zaino, Tessera.Nome);
+	// (17/12, v0.2.9 voce 10) dei maestri anche gli allievi e la fama di maestro
+	const FValdorsoBotteghe& RegistroBotteghe = ValdorsoLoggia::Botteghe(GetWorld());
+	const FString Mio = ValdorsoLoggia::RigaRegistro(Zaino, Tessera.Nome, RegistroBotteghe);
 	if (!Mio.IsEmpty())
 	{
 		Foglio.Righe.Add(Mio);
@@ -772,7 +867,7 @@ void UValdorsoZainoComponent::ApriLoggia(uint8 Posto)
 			{
 				continue;
 			}
-			const FString Suo = ValdorsoLoggia::MarchioDi(Altro->Contenuto(), Altro->NomeSullaTessera());
+			const FString Suo = ValdorsoLoggia::RigaRegistro(Altro->Contenuto(), Altro->NomeSullaTessera(), RegistroBotteghe);
 			if (!Suo.IsEmpty())
 			{
 				Foglio.Righe.Add(Suo);
@@ -823,6 +918,12 @@ void UValdorsoZainoComponent::ServerArte_Implementation(uint8 Arte, bool bLascia
 			ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(),
 				FString::Printf(TEXT("lascia l'Arte dei %s (era %s)"), ValdorsoArti::Nome(Quale), ValdorsoArti::NomeGrado(Era)));
 			Avvisa(FText::Format(LOCTEXT("Lasciata", "Hai lasciato l'Arte dei {0}: torni Novizio."), NomeArte), 3.f);
+			// (17/12, v0.2.9 voce 10) chi lascia l'Arte in cui era Maestro chiude la sua bottega
+			if (Era == EValdorsoGradoArte::Maestro && GetWorld()
+				&& ValdorsoLoggia::ChiudiTutte(ValdorsoLoggia::Botteghe(GetWorld()), Tessera.Nome) > 0)
+			{
+				ValdorsoLoggia::SalvaBotteghe(GetWorld());
+			}
 		}
 	}
 	else
@@ -845,9 +946,200 @@ void UValdorsoZainoComponent::ServerArte_Implementation(uint8 Arte, bool bLascia
 				? FText::Format(LOCTEXT("SalitoMarchio", "Il Libro delle Arti ti scrive {0} dei {1}. Da oggi quello che fai porta il tuo marchio."),
 					FText::FromString(ValdorsoArti::NomeGrado(Adesso)), NomeArte)
 				: FText::Format(LOCTEXT("Salito", "Il Libro delle Arti ti scrive {0} dei {1}."), FText::FromString(ValdorsoArti::NomeGrado(Adesso)), NomeArte), 4.f);
+			// (17/12, v0.2.9 voce 10) a bottega: il maestro si fa una fama, e da Lavorante l'allievo ha imparato ed esce
+			UWorld* Mondo = GetWorld();
+			FValdorsoBotteghe* Registro = Mondo ? &ValdorsoLoggia::Botteghe(Mondo) : nullptr;
+			const FValdorsoABottega* Mio = Registro ? ValdorsoLoggia::MaestroDi(*Registro, Tessera.Nome) : nullptr;
+			if (Mio && Mio->Arte == Arte)
+			{
+				const FString SuoMaestro = Mio->Maestro;
+				const int32 Fama = ValdorsoLoggia::AggiungiFama(*Registro, SuoMaestro, ValdorsoArti::FamaPerGrado(Adesso));
+				const bool bImparato = ValdorsoArti::HaImparato(Adesso);
+				if (bImparato)
+				{
+					ValdorsoLoggia::Chiudi(*Registro, Tessera.Nome);
+				}
+				ValdorsoLoggia::SalvaBotteghe(Mondo);
+				ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(),
+					FString::Printf(TEXT("a bottega da %s: %s dei %s%s (fama del maestro %d)"), *SuoMaestro, ValdorsoArti::NomeGrado(Adesso), ValdorsoArti::Nome(Quale),
+						bImparato ? TEXT(", ha imparato") : TEXT(""), Fama));
+				if (UValdorsoZainoComponent* Lui = ColonoDiNome(SuoMaestro))
+				{
+					Lui->Avvisa(bImparato
+						? FText::Format(LOCTEXT("AllievoImparato", "{0} e' diventato lavorante dei {1}: ha imparato da te ed esce di bottega. La tua fama di maestro sale a {2}."),
+							FText::FromString(Tessera.Nome), NomeArte, FText::AsNumber(Fama))
+						: FText::Format(LOCTEXT("AllievoSalito", "{0}, a bottega da te, e' diventato {1} dei {2}. La tua fama di maestro sale a {3}."),
+							FText::FromString(Tessera.Nome), FText::FromString(FString(ValdorsoArti::NomeGrado(Adesso)).ToLower()), NomeArte, FText::AsNumber(Fama)), 5.f);
+					Lui->ClientLibroSeAperto(Lui->LibroDiAdesso());
+				}
+			}
 		}
 	}
 	// il Libro aperto si rifa' con le righe nuove
+	ClientLibro(LibroDiAdesso());
+}
+
+void UValdorsoZainoComponent::ClientLibroSeAperto_Implementation(const FValdorsoLibroVista& Vista)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	if (ValdorsoLibroSchermo::Aperto(Controllore))
+	{
+		ValdorsoLibroSchermo::Apri(Controllore, Vista);
+	}
+}
+
+void UValdorsoZainoComponent::ServerBottega_Implementation(uint8 Azione, const FString& Chi)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	UWorld* Mondo = GetWorld();
+	if (!Corpo || !Mondo || Azione > 4 || Chi.Len() > 80 || TroppeRichieste())
+	{
+		return;
+	}
+	const UValdorsoPericoliComponent* Pericoli = UValdorsoPericoliComponent::Di(Corpo);
+	if (Pericoli && Pericoli->Caduto())
+	{
+		return;
+	}
+	// il server non si fida: il colono deve essere davvero al Libro
+	if (!ValdorsoLoggia::Vicino(Corpo, EValdorsoPostoLoggia::Libro))
+	{
+		Avvisa(LOCTEXT("LontanoLibroBottega", "Sei troppo lontano dal Libro delle Arti."), 2.f);
+		return;
+	}
+	TesseraDiProva();
+	const FString Io = Tessera.Nome;
+	if (Io.IsEmpty())
+	{
+		return;
+	}
+	FValdorsoBotteghe& Registro = ValdorsoLoggia::Botteghe(Mondo);
+	const double Adesso = Mondo->GetTimeSeconds();
+	switch (Azione)
+	{
+	case 0:
+	{
+		// il maestro propone: l'altro dev'essere qui al Libro anche lui, e poi accettare
+		EValdorsoArte Arte = EValdorsoArte::Fabbri;
+		if (!ValdorsoArti::ArteDaMaestro(Zaino, Arte))
+		{
+			Avvisa(LOCTEXT("BottegaSoloMaestri", "Prende a bottega solo un Maestro, nella sua Arte."), 3.f);
+			break;
+		}
+		UValdorsoZainoComponent* Altro = ColonoDiNome(Chi);
+		const APlayerController* SuoControllore = Altro ? Cast<APlayerController>(Altro->GetOwner()) : nullptr;
+		const APawn* SuoCorpo = SuoControllore ? SuoControllore->GetPawn() : nullptr;
+		if (!Altro || !SuoCorpo || SuoCorpo == Corpo || !ValdorsoLoggia::Vicino(SuoCorpo, EValdorsoPostoLoggia::Libro))
+		{
+			Avvisa(LOCTEXT("BottegaQui", "Dev'essere qui al Libro anche lui."), 3.f);
+			break;
+		}
+		const FText Perche = ValdorsoArti::PercheNoBottega(EValdorsoGradoArte::Maestro, ValdorsoArti::Grado(Altro->Contenuto(), Arte), Arte,
+			ValdorsoLoggia::AllieviDi(Registro, Io), ValdorsoLoggia::MaestroDi(Registro, Chi) != nullptr, Chi == Io);
+		if (!Perche.IsEmpty())
+		{
+			Avvisa(Perche, 3.f);
+			break;
+		}
+		ValdorsoLoggia::Proponi(Chi, Io, Arte, Adesso + ValdorsoLoggia::SecondiProposta);
+		const FText NomeArte = FText::FromString(ValdorsoArti::Nome(Arte));
+		Altro->Avvisa(FText::Format(LOCTEXT("BottegaProposta", "{0}, maestro dei {1}, ti vuole a bottega. Apri il Libro delle Arti per accettare (hai tre minuti)."),
+			FText::FromString(Io), NomeArte), 6.f);
+		Altro->ClientLibroSeAperto(Altro->LibroDiAdesso());
+		Avvisa(FText::Format(LOCTEXT("BottegaProposto", "Hai chiesto a {0} di venire a bottega da te: ora deve accettare dal suo Libro."), FText::FromString(Chi)), 4.f);
+		break;
+	}
+	case 1:
+	{
+		// l'allievo accetta: si ricontrolla tutto (il maestro dev'essere ancora nella valle)
+		FString SuoMaestro;
+		EValdorsoArte Arte = EValdorsoArte::Fabbri;
+		if (!ValdorsoLoggia::PropostaPer(Io, Adesso, SuoMaestro, Arte))
+		{
+			Avvisa(LOCTEXT("BottegaScaduta", "La proposta non c'e' piu'."), 3.f);
+			break;
+		}
+		ValdorsoLoggia::TogliProposta(Io);
+		UValdorsoZainoComponent* Lui = ColonoDiNome(SuoMaestro);
+		if (!Lui)
+		{
+			Avvisa(FText::Format(LOCTEXT("BottegaMaestroVia", "{0} non e' piu' nella valle: la proposta e' caduta."), FText::FromString(SuoMaestro)), 3.f);
+			break;
+		}
+		const FText Perche = ValdorsoArti::PercheNoBottega(ValdorsoArti::Grado(Lui->Contenuto(), Arte), ValdorsoArti::Grado(Zaino, Arte), Arte,
+			ValdorsoLoggia::AllieviDi(Registro, SuoMaestro), ValdorsoLoggia::MaestroDi(Registro, Io) != nullptr, SuoMaestro == Io);
+		if (!Perche.IsEmpty() || !ValdorsoLoggia::Prendi(Registro, SuoMaestro, Io, Arte))
+		{
+			Avvisa(Perche.IsEmpty() ? LOCTEXT("BottegaNo", "Non si puo', per ora.") : Perche, 3.f);
+			break;
+		}
+		ValdorsoLoggia::SalvaBotteghe(Mondo);
+		const FText NomeArte = FText::FromString(ValdorsoArti::Nome(Arte));
+		ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(),
+			FString::Printf(TEXT("va a bottega da %s (Arte dei %s)"), *SuoMaestro, ValdorsoArti::Nome(Arte)));
+		Avvisa(FText::Format(LOCTEXT("BottegaEntrato", "Sei a bottega da {0}, maestro dei {1}: nell'Arte crescerai piu' in fretta, il doppio lavorando vicino a lui."),
+			FText::FromString(SuoMaestro), NomeArte), 5.f);
+		Lui->Avvisa(FText::Format(LOCTEXT("BottegaArrivato", "{0} e' venuto a bottega da te."), FText::FromString(Io)), 4.f);
+		Lui->ClientLibroSeAperto(Lui->LibroDiAdesso());
+		break;
+	}
+	case 2:
+	{
+		// l'allievo dice di no
+		FString SuoMaestro;
+		EValdorsoArte Arte = EValdorsoArte::Fabbri;
+		if (ValdorsoLoggia::PropostaPer(Io, Adesso, SuoMaestro, Arte))
+		{
+			if (UValdorsoZainoComponent* Lui = ColonoDiNome(SuoMaestro))
+			{
+				Lui->Avvisa(FText::Format(LOCTEXT("BottegaRifiutata", "{0} non viene a bottega da te."), FText::FromString(Io)), 4.f);
+			}
+		}
+		ValdorsoLoggia::TogliProposta(Io);
+		break;
+	}
+	case 3:
+	{
+		// l'allievo lascia la bottega
+		const FValdorsoABottega* Mio = ValdorsoLoggia::MaestroDi(Registro, Io);
+		if (!Mio)
+		{
+			break;
+		}
+		const FString SuoMaestro = Mio->Maestro;
+		ValdorsoLoggia::Chiudi(Registro, Io);
+		ValdorsoLoggia::SalvaBotteghe(Mondo);
+		ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(), FString::Printf(TEXT("lascia la bottega di %s"), *SuoMaestro));
+		Avvisa(FText::Format(LOCTEXT("BottegaLasciata", "Hai lasciato la bottega di {0}."), FText::FromString(SuoMaestro)), 3.f);
+		if (UValdorsoZainoComponent* Lui = ColonoDiNome(SuoMaestro))
+		{
+			Lui->Avvisa(FText::Format(LOCTEXT("BottegaLasciataMaestro", "{0} ha lasciato la tua bottega."), FText::FromString(Io)), 4.f);
+			Lui->ClientLibroSeAperto(Lui->LibroDiAdesso());
+		}
+		break;
+	}
+	default:
+	{
+		// il maestro congeda un suo allievo (anche se non e' nella valle)
+		const FValdorsoABottega* Suo = ValdorsoLoggia::MaestroDi(Registro, Chi);
+		if (!Suo || Suo->Maestro != Io)
+		{
+			break;
+		}
+		ValdorsoLoggia::Chiudi(Registro, Chi);
+		ValdorsoLoggia::SalvaBotteghe(Mondo);
+		ValdorsoRegistroEventi::Annota(TEXT("Arte"), Corpo, nullptr, Corpo->GetActorLocation(), FString::Printf(TEXT("congeda l'allievo %s"), *Chi));
+		Avvisa(FText::Format(LOCTEXT("BottegaCongedato", "{0} non e' piu' a bottega da te."), FText::FromString(Chi)), 3.f);
+		if (UValdorsoZainoComponent* Altro = ColonoDiNome(Chi))
+		{
+			Altro->Avvisa(FText::Format(LOCTEXT("BottegaCongedatoAllievo", "{0} ti ha congedato: non sei piu' a bottega da lui."), FText::FromString(Io)), 4.f);
+			Altro->ClientLibroSeAperto(Altro->LibroDiAdesso());
+		}
+		break;
+	}
+	}
+	// il Libro aperto si rifa' con la bottega nuova
 	ClientLibro(LibroDiAdesso());
 }
 
@@ -901,8 +1193,11 @@ void UValdorsoZainoComponent::ServerRicetta_Implementation(FName Ricetta)
 	}
 	if (R->bForgia && Crescita)
 	{
-		// forgiare fa salire la mano (piu' l'arma e' difficile, piu' si impara)
-		Crescita->Usa(FName(TEXT("Bottega")), 1.f);
+		// forgiare fa salire la mano (piu' l'arma e' difficile, piu' si impara); (17/12, v0.2.9 voce 10) a bottega da un
+		// maestro di quell'Arte si impara piu' in fretta, il doppio con lui vicino
+		EValdorsoArte ArteBanco = EValdorsoArte::Fabbri;
+		const float Quanto = ValdorsoArti::ArteDelBanco(R->Banco, ArteBanco) ? CrescitaABottega(ArteBanco) : 1.f;
+		Crescita->Usa(FName(TEXT("Bottega")), Quanto);
 	}
 	if (R->Mestiere)
 	{
