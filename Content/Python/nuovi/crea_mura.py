@@ -5030,6 +5030,192 @@ def fai_legno():
            "di una casa del villaggio. Due foto a Claude.")
 
 
+# ------------------------------------------------------------------------------------------------ il recinto dei duelli
+# (17/12, v0.2.9 voce 3; posto scelto da Claude sulla mappa, Fra: «al passo, da Livia») "Mura: 22. il recinto dei duelli".
+# Il passo e' una valle stretta: il fondo piano e' largo 12-14 m. Il recinto (9 x 6 m, la staccionata dell'osteria) sta nel
+# mezzo del campo della Guardia, fra il fuoco, la bacheca e la casermetta: a 12 m o meno dai tre posti di Livia
+# (mattina, mezzogiorno, fuoco), girato come la valle; sotto, il prato cambia di circa 66 cm (Altezze_3000.png). Il lato
+# lungo verso la casermetta ha un'apertura di 3 m nel mezzo; dall'altra parte resta il passaggio verso la porta del passo.
+# Nel mezzo un segnaposto con il tag ValdorsoCampoDuelli: il C++ (ValdorsoDuelli.h) lo usa come campo del duello.
+RECINTO_PIANTA = (261500.0, 249500.0)   # il mezzo, nelle coordinate della pianta (dall'angolo del paesaggio)
+RECINTO_YAW = 40.0                      # il lato lungo va lungo la valle
+RECINTO_LUNGO = 900.0
+RECINTO_LARGO = 600.0
+RECINTO_TAG = "ValdorsoRecintoDuelli"
+RECINTO_CAMPO_TAG = "ValdorsoCampoDuelli"
+RECINTO_CARTELLA = "Valle/Guardia/Recinto dei duelli"
+# (17/12, sera) Fra: «non va bene, mettilo li'» (il prato largo fuori dal campo): la mappa delle altezze e' vecchia e il
+# piano del passo e' piu' largo di quanto dice. "Mura: 22b" mette il recinto nel punto guardato (in mezzo allo schermo):
+# il lato lungo di traverso allo sguardo, l'apertura verso chi guarda. Il posto si scrive in Saved/Claude/recinto_posto.json
+# e "Mura: 22" lo riusa.
+RECINTO_POSTO = "recinto_posto.json"
+
+
+def fai_recinto(qui=False):
+    global CARTELLA
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    angolo = angolo_paesaggio()
+    if angolo is None:
+        avviso("recinto: nel livello aperto non c'e' il paesaggio. Apri L_Valle.")
+        return
+    sy = numero_specchio() or 1.0
+    # i pezzi della staccionata (gia' importati per l'osteria; se no si importano dalla cartella delle locande)
+    nomi = ["SM_Staccionata_Dritta_300", "SM_Staccionata_Angolo"]
+    pezzi = {}
+    mancano = []
+    for n in nomi:
+        m = unreal.load_asset("%s/%s" % (PEZZI, n)) if libreria.does_asset_exist("%s/%s" % (PEZZI, n)) else None
+        if isinstance(m, unreal.StaticMesh):
+            pezzi[n] = m
+        else:
+            mancano.append(n)
+    if mancano:
+        vecchia = CARTELLA
+        CARTELLA = LOCANDE
+        try:
+            pezzi.update(importa(mancano, materiali()))
+        finally:
+            CARTELLA = vecchia
+    if any(n not in pezzi for n in nomi):
+        avviso("recinto: mancano i pezzi della staccionata: niente")
+        return
+
+    # via quello messo da un lancio di prima
+    tolte = 0
+    for a in attori.get_all_level_actors():
+        if a and a.actor_has_tag(RECINTO_TAG):
+            attori.destroy_actor(a)
+            tolte += 1
+    if tolte:
+        scrivi("tolte %d cose del recinto messe prima" % tolte)
+
+    def mia(a, nome, campo=False):
+        a.set_actor_label(nome)
+        a.set_folder_path(RECINTO_CARTELLA)
+        a.set_editor_property("tags", [unreal.Name(RECINTO_TAG)] + ([unreal.Name(RECINTO_CAMPO_TAG)] if campo else []))
+        return a
+
+    # il posto: quello guardato adesso, o quello scritto da un lancio di prima, o quello scelto sulla mappa
+    # (la pianta parte dall'angolo del paesaggio, come in crea_villaggio.py)
+    yaw_recinto = RECINTO_YAW
+    cx = angolo.x + RECINTO_PIANTA[0]
+    cy = angolo.y + RECINTO_PIANTA[1]
+    f_posto = file_claude(RECINTO_POSTO)
+    # (17/12, sera) un posto fissato da Claude nel file ("fisso": true) vale anche per "Mura: 22": la telecamera dell'editor
+    # a volte non si aggiorna (due lanci di fila hanno dato lo stesso punto). "Mura: 22b" guarda sempre la telecamera.
+    if qui and MODO == "recinto" and os.path.exists(f_posto):
+        try:
+            with open(f_posto, "r", encoding="utf-8") as g:
+                if json.load(g).get("fisso"):
+                    qui = False
+        except Exception as ex:  # noqa: BLE001
+            avviso("recinto: non leggo %s (%s)" % (RECINTO_POSTO, ex))
+    if qui:
+        punto, cam = punto_guardato(mondo)
+        if punto is None:
+            avviso("recinto: %s" % cam)
+            return
+        _, _, rot = camera_editor()
+        cx, cy = punto.x, punto.y
+        yaw_recinto = ((rot.yaw - 90.0) if rot is not None else RECINTO_YAW) % 360.0
+        with open(f_posto, "w", encoding="utf-8") as g:
+            json.dump({"x": cx, "y": cy, "yaw": yaw_recinto}, g)
+        scrivi("recinto: il posto guardato (%.0f, %.0f), yaw %.1f (scritto in %s)" % (cx, cy, yaw_recinto, RECINTO_POSTO))
+    elif os.path.exists(f_posto):
+        with open(f_posto, "r", encoding="utf-8") as g:
+            dp = json.load(g)
+        cx, cy, yaw_recinto = float(dp["x"]), float(dp["y"]), float(dp["yaw"])
+        scrivi("recinto: il posto scritto prima (%.0f, %.0f), yaw %.1f" % (cx, cy, yaw_recinto))
+    r = math.radians(yaw_recinto)
+    u = (math.cos(r), math.sin(r))
+    v = (-math.sin(r), math.cos(r))
+    lungo, largo = RECINTO_LUNGO / 2.0, RECINTO_LARGO / 2.0
+
+    def punto(a, b):
+        return (cx + u[0] * a + v[0] * b, cy + u[1] * a + v[1] * b)
+
+    def quota(x, y):
+        return terreno(mondo, x, y, 200000.0)
+
+    zc = quota(cx, cy)
+    if zc is None:
+        avviso("recinto: non trovo il prato nel mezzo (%.0f, %.0f): niente" % (cx, cy))
+        return
+    # i lati, nel sistema del recinto (a lungo la valle, b di traverso); il lato verso la casermetta (b < 0) ha
+    # l'apertura nel mezzo
+    tratti = []
+    for b in (-largo, largo):
+        for k in range(3):
+            if b < 0 and k == 1:
+                continue
+            a0 = -lungo + 300.0 * k
+            tratti.append(((a0, b), (a0 + 300.0, b)))
+    for a in (-lungo, lungo):
+        for k in range(2):
+            b0 = -largo + 300.0 * k
+            tratti.append(((a, b0), (a, b0 + 300.0)))
+    quote = []
+    messi = 0
+    for i, (p0, p1) in enumerate(tratti):
+        x0, y0 = punto(*p0)
+        x1, y1 = punto(*p1)
+        z0, z1 = quota(x0, y0), quota(x1, y1)
+        if z0 is None or z1 is None:
+            avviso("recinto: tratto %d senza prato sotto" % (i + 1))
+            continue
+        quote += [z0, z1]
+        yaw = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        # il tratto segue il prato: si inclina fra i suoi due capi
+        pendenza = math.degrees(math.atan2(z1 - z0, math.hypot(x1 - x0, y1 - y0)))
+        nome = "Recinto dei duelli tratto %d" % (i + 1)
+        a = metti_mesh(pezzi["SM_Staccionata_Dritta_300"], unreal.Vector(x0, y0, z0), yaw, nome, sy)
+        if a:
+            a.set_actor_rotation(unreal.Rotator(roll=0.0, pitch=pendenza, yaw=yaw), False)
+            mia(a, nome)
+            messi += 1
+    # i pali: i quattro angoli e i due dell'apertura
+    pali = [(-lungo, -largo), (lungo, -largo), (lungo, largo), (-lungo, largo), (-lungo + 300.0, -largo), (-lungo + 600.0, -largo)]
+    for i, (a0, b0) in enumerate(pali):
+        x, y = punto(a0, b0)
+        z = quota(x, y)
+        if z is None:
+            continue
+        nome = "Recinto dei duelli palo %d" % (i + 1)
+        a = metti_mesh(pezzi["SM_Staccionata_Angolo"], unreal.Vector(x, y, z), yaw_recinto, nome, sy)
+        if a:
+            mia(a, nome)
+    # il segnaposto nel mezzo (sempre caricato: il server lo cerca anche quando nessuno e' li')
+    segno = attori.spawn_actor_from_class(unreal.TargetPoint, unreal.Vector(cx, cy, zc + 50.0),
+                                         unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_recinto))
+    if segno:
+        mia(segno, "Recinto dei duelli - il campo", campo=True)
+        try:
+            segno.set_editor_property("is_spatially_loaded", False)
+        except Exception as ex:  # noqa: BLE001
+            avviso("recinto: il segnaposto resta caricato a zone (%s)" % ex)
+    else:
+        avviso("recinto: non riesco a mettere il segnaposto del campo (il duello restera' intorno a Livia)")
+    # che cosa c'e' dentro o sul bordo (botti, casse, alberi): solo il resoconto
+    dentro = []
+    for a in attori.get_all_level_actors():
+        if not a or a.actor_has_tag(RECINTO_TAG) or "Landscape" in a.get_class().get_name():
+            continue
+        p = a.get_actor_location()
+        dx, dy = p.x - cx, p.y - cy
+        la, lb = dx * u[0] + dy * u[1], dx * v[0] + dy * v[1]
+        if abs(la) <= lungo + 50.0 and abs(lb) <= largo + 50.0 and abs(p.z - zc) < 800.0:
+            dentro.append(a.get_actor_label())
+    if dentro:
+        avviso("recinto: dentro o sul bordo ci sono: %s (da guardare)" % ", ".join(sorted(set(dentro))[:20]))
+    if quote:
+        scrivi("recinto: %d tratti su %d, il mezzo a (%.0f, %.0f, %.0f), yaw %.0f; il prato sotto va da %.0f a %.0f (%.0f cm)"
+               % (messi, len(tratti), cx, cy, zc, yaw_recinto, min(quote), max(quote), max(quote) - min(quote)))
+        if max(quote) - min(quote) > 80.0:
+            avviso("recinto: sotto il prato cambia di %.0f cm: meglio un posto piu' piano" % (max(quote) - min(quote)))
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    scrivi("FATTO. In Play, al passo: /sfida <nome> vicino al recinto; 15 secondi per entrare; chi ne esce ha perso.")
+
+
 try:
     if MODO == "assi":
         fai_assi()
@@ -5077,6 +5263,11 @@ try:
         fai_loggia_posto()
     elif MODO == "loggia":
         fai_loggia()
+    elif MODO == "recinto":
+        # (17/12, sera) anche "Mura: 22" ora mette il recinto dove si guarda (il menu nuovo 22b arriva riaprendo Unreal)
+        fai_recinto(qui=True)
+    elif MODO == "recinto_qui":
+        fai_recinto(qui=True)
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

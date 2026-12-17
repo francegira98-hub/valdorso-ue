@@ -51,6 +51,21 @@ namespace
 		return false;
 	}
 
+	/** (17/12) Dov'e' il mezzo del recinto dei duelli (falso se nel livello non c'e'). */
+	bool DuelliRecinto(UWorld* Mondo, FVector& OutDove)
+	{
+		const FName Etichetta(ValdorsoDuelli::EtichettaRecinto);
+		for (TActorIterator<AActor> It(Mondo); It; ++It)
+		{
+			if (It->ActorHasTag(Etichetta))
+			{
+				OutDove = It->GetActorLocation();
+				return true;
+			}
+		}
+		return false;
+	}
+
 	bool DuelliCaduto(const APawn* Corpo)
 	{
 		const UValdorsoPericoliComponent* Pericoli = UValdorsoPericoliComponent::Di(Corpo);
@@ -381,7 +396,15 @@ bool UValdorsoDuelliSubsystem::Comando(APlayerController* Chi, const FString& Ri
 	}
 	const double Adesso = Mondo->GetTimeSeconds();
 	FVector Livia = FVector::ZeroVector;
-	const bool bLivia = DuelliLivia(Mondo, Livia);
+	bool bLivia = DuelliLivia(Mondo, Livia);
+	// (17/12) se c'e' il recinto, il campo e' quello (Livia giudica da li' vicino)
+	FVector Recinto = FVector::ZeroVector;
+	const bool bRecinto = DuelliRecinto(Mondo, Recinto);
+	if (bRecinto)
+	{
+		Livia = Recinto;
+		bLivia = true;
+	}
 	auto AlCampo = [&Livia, bLivia](const APawn* Uno)
 	{
 		return bLivia && Uno && FVector::Dist(Uno->GetActorLocation(), Livia) <= ValdorsoDuelli::RaggioArena;
@@ -467,9 +490,12 @@ bool UValdorsoDuelliSubsystem::Comando(APlayerController* Chi, const FString& Ri
 	Nuovo.Uno = Sfidante;
 	Nuovo.Due = Chi;
 	Nuovo.Centro = Livia;
-	Nuovo.Via = Adesso + ValdorsoDuelli::SecondiAttesa;
+	Nuovo.Raggio = bRecinto ? ValdorsoDuelli::RaggioRecinto : ValdorsoDuelli::RaggioArena;
+	Nuovo.Via = Adesso + (bRecinto ? ValdorsoDuelli::SecondiEntrare : ValdorsoDuelli::SecondiAttesa);
 	Duelli.Add(Nuovo);
-	const FString Pronti = TEXT("Livia: «In guardia.» Il duello comincia fra cinque secondi. Chi esce dal campo ha perso.");
+	const FString Pronti = bRecinto
+		? FString(TEXT("Livia: «Dentro il recinto, tutti e due.» Il duello comincia fra quindici secondi. Chi e' fuori dal recinto, o ne esce, ha perso."))
+		: FString(TEXT("Livia: «In guardia.» Il duello comincia fra cinque secondi. Chi esce dal campo ha perso."));
 	DuelliAvviso(Sfidante, Pronti, 5.f);
 	OutRisposta = Pronti;
 	return true;
@@ -502,8 +528,10 @@ void UValdorsoDuelliSubsystem::Tick(float DeltaTime)
 		const APawn* CorpoUno = Uno ? Uno->GetPawn() : nullptr;
 		const APawn* CorpoDue = Due ? Due->GetPawn() : nullptr;
 		// chi non c'e' piu', chi e' caduto per altro o chi e' uscito dal campo ha perso (tutti e due: pari)
-		const bool bFuoriUno = !CorpoUno || DuelliCaduto(CorpoUno) || FVector::Dist(CorpoUno->GetActorLocation(), D.Centro) > ValdorsoDuelli::RaggioArena;
-		const bool bFuoriDue = !CorpoDue || DuelliCaduto(CorpoDue) || FVector::Dist(CorpoDue->GetActorLocation(), D.Centro) > ValdorsoDuelli::RaggioArena;
+		// (17/12) prima del via ci si puo' muovere per tutto il campo (per entrare nel recinto); dopo, solo dentro
+		const float Raggio = Adesso >= D.Via ? D.Raggio : ValdorsoDuelli::RaggioArena;
+		const bool bFuoriUno = !CorpoUno || DuelliCaduto(CorpoUno) || FVector::Dist2D(CorpoUno->GetActorLocation(), D.Centro) > Raggio;
+		const bool bFuoriDue = !CorpoDue || DuelliCaduto(CorpoDue) || FVector::Dist2D(CorpoDue->GetActorLocation(), D.Centro) > Raggio;
 		if (bFuoriUno || bFuoriDue)
 		{
 			if (bFuoriUno && bFuoriDue)

@@ -13,7 +13,10 @@
 //   Livia lo fa scrivere sulla bacheca del Balivo. "/torneo" in chat, o Livia ("Parlami di te" -> i duelli), la dicono.
 // - Il file: Saved/Server/Duelli.json (da soli Saved/Solo, nell'editor Saved/Prova).
 // - Nel registro eventi: "Duello" (chi ha vinto, contro chi).
-// Il recinto vero davanti alla casermetta lo mettera' uno script del livello; per ora il campo e' il cerchio intorno a Livia.
+// (17/12, v0.2.9 voce 3) Il recinto vero: lo mette crea_mura.py ("Mura: 22") nel piano del passo, davanti alla casermetta
+// della Guardia, con un segnaposto (tag EtichettaRecinto) nel mezzo. Se c'e', ci si sfida stando li' intorno (entro
+// RaggioArena dal recinto, come prima da Livia), si ha SecondiEntrare per entrare, e chi esce dal recinto
+// (RaggioRecinto dal mezzo) ha perso. Senza recinto vale il cerchio intorno a Livia, come prima.
 
 #pragma once
 
@@ -80,6 +83,11 @@ namespace ValdorsoDuelli
 	inline constexpr double SecondiSfida = 60.0;
 	inline constexpr double SecondiAttesa = 5.0;
 	inline constexpr double SecondiDuello = 180.0;
+	/** (17/12) Il recinto: il tag del segnaposto nel mezzo, quanto e' largo il campo (cm, dal mezzo: il recinto e' 9 x 6 m)
+	 *  e quanto si aspetta prima del via, per entrarci. */
+	inline const TCHAR* EtichettaRecinto = TEXT("ValdorsoCampoDuelli");
+	inline constexpr float RaggioRecinto = 600.f;
+	inline constexpr double SecondiEntrare = 15.0;
 	/** La salute che Livia fa ridare a chi ha perso (un sorso d'acqua e una pacca). */
 	inline constexpr float SaluteDopo = 30.f;
 	/** La risposta del dialogo di Livia che dice la classifica. */
@@ -143,6 +151,8 @@ private:
 		TWeakObjectPtr<APlayerController> Uno;
 		TWeakObjectPtr<APlayerController> Due;
 		FVector Centro = FVector::ZeroVector;
+		/** (17/12) Quanto ci si puo' allontanare dal centro una volta partiti: il recinto, o il cerchio intorno a Livia. */
+		float Raggio = ValdorsoDuelli::RaggioArena;
 		double Via = 0.0;
 		bool bPartito = false;
 	};
