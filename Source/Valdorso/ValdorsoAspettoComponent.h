@@ -98,6 +98,10 @@ public:
 	/** (02/11) Abbassa un filo i capelli della libreria sulle teste da uomo (variabile Valdorso.Capelli.Abbassa). */
 	void ApplicaPosizioneCapelli();
 
+	/** (11/12, v0.2.9 voce 5) Con l'elmo in testa i capelli non si vedono: passavano attraverso l'elmo (prova di Fra del
+	 *  10/12). Lo chiama l'armatura (UValdorsoArmiComponent::Mostra) a ogni cambio; vale anche per il corpo che nasce dopo. */
+	void CapelliSottoElmo(bool bElmo);
+
 	/** (13/11, dopo la prova della 0.2.1: nel gioco pacchettizzato i capelli stanno più in basso della testa) Scrive nel
 	 *  registro dove stanno i capelli rispetto al volto: pelo, legame, a chi è attaccato, quanto sporge sopra la testa.
 	 *  Parte da sola qualche secondo dopo che i peli sono messi (solo i primi coloni), e con Valdorso.Capelli.Diagnosi. */
@@ -193,6 +197,9 @@ private:
 	/** Dove stanno i capelli nel Blueprint della testa (letto una volta per corpo). */
 	FVector CapelliPosizioneOriginale = FVector::ZeroVector;
 	bool bCapelliPosizioneLetta = false;
+
+	/** (11/12) Ha l'elmo in testa: i capelli restano nascosti (SetHiddenInGame, che non tocca la visibilita' dei peli). */
+	bool bElmoInTesta = false;
 
 	/** La scelta già messa per ogni voce dei peli (Acconciatura, Barba, Sopracciglia). */
 	TMap<FString, int32> PeliMessi;

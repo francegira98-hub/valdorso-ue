@@ -10,6 +10,13 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
+#if WITH_EDITORONLY_DATA
+#include "Rendering/SkeletalMeshLODModel.h"
+#include "Rendering/SkeletalMeshModel.h"
+#endif
 #include "Engine/StaticMesh.h"
 #include "ReferenceSkeleton.h"
 #include "Engine/World.h"
@@ -35,7 +42,8 @@ namespace
 	}
 
 	// (14/11) l'arco: in piedi nella sinistra (da provare in gioco con Valdorso.Arma.Prova arco <1-6> [giro])
-	FVector ArmiPos[5] = { FVector(9.f, 3.f, -1.f), FVector(-8.f, -4.f, 1.f), FVector(0.f, -18.f, 12.f), FVector(-5.f, 20.f, 0.f), FVector(-8.f, -3.f, 0.f) };
+	// (12/12, prova di Fra col cuoio nuovo) la spada chiusa nel pugno e lo scudo fuori dal braccio: destra -6 0 8, sinistra -8 2 1
+	FVector ArmiPos[5] = { FVector(-6.f, 0.f, 8.f), FVector(-8.f, 2.f, 1.f), FVector(0.f, -18.f, 12.f), FVector(-5.f, 20.f, 0.f), FVector(-8.f, -3.f, 0.f) };
 	FRotator ArmiRot[5] = { ArmiDirezione(5, 1), ArmiDirezione(5, 0), ArmiDirezione(6, 0), ArmiDirezione(3, 0), ArmiDirezione(5, 1) };
 
 	/** Il posto dal suo nome ("destra", "s", "fianco"...); -1 se non c'e'. */
@@ -103,11 +111,14 @@ namespace
 		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
 	FRotator ArmiRotPezzi[8] = { FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator,
 		FRotator::ZeroRotator, FRotator::ZeroRotator, FRotator::ZeroRotator };
+	// (12/12) e la scala a occhio (negli assi del pezzo: x avanti, y di lato, z in alto; di serie 1), per provare quanto
+	// allargare un pezzo prima di chiederlo alla chat 3D (il pettorale di cuoio dell'11/12 era stretto)
+	FVector ArmiScalaPezzi[8] = { FVector::OneVector, FVector::OneVector, FVector::OneVector, FVector::OneVector, FVector::OneVector,
+		FVector::OneVector, FVector::OneVector, FVector::OneVector };
 
 	/** Un osso nella posa di riposo del modello, nello spazio del corpo (falso se quel corpo non ha l'osso). */
-	bool ArmiOssoRiposo(const USkeletalMeshComponent* Corpo, const TCHAR* Nome, FTransform& Out)
+	bool ArmiOssoRiposo(const USkeletalMesh* Modello, const TCHAR* Nome, FTransform& Out)
 	{
-		const USkeletalMesh* Modello = Corpo ? Corpo->GetSkeletalMeshAsset() : nullptr;
 		if (!Modello || !Nome)
 		{
 			return false;
@@ -131,7 +142,7 @@ namespace
 	 * il colono) per elmo, pettorale e spallacci; lungo l'osso, a meta' fra gomito e polso (o ginocchio e caviglia), per
 	 * bracciali e schinieri. Falso se a quel corpo mancano le ossa.
 	 */
-	bool ArmiPresaCalcolata(const USkeletalMeshComponent* Corpo, int32 Quale, FTransform& Out)
+	bool ArmiPresaCalcolata(const USkeletalMesh* Corpo, int32 Quale, FTransform& Out)
 	{
 		FTransform Osso;
 		FTransform SpallaSx;
@@ -189,14 +200,14 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs ComandoArmaturaPresa(
 		TEXT("Valdorso.Armatura.Presa"),
-		TEXT("Valdorso.Armatura.Presa <pezzo> <x> <y> <z> <pitch> <yaw> <roll>: la correzione a occhio di un pezzo d'armatura (cm e gradi negli assi del pezzo: x avanti, y a destra, z in alto; di serie tutto zero, il posto lo calcola il gioco). Senza numeri: scrive quelli di adesso. Pezzi: Elmo, Pettorale, SpallaccioSx, SpallaccioDx, BraccialeSx, BraccialeDx, SchiniereSx, SchiniereDx (o Tutti, senza numeri)."),
+		TEXT("Valdorso.Armatura.Presa <pezzo> <x> <y> <z> <pitch> <yaw> <roll> [<scala x> <scala y> <scala z>]: la correzione a occhio di un pezzo d'armatura (cm e gradi negli assi del pezzo: x avanti, y a destra, z in alto; di serie tutto zero e scala 1, il posto lo calcola il gioco). Senza numeri: scrive quelli di adesso. Pezzi: Elmo, Pettorale, SpallaccioSx, SpallaccioDx, BraccialeSx, BraccialeDx, SchiniereSx, SchiniereDx (o Tutti, senza numeri)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Argomenti, UWorld* Mondo)
 		{
 			auto Scrivi = [](int32 Pezzo)
 			{
-				UE_LOG(LogValdorso, Display, TEXT("Valdorso.Armatura.Presa %s %.1f %.1f %.1f %.1f %.1f %.1f  (osso %s: da mandare a Claude)"), ArmiNomiPezzi[Pezzo],
+				UE_LOG(LogValdorso, Display, TEXT("Valdorso.Armatura.Presa %s %.1f %.1f %.1f %.1f %.1f %.1f %.2f %.2f %.2f  (osso %s: da mandare a Claude)"), ArmiNomiPezzi[Pezzo],
 					ArmiPosPezzi[Pezzo].X, ArmiPosPezzi[Pezzo].Y, ArmiPosPezzi[Pezzo].Z, ArmiRotPezzi[Pezzo].Pitch, ArmiRotPezzi[Pezzo].Yaw, ArmiRotPezzi[Pezzo].Roll,
-					ArmiOssiPezzi[Pezzo]);
+					ArmiScalaPezzi[Pezzo].X, ArmiScalaPezzi[Pezzo].Y, ArmiScalaPezzi[Pezzo].Z, ArmiOssiPezzi[Pezzo]);
 			};
 			int32 Quale = INDEX_NONE;
 			for (int32 i = 0; i < 8; ++i)
@@ -219,9 +230,168 @@ namespace
 			{
 				ArmiPosPezzi[Quale] = FVector(FCString::Atof(*Argomenti[1]), FCString::Atof(*Argomenti[2]), FCString::Atof(*Argomenti[3]));
 				ArmiRotPezzi[Quale] = FRotator(FCString::Atof(*Argomenti[4]), FCString::Atof(*Argomenti[5]), FCString::Atof(*Argomenti[6]));
+				// (12/12) tre numeri in piu': la scala (x y z); senza, resta quella di prima
+				if (Argomenti.Num() >= 10)
+				{
+					ArmiScalaPezzi[Quale] = FVector(FMath::Clamp(FCString::Atof(*Argomenti[7]), 0.5f, 2.f), FMath::Clamp(FCString::Atof(*Argomenti[8]), 0.5f, 2.f),
+						FMath::Clamp(FCString::Atof(*Argomenti[9]), 0.5f, 2.f));
+				}
 				ArmiRimettiTutte(Mondo);
 			}
 			Scrivi(Quale);
+		}));
+
+	// --- (12/12, v0.2.9 voce 5) Valdorso.Corpo.Misura: le misure vere del busto, per il pettorale della chat 3D ------------
+	// Il pettorale di cuoio dell'11/12 e' fatto su un busto stimato (la chat 3D non ha il nostro corpo) ed e' risultato
+	// stretto. Questo comando misura i corpi veri, uno per testa (11 corpi diversi), nel sistema del pezzo pettorale
+	// (lo stesso origine e gli stessi assi del modello: x avanti, y di lato, z in alto; quello che calcola ArmiPresaCalcolata),
+	// alle quote della tabella "busto_cm" della chat 3D. Prende solo i punti della pelle che seguono le ossa del busto
+	// (spine, pelvis, clavicle: non braccia, collo, gambe). Usa il modello come e' stato importato: solo nell'editor.
+	// Scrive nel registro (Saved/Logs) una riga per corpo e la scala che servirebbe al pettorale di adesso.
+	const float ArmiBustoZ[9] = { -23.5f, -20.f, -16.f, -10.f, 0.f, 8.f, 14.f, 20.f, 23.5f };
+	const float ArmiBustoY[9] = { 14.8f, 14.6f, 13.8f, 13.2f, 14.5f, 16.0f, 16.5f, 15.5f, 13.5f };
+	const float ArmiBustoXf[9] = { 9.5f, 9.3f, 9.0f, 8.8f, 10.0f, 11.2f, 11.0f, 9.6f, 8.5f };
+	const float ArmiBustoXb[9] = { -9.5f, -9.2f, -8.6f, -8.2f, -9.0f, -10.0f, -10.5f, -10.0f, -9.2f };
+
+	/** Il modello del corpo ("Body") di una testa MetaHuman, dal suo Blueprint. */
+	USkeletalMesh* ArmiCorpoDellaTesta(UClass* Classe)
+	{
+		for (UClass* C = Classe; C; C = C->GetSuperClass())
+		{
+			const UBlueprintGeneratedClass* Bp = Cast<UBlueprintGeneratedClass>(C);
+			if (!Bp || !Bp->SimpleConstructionScript)
+			{
+				continue;
+			}
+			for (const USCS_Node* Nodo : Bp->SimpleConstructionScript->GetAllNodes())
+			{
+				const USkeletalMeshComponent* Pezzo = Nodo ? Cast<USkeletalMeshComponent>(Nodo->ComponentTemplate) : nullptr;
+				if (Pezzo && Nodo->GetVariableName() == TEXT("Body") && Pezzo->GetSkeletalMeshAsset())
+				{
+					return Pezzo->GetSkeletalMeshAsset();
+				}
+			}
+		}
+		return nullptr;
+	}
+
+	void ArmiMisuraCorpo(const FString& Chi, USkeletalMesh* Modello)
+	{
+#if WITH_EDITORONLY_DATA
+		FTransform Osso;
+		FTransform Presa;
+		const FSkeletalMeshModel* Importato = Modello ? Modello->GetImportedModel() : nullptr;
+		if (!Importato || Importato->LODModels.Num() == 0 || !ArmiOssoRiposo(Modello, ArmiOssiPezzi[1], Osso) || !ArmiPresaCalcolata(Modello, 1, Presa))
+		{
+			UE_LOG(LogValdorso, Display, TEXT("Valdorso.Corpo.Misura %s: non riesco a misurarlo (%s)"), *Chi, Modello ? *Modello->GetName() : TEXT("niente corpo"));
+			return;
+		}
+		const FTransform Pezzo = Presa * Osso;
+		const FReferenceSkeleton& Scheletro = Modello->GetRefSkeleton();
+		float Y[9], Xf[9], Xb[9];
+		int32 Punti[9];
+		for (int32 i = 0; i < 9; ++i)
+		{
+			Y[i] = 0.f;
+			Xf[i] = -1000.f;
+			Xb[i] = 1000.f;
+			Punti[i] = 0;
+		}
+		for (const FSkelMeshSection& Sezione : Importato->LODModels[0].Sections)
+		{
+			for (const FSoftSkinVertex& Punto : Sezione.SoftVertices)
+			{
+				// l'osso che lo tira di piu': solo il busto
+				int32 Migliore = 0;
+				for (int32 k = 1; k < MAX_TOTAL_INFLUENCES; ++k)
+				{
+					if (Punto.InfluenceWeights[k] > Punto.InfluenceWeights[Migliore])
+					{
+						Migliore = k;
+					}
+				}
+				const int32 Locale = Punto.InfluenceBones[Migliore];
+				if (!Sezione.BoneMap.IsValidIndex(Locale))
+				{
+					continue;
+				}
+				const FString NomeOsso = Scheletro.GetBoneName(Sezione.BoneMap[Locale]).ToString();
+				const bool bBusto = (NomeOsso.StartsWith(TEXT("spine")) || NomeOsso.StartsWith(TEXT("pelvis")) || NomeOsso.StartsWith(TEXT("clavicle")))
+					&& !NomeOsso.Contains(TEXT("thigh")) && !NomeOsso.Contains(TEXT("upperarm"));
+				if (!bBusto)
+				{
+					continue;
+				}
+				const FVector P = Pezzo.InverseTransformPosition(FVector(Punto.Position));
+				for (int32 i = 0; i < 9; ++i)
+				{
+					if (FMath::Abs(P.Z - ArmiBustoZ[i]) <= 1.5)
+					{
+						Y[i] = FMath::Max(Y[i], static_cast<float>(FMath::Abs(P.Y)));
+						Xf[i] = FMath::Max(Xf[i], static_cast<float>(P.X));
+						Xb[i] = FMath::Min(Xb[i], static_cast<float>(P.X));
+						++Punti[i];
+					}
+				}
+			}
+		}
+		// la scala che servirebbe al pettorale di adesso (fatto sul busto stimato, con 1,4 di gioco e 1,2 di cuoio)
+		FString Righe;
+		double SommaY = 0.0, SommaX = 0.0;
+		int32 Quote = 0;
+		for (int32 i = 0; i < 9; ++i)
+		{
+			if (Punti[i] == 0)
+			{
+				Righe += FString::Printf(TEXT(" | z %.1f: niente"), ArmiBustoZ[i]);
+				continue;
+			}
+			Righe += FString::Printf(TEXT(" | z %.1f: Y %.1f Xf %.1f Xb %.1f"), ArmiBustoZ[i], Y[i], Xf[i], Xb[i]);
+			SommaY += (Y[i] + 2.6) / (ArmiBustoY[i] + 2.6);
+			SommaX += (Xf[i] - Xb[i] + 5.2) / (ArmiBustoXf[i] - ArmiBustoXb[i] + 5.2);
+			++Quote;
+		}
+		UE_LOG(LogValdorso, Display, TEXT("Valdorso.Corpo.Misura %s (%s)%s"), *Chi, *Modello->GetName(), *Righe);
+		if (Quote > 0)
+		{
+			UE_LOG(LogValdorso, Display, TEXT("Valdorso.Corpo.Misura %s: al pettorale di cuoio servirebbe la scala x %.2f y %.2f (da mandare a Claude)"), *Chi,
+				SommaX / Quote, SommaY / Quote);
+		}
+#else
+		UE_LOG(LogValdorso, Display, TEXT("Valdorso.Corpo.Misura: funziona solo nell'editor."));
+#endif
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs ComandoCorpoMisura(
+		TEXT("Valdorso.Corpo.Misura"),
+		TEXT("Valdorso.Corpo.Misura: misura il busto vero di tutti i corpi (una testa, un corpo) e di quelli in gioco, nel sistema del pettorale, e scrive le misure nel registro (Saved/Logs) per la chat 3D. Solo nell'editor."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Argomenti, UWorld* Mondo)
+		{
+			const UValdorsoAspettoComponent* Serie = GetDefault<UValdorsoAspettoComponent>();
+			auto Misura = [](const TArray<TSoftClassPtr<AActor>>& Teste, const TCHAR* Sesso)
+			{
+				for (const TSoftClassPtr<AActor>& Testa : Teste)
+				{
+					UClass* Classe = Testa.LoadSynchronous();
+					const FString Nome = FString::Printf(TEXT("%s %s"), Sesso, Classe ? *Classe->GetName() : *Testa.ToString());
+					ArmiMisuraCorpo(Nome, Classe ? ArmiCorpoDellaTesta(Classe) : nullptr);
+				}
+			};
+			Misura(Serie->TesteUomo, TEXT("uomo"));
+			Misura(Serie->TesteDonna, TEXT("donna"));
+			// e i corpi di chi e' in gioco adesso
+			if (Mondo)
+			{
+				for (TActorIterator<ACharacter> It(Mondo); It; ++It)
+				{
+					const UValdorsoAspettoComponent* Aspetto = It->FindComponentByClass<UValdorsoAspettoComponent>();
+					USkeletalMeshComponent* Corpo = Aspetto ? Aspetto->GetCorpoVisibile() : nullptr;
+					if (Corpo && Corpo->GetSkeletalMeshAsset())
+					{
+						ArmiMisuraCorpo(FString::Printf(TEXT("in gioco %s"), *It->GetName()), Corpo->GetSkeletalMeshAsset());
+					}
+				}
+			}
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs ComandoArmaPresa(
@@ -329,7 +499,7 @@ namespace ValdorsoArmi
 	FTransform PresaArmatura(int32 Pezzo)
 	{
 		const int32 Quale = FMath::Clamp(Pezzo, 0, PezziArmatura - 1);
-		return FTransform(ArmiRotPezzi[Quale], ArmiPosPezzi[Quale]);
+		return FTransform(ArmiRotPezzi[Quale], ArmiPosPezzi[Quale], ArmiScalaPezzi[Quale]);
 	}
 
 	UAnimSequenceBase* AnimazioneColpo(FName IdArma, int32 Numero, float& OutIstante, float& OutVelocita)
@@ -592,6 +762,11 @@ void UValdorsoArmiComponent::Mostra()
 	{
 		Addosso[i] = PezzoArmatura(Addosso[i], i);
 	}
+	// (11/12) con l'elmo in testa i capelli si nascondono: passavano attraverso l'elmo (prova di Fra del 10/12)
+	if (UValdorsoAspettoComponent* Aspetto = GetOwner() ? GetOwner()->FindComponentByClass<UValdorsoAspettoComponent>() : nullptr)
+	{
+		Aspetto->CapelliSottoElmo(Addosso.IsValidIndex(0) && Addosso[0] && Addosso[0]->GetStaticMesh() != nullptr);
+	}
 }
 
 UStaticMeshComponent* UValdorsoArmiComponent::PezzoArmatura(UStaticMeshComponent* Attuale, int32 Quale)
@@ -639,7 +814,7 @@ UStaticMeshComponent* UValdorsoArmiComponent::PezzoArmatura(UStaticMeshComponent
 	Attuale->AttachToComponent(Corpo, FAttachmentTransformRules::SnapToTargetNotIncludingScale, ValdorsoArmi::OssoArmatura(Quale));
 	// (09/12) il posto lo calcola il gioco dallo scheletro; sopra, la correzione a occhio (prima lei, negli assi del pezzo)
 	FTransform Calcolata = FTransform::Identity;
-	if (!ArmiPresaCalcolata(Corpo, Quale, Calcolata))
+	if (!ArmiPresaCalcolata(Corpo->GetSkeletalMeshAsset(), Quale, Calcolata))
 	{
 		UE_LOG(LogValdorso, Warning, TEXT("Armature: al corpo che si vede mancano le ossa per %s."), *Nome);
 	}

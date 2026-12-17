@@ -91,7 +91,8 @@ def cerca(cartella, nome, classe):
 
 
 def importa_texture():
-    nomi = ["Pietra", "Intonaco", "Assi", "Trave", "Coppi", "Paglia", "Ciottoli", "Terra", "Roccia"]
+    # (12/12) le rovine antiche rifatte dalla chat 3D: pietra vecchia, pietra col muschio, il prato del tumulo
+    nomi = ["Pietra", "Intonaco", "Assi", "Trave", "Coppi", "Paglia", "Ciottoli", "Terra", "Roccia", "PietraAntica", "PietraMuschio", "Prato"]
     cartella = DEST + "/Texture"
     compiti = []
     for n in nomi:
@@ -226,7 +227,8 @@ def crea_materiali(tex):
     suolo = materiale_base("M_VillaggioSuolo", mascherato=True, predefinite=tex.get("Terra"))
     semplice = materiale_base("M_VillaggioColore", colore_vertici=True)
     mat = {}
-    ruvidi = {"Pietra": 0.9, "Intonaco": 0.92, "Assi": 0.8, "Trave": 0.75, "Coppi": 0.7, "Paglia": 0.95, "Roccia": 0.93}
+    ruvidi = {"Pietra": 0.9, "Intonaco": 0.92, "Assi": 0.8, "Trave": 0.75, "Coppi": 0.7, "Paglia": 0.95, "Roccia": 0.93,
+              "PietraAntica": 0.92, "PietraMuschio": 0.95, "Prato": 0.95}
     # (06/11, sera) la roccia della grotta più scura: al sole usciva quasi bianca (foto di Fra)
     tinte = {"Roccia": (0.55, 0.53, 0.50)}
     for n, r in ruvidi.items():

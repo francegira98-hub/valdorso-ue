@@ -1036,4 +1036,17 @@ void UValdorsoAspettoComponent::ApplicaPosizioneCapelli()
 	const bool bAbbassa = !bDonna && Acconciatura && *Acconciatura > 0;
 	const float Centimetri = bAbbassa ? AbbassaCapelliUomo : 0.f;
 	Capelli->SetRelativeLocation(CapelliPosizioneOriginale - FVector(0.f, 0.f, Centimetri));
+	// (11/12) con l'elmo in testa i capelli non si vedono (barba e sopracciglia si'); HiddenInGame e' a parte dalla
+	// visibilita' che usa MettiPelo ("rasato" = invisibile), cosi' togliendo l'elmo torna tutto com'era
+	Capelli->SetHiddenInGame(bElmoInTesta);
+}
+
+void UValdorsoAspettoComponent::CapelliSottoElmo(bool bElmo)
+{
+	if (bElmoInTesta == bElmo)
+	{
+		return;
+	}
+	bElmoInTesta = bElmo;
+	ApplicaPosizioneCapelli();
 }
