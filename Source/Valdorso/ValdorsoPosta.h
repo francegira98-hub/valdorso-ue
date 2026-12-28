@@ -22,6 +22,13 @@
 // (PrezzoFalsoLucio). Se spedisce "con l'anello falso", chi riceve vede la lettera come se l'avesse scritta l'altro:
 // il nome e il sigillo sono i suoi. Il server sa chi l'ha scritta davvero (registro eventi dello staff). Un anello falso
 // non e' mai perfetto: aprendo la lettera, a volte (SospettoPercento) si nota che il segno e' inciso male.
+// (28/12 notte, voce «Contratti, debiti e prestiti») I FOGLI: da Gemma si scrivono anche prestiti e accordi.
+// - Prestito: chi presta propone una somma (Lucio) e una scadenza (giorni); i soldi li tiene subito Gemma. Se l'altro
+//   accetta, li ritrova da Gemma e da quel momento ha un debito; restituisce da Gemma, anche a rate. Se rifiuta, o chi
+//   presta annulla prima, i soldi tornano a chi li aveva messi. Passata la scadenza il debito e' "scaduto" e si vede.
+// - Accordo: un testo con le due firme (i due sigilli), come prova di un patto fra due coloni.
+// - La CASSA di Gemma: tutti i soldi che spettano a qualcuno (prestiti accettati, rate, rimborsi) aspettano da lei;
+//   si ritirano da soli quando si apre la posta (anche per chi non era nella valle quando sono arrivati).
 // Dopo (le altre voci della 0.2.10): aprire di nascosto, le lettere al futuro,
 // contratti e prestiti, lo scrivano e il corriere come mestieri.
 
@@ -57,6 +64,58 @@ struct FValdorsoLetteraVista
 	/** (28/12) Com'e' fatto il sigillo ("cera verde, con la spiga e il nome di Marta"). */
 	UPROPERTY()
 	FString Sigillo;
+};
+
+/** (28/12 notte) Un foglio (prestito o accordo) come lo vede un colono. */
+USTRUCT()
+struct FValdorsoFoglioVista
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString Id;
+
+	/** 0 prestito, 1 accordo. */
+	UPROPERTY()
+	uint8 Tipo = 0;
+
+	/** Chi l'ha proposto (chi presta) e l'altro (chi riceve il prestito). */
+	UPROPERTY()
+	FString Da;
+
+	UPROPERTY()
+	FString A;
+
+	/** Vero se il colono che guarda e' Da. */
+	UPROPERTY()
+	bool bMio = false;
+
+	/** ValdorsoPosta::EStatoFoglio. */
+	UPROPERTY()
+	uint8 Stato = 0;
+
+	/** Prestito: quanto (Lucio), quanto e' gia' tornato, e la scadenza ("fra 3 giorni", "scaduto da 2 giorni"). */
+	UPROPERTY()
+	int32 Lucio = 0;
+
+	UPROPERTY()
+	int32 Restituito = 0;
+
+	UPROPERTY()
+	FString Scadenza;
+
+	UPROPERTY()
+	bool bScaduto = false;
+
+	/** Accordo: il testo. Per tutti e due: i sigilli ("cera verde, con la spiga e il nome di Marta"). */
+	UPROPERTY()
+	FString Testo;
+
+	UPROPERTY()
+	FString SigilloDa;
+
+	UPROPERTY()
+	FString SigilloA;
 };
 
 /** La posta di un colono. */
@@ -108,6 +167,10 @@ struct FValdorsoPostaVista
 
 	UPROPERTY()
 	FString PrezzoFalso;
+
+	/** (28/12 notte) I fogli (prestiti e accordi) del colono, dal piu' nuovo. */
+	UPROPERTY()
+	TArray<FValdorsoFoglioVista> Fogli;
 };
 
 /** Una lettera da leggere (viaggia dal server al PC di chi la riceve). */
@@ -162,6 +225,24 @@ struct FValdorsoLettera
 	FString Firma;
 };
 
+/** (28/12 notte) Un foglio nel registro. */
+struct FValdorsoFoglio
+{
+	FString Id;
+	uint8 Tipo = 0;
+	FString Da;
+	FString A;
+	uint8 Stato = 0;
+	int32 Lucio = 0;
+	int32 Restituito = 0;
+	int64 ScrittoUtc = 0;
+	int64 ScadenzaUtc = 0;
+	FString Testo;
+	/** Chi ha buttato la sua copia (quando l'hanno buttata tutti e due, il foglio sparisce). */
+	bool bButtatoDa = false;
+	bool bButtatoA = false;
+};
+
 /** (28/12) Il sigillo di un colono. */
 struct FValdorsoSigillo
 {
@@ -177,6 +258,9 @@ struct FValdorsoPostaRegistro
 	TMap<FString, FValdorsoSigillo> Sigilli;
 	/** (28/12 notte) Gli anelli falsi: chi (minuscolo) -> di chi e' il sigillo che copia (come sulla tessera). */
 	TMap<FString, FString> Falsi;
+	/** (28/12 notte) I prestiti e gli accordi, e la cassa di Gemma (nome in minuscolo -> Lucio da ritirare). */
+	TArray<FValdorsoFoglio> Fogli;
+	TMap<FString, int32> Cassa;
 };
 
 namespace ValdorsoPosta
@@ -230,6 +314,41 @@ namespace ValdorsoPosta
 	/** Spedisce con l'anello falso di Da (senza controlli: prima PercheNo). Falso se Da non ha un anello falso. */
 	VALDORSO_API bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso,
 		FString& OutId);
+
+	/** (28/12 notte) I fogli: tipi, stati e regole. */
+	enum EStatoFoglio : uint8 { FoglioProposto = 0, FoglioAttivo = 1, FoglioRifiutato = 2, FoglioSaldato = 3, FoglioAnnullato = 4 };
+	inline constexpr uint8 FoglioPrestito = 0;
+	inline constexpr uint8 FoglioAccordo = 1;
+	inline constexpr int32 PrestitoMassimoLucio = 2000;     // 100 Aureus
+	inline constexpr int32 GiorniMassimi = 30;
+	inline constexpr int32 FogliAperti = 6;                  // proposti o attivi, per colono
+	inline constexpr int32 AccordoLunghezza = 800;
+
+	/** Perche' Da non puo' proporre il foglio ad A (vuoto se puo'). Le monete le guarda chi chiama. */
+	VALDORSO_API FText PercheNoFoglio(const FValdorsoPostaRegistro& Registro, uint8 Tipo, const FString& Da, const FString& A,
+		bool bDestinatarioEsiste, int32 Lucio, int32 Giorni, const FString& Testo);
+	/** Propone il foglio (senza controlli: prima PercheNoFoglio). Per un prestito i soldi li ha gia' presi chi chiama. */
+	VALDORSO_API FString Proponi(FValdorsoPostaRegistro& Registro, uint8 Tipo, const FString& Da, const FString& A, int32 Lucio,
+		int32 Giorni, const FString& Testo, int64 Adesso);
+	/** Il foglio Id, se Nome e' una delle due parti (nullptr se no). */
+	VALDORSO_API FValdorsoFoglio* FoglioDi(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome);
+	/** A accetta (un prestito: i soldi vanno nella sua cassa). Falso se non tocca a lui. */
+	VALDORSO_API bool Accetta(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso);
+	/** A rifiuta, o Da annulla prima che l'altro accetti: un prestito torna nella cassa di Da. */
+	VALDORSO_API bool Rifiuta(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome);
+	VALDORSO_API bool Annulla(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome);
+	/** Quanto Nome deve ancora restituire sul prestito Id (0 se niente). */
+	VALDORSO_API int32 Debito(const FValdorsoFoglio& Foglio);
+	/** A restituisce Lucio (gia' presi da chi chiama; al massimo il debito): vanno nella cassa di Da. Torna quanto ha preso. */
+	VALDORSO_API int32 Restituisci(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int32 Lucio);
+	/** Nome butta la sua copia (non di un foglio aperto). */
+	VALDORSO_API bool ButtaCopia(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome);
+	/** La cassa: aggiungere, e ritirare tutto (torna quanto). */
+	VALDORSO_API void InCassa(FValdorsoPostaRegistro& Registro, const FString& Nome, int32 Lucio);
+	VALDORSO_API int32 Ritira(FValdorsoPostaRegistro& Registro, const FString& Nome);
+	/** Quanti fogli proposti o attivi ha Nome; e i prestiti scaduti in cui Nome deve dei soldi. */
+	VALDORSO_API int32 FogliApertiDi(const FValdorsoPostaRegistro& Registro, const FString& Nome);
+	VALDORSO_API bool Scaduto(const FValdorsoFoglio& Foglio, int64 Adesso);
 
 	/** Il testo come lo si spedisce: a capo normali, niente caratteri strani, al massimo RigheMassime righe e
 	 *  LunghezzaMassima lettere, senza spazi in cima e in fondo. */

@@ -50,6 +50,9 @@ private:
 	void RifaiElenco();
 	/** (28/12) Rifa' il pezzo del sigillo (com'e', e la scelta di colore e simbolo). */
 	void RifaiSigillo();
+	/** (28/12 notte) Rifa' l'elenco dei prestiti e degli accordi; e chiede al server (ServerFoglio). */
+	void RifaiFogli();
+	void ChiediFoglio(uint8 Azione, const FString& Id, const FString& A, int32 Numero, int32 Giorni, const FString& Testo);
 	TSharedRef<SWidget> RigaLettera(const FValdorsoLetteraVista& Lettera);
 	TSharedRef<SWidget> Pulsante(const TAttribute<FText>& Testo, TFunction<void()> Azione, TAttribute<bool> Abilitato = true);
 	void Chiedi(uint8 Azione, const FString& Id, const FString& A = FString(), const FString& Testo = FString());
@@ -72,6 +75,13 @@ private:
 	/** (28/12 notte) l'anello falso: a chi farlo copiare, e se la lettera parte con lui */
 	TSharedPtr<SEditableTextBox> CasellaFalso;
 	bool bUsaFalso = false;
+	/** (28/12 notte) la pagina dei prestiti e degli accordi */
+	TSharedPtr<SVerticalBox> ElencoFogli;
+	TSharedPtr<SEditableTextBox> CasellaFoglioA;
+	TSharedPtr<SEditableTextBox> CasellaLucio;
+	TSharedPtr<SEditableTextBox> CasellaGiorni;
+	TSharedPtr<SMultiLineEditableTextBox> CasellaAccordo;
+	bool bAccordo = false;
 	bool bSceltaSigillo = false;
 	uint8 SceltoColore = 0;
 	uint8 SceltoSimbolo = 0;

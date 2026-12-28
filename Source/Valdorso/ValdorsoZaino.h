@@ -208,6 +208,12 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerPosta(uint8 Azione, const FString& Id, const FString& A, const FString& Testo);
 
+	/** (28/12 notte) Prestiti e accordi da Gemma (ValdorsoPosta.h): 0 propone un prestito (A, Numero = Lucio, Giorni),
+	 *  1 propone un accordo (A, Testo), 2 firma (accetta) il foglio Id, 3 lo rifiuta, 4 lo annulla (chi l'ha proposto),
+	 *  5 restituisce Numero Lucio, 6 butta la propria copia. */
+	UFUNCTION(Server, Reliable)
+	void ServerFoglio(uint8 Azione, const FString& Id, const FString& A, int32 Numero, int32 Giorni, const FString& Testo);
+
 	/** (17/12) Una lettera da leggere, sulla pergamena della posta. */
 	UFUNCTION(Client, Reliable)
 	void ClientLettera(const FValdorsoLetteraAperta& Lettera);
@@ -266,6 +272,8 @@ private:
 	/** Server: (17/12) il nome di chi riceve una lettera come e' scritto sulla sua tessera (bEsiste falso se nella valle
 	 *  nessuno si chiama cosi'). */
 	FString DestinatarioVero(const FString& A, bool& bEsiste);
+	/** Server: (28/12 notte) i soldi che aspettano nella cassa di Gemma passano nello zaino. */
+	void RitiraCassa();
 	/** PC: (17/12) prova ad aprire la posta arrivata; se c'e' ancora il dialogo con Gemma riprova fra un attimo. */
 	void ProvaAdAprireLaPosta();
 	/** Server: un avviso breve in alto sullo schermo del giocatore. */
@@ -298,6 +306,9 @@ private:
 	/** Server: (17/12) quando guardare di nuovo se e' arrivata una lettera, e quante sigillate c'erano (-1: ancora mai). */
 	double ProssimaPosta = 0.0;
 	int32 PostaSigillate = -1;
+	/** Server: (28/12 notte) quanti fogli da firmare e quanti soldi in cassa c'erano l'ultima volta. */
+	int32 PostaFogli = -1;
+	int32 PostaCassa = -1;
 
 	/** Server: vero dopo Carica (c'è un personaggio con il suo file). */
 	bool bPersonaggio = false;

@@ -973,6 +973,48 @@ bool FValdorsoTestPosta::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a volte si nota, a volte no"), Notate > 20 && Notate < 120);
 	const FValdorsoPostaRegistro Sf = P::RegistroDaJson(P::RegistroInJson(S));
 	TestTrue(TEXT("anelli falsi e firme si salvano"), P::AnelloFalsoDi(Sf, TEXT("Bruno")) == TEXT("Marta") && Sf.Lettere.Last().Firma == TEXT("Marta"));
+
+	// (28/12 notte) prestiti e accordi
+	FValdorsoPostaRegistro G;
+	TestFalse(TEXT("con se stessi no"), P::PercheNoFoglio(G, P::FoglioPrestito, TEXT("Marta"), TEXT("marta"), true, 10, 7, FString()).IsEmpty());
+	TestFalse(TEXT("prestito di zero no"), P::PercheNoFoglio(G, P::FoglioPrestito, TEXT("Marta"), TEXT("Elsa"), true, 0, 7, FString()).IsEmpty());
+	TestFalse(TEXT("scadenza troppo lunga no"), P::PercheNoFoglio(G, P::FoglioPrestito, TEXT("Marta"), TEXT("Elsa"), true, 10, P::GiorniMassimi + 1, FString()).IsEmpty());
+	TestFalse(TEXT("accordo vuoto no"), P::PercheNoFoglio(G, P::FoglioAccordo, TEXT("Marta"), TEXT("Elsa"), true, 0, 0, FString()).IsEmpty());
+	TestTrue(TEXT("prestito giusto si'"), P::PercheNoFoglio(G, P::FoglioPrestito, TEXT("Marta"), TEXT("Elsa"), true, 40, 7, FString()).IsEmpty());
+	const FString Pr = P::Proponi(G, P::FoglioPrestito, TEXT("Marta"), TEXT("Elsa"), 40, 7, FString(), T);
+	TestFalse(TEXT("chi presta non firma al posto dell'altro"), P::Accetta(G, Pr, TEXT("Marta"), T));
+	TestFalse(TEXT("un estraneo non lo vede"), P::FoglioDi(G, Pr, TEXT("Bruno")) != nullptr);
+	TestTrue(TEXT("Elsa firma"), P::Accetta(G, Pr, TEXT("Elsa"), T));
+	TestEqual(TEXT("e i soldi sono nella sua cassa"), P::Ritira(G, TEXT("Elsa")), 40);
+	TestEqual(TEXT("ritirati una volta sola"), P::Ritira(G, TEXT("Elsa")), 0);
+	FValdorsoFoglio* Fp = P::FoglioDi(G, Pr, TEXT("Elsa"));
+	TestTrue(TEXT("il debito e' 40"), Fp && P::Debito(*Fp) == 40);
+	TestFalse(TEXT("non ancora scaduto"), Fp && P::Scaduto(*Fp, T + 86400));
+	TestTrue(TEXT("dopo 8 giorni si'"), Fp && P::Scaduto(*Fp, T + 8 * 86400));
+	TestFalse(TEXT("un prestito aperto non si butta"), P::ButtaCopia(G, Pr, TEXT("Elsa")));
+	TestEqual(TEXT("Elsa rende 15"), P::Restituisci(G, Pr, TEXT("Elsa"), 15), 15);
+	TestEqual(TEXT("Marta non 'restituisce' a se stessa"), P::Restituisci(G, Pr, TEXT("Marta"), 5), 0);
+	TestEqual(TEXT("al massimo il resto"), P::Restituisci(G, Pr, TEXT("Elsa"), 100), 25);
+	Fp = P::FoglioDi(G, Pr, TEXT("Elsa"));
+	TestTrue(TEXT("saldato"), Fp && Fp->Stato == P::FoglioSaldato);
+	TestEqual(TEXT("Marta ritrova i 40"), P::Ritira(G, TEXT("Marta")), 40);
+	// rifiutato: i soldi tornano a chi li aveva messi
+	const FString Pr2 = P::Proponi(G, P::FoglioPrestito, TEXT("Marta"), TEXT("Elsa"), 30, 3, FString(), T);
+	TestTrue(TEXT("Elsa rifiuta"), P::Rifiuta(G, Pr2, TEXT("Elsa")));
+	TestEqual(TEXT("i 30 tornano a Marta"), P::Ritira(G, TEXT("Marta")), 30);
+	// l'accordo
+	const FString Ac = P::Proponi(G, P::FoglioAccordo, TEXT("Marta"), TEXT("Bruno"), 0, 0, TEXT("Ti costruisco la stalla."), T);
+	TestTrue(TEXT("Bruno firma l'accordo"), P::Accetta(G, Ac, TEXT("Bruno"), T));
+	const FValdorsoPostaVista Vb = P::Vista(G, TEXT("Bruno"), T);
+	TestTrue(TEXT("Bruno lo vede, col testo"), Vb.Fogli.Num() == 1 && Vb.Fogli[0].Testo == TEXT("Ti costruisco la stalla.") && !Vb.Fogli[0].bMio);
+	TestEqual(TEXT("Marta vede i suoi tre fogli"), P::Vista(G, TEXT("Marta"), T).Fogli.Num(), 3);
+	TestTrue(TEXT("Bruno butta la sua copia"), P::ButtaCopia(G, Ac, TEXT("Bruno")));
+	TestEqual(TEXT("e non la vede piu'"), P::Vista(G, TEXT("Bruno"), T).Fogli.Num(), 0);
+	TestEqual(TEXT("Marta si'"), P::Vista(G, TEXT("Marta"), T).Fogli.Num(), 3);
+	P::InCassa(G, TEXT("Agnese"), 12);
+	const FValdorsoPostaRegistro Gr = P::RegistroDaJson(P::RegistroInJson(G));
+	TestTrue(TEXT("fogli e cassa si salvano"), Gr.Fogli.Num() == 3 && Gr.Cassa.FindRef(TEXT("agnese")) == 12 && Gr.Fogli[0].Restituito == 40);
+	TestEqual(TEXT("fogli aperti di Marta: nessuno"), P::FogliApertiDi(G, TEXT("Marta")), 0);
 	return true;
 }
 

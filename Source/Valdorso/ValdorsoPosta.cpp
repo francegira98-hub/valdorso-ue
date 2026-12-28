@@ -121,6 +121,221 @@ namespace ValdorsoPosta
 		return true;
 	}
 
+	// --- (28/12 notte) i fogli: prestiti e accordi ---------------------------------------------------------------
+
+	FText PercheNoFoglio(const FValdorsoPostaRegistro& Registro, uint8 Tipo, const FString& Da, const FString& A,
+		bool bDestinatarioEsiste, int32 Lucio, int32 Giorni, const FString& Testo)
+	{
+		if (Da.IsEmpty())
+		{
+			return LOCTEXT("FoglioSenzaNome", "Senza un nome sulla tessera non si firma niente.");
+		}
+		if (A.TrimStartAndEnd().IsEmpty())
+		{
+			return LOCTEXT("FoglioSenzaA", "Scrivi con chi: il nome come sulla sua tessera.");
+		}
+		if (!bDestinatarioEsiste)
+		{
+			return FText::Format(LOCTEXT("FoglioNessuno", "Nella valle nessuno si chiama {0}."), FText::FromString(A.TrimStartAndEnd()));
+		}
+		if (PostaStessoNome(Da, A))
+		{
+			return LOCTEXT("FoglioConSe", "Un patto con se stessi non serve a niente.");
+		}
+		if (Tipo == FoglioPrestito && (Lucio < 1 || Lucio > PrestitoMassimoLucio))
+		{
+			return FText::Format(LOCTEXT("FoglioQuanto", "Un prestito va da 1 a {0} Lucio."), FText::AsNumber(PrestitoMassimoLucio));
+		}
+		if (Tipo == FoglioPrestito && (Giorni < 1 || Giorni > GiorniMassimi))
+		{
+			return FText::Format(LOCTEXT("FoglioGiorni", "La scadenza va da 1 a {0} giorni."), FText::AsNumber(GiorniMassimi));
+		}
+		if (Tipo == FoglioAccordo && Testo.IsEmpty())
+		{
+			return LOCTEXT("FoglioVuoto", "Scrivi che cosa vi siete promessi.");
+		}
+		if (FogliApertiDi(Registro, Da) >= FogliAperti || FogliApertiDi(Registro, A) >= FogliAperti)
+		{
+			return FText::Format(LOCTEXT("FoglioTroppi", "Ognuno puo' avere al massimo {0} fogli aperti: prima chiudete quelli che ci sono."), FText::AsNumber(FogliAperti));
+		}
+		return FText::GetEmpty();
+	}
+
+	FString Proponi(FValdorsoPostaRegistro& Registro, uint8 Tipo, const FString& Da, const FString& A, int32 Lucio, int32 Giorni,
+		const FString& Testo, int64 Adesso)
+	{
+		FValdorsoFoglio& F = Registro.Fogli.AddDefaulted_GetRef();
+		F.Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		F.Tipo = Tipo == FoglioAccordo ? FoglioAccordo : FoglioPrestito;
+		F.Da = Da;
+		F.A = A.TrimStartAndEnd();
+		F.Stato = FoglioProposto;
+		F.ScrittoUtc = Adesso;
+		if (F.Tipo == FoglioPrestito)
+		{
+			F.Lucio = FMath::Clamp(Lucio, 1, PrestitoMassimoLucio);
+			F.ScadenzaUtc = Adesso + static_cast<int64>(FMath::Clamp(Giorni, 1, GiorniMassimi)) * 86400;
+		}
+		else
+		{
+			F.Testo = Pulisci(Testo).Left(AccordoLunghezza);
+		}
+		return F.Id;
+	}
+
+	FValdorsoFoglio* FoglioDi(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome)
+	{
+		for (FValdorsoFoglio& F : Registro.Fogli)
+		{
+			if (F.Id == Id)
+			{
+				return (PostaStessoNome(F.Da, Nome) || PostaStessoNome(F.A, Nome)) ? &F : nullptr;
+			}
+		}
+		return nullptr;
+	}
+
+	bool Accetta(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso)
+	{
+		FValdorsoFoglio* F = FoglioDi(Registro, Id, Nome);
+		if (!F || F->Stato != FoglioProposto || !PostaStessoNome(F->A, Nome))
+		{
+			return false;
+		}
+		F->Stato = FoglioAttivo;
+		if (F->Tipo == FoglioPrestito)
+		{
+			// la scadenza parte da quando si accetta
+			F->ScadenzaUtc = Adesso + FMath::Max<int64>(86400, F->ScadenzaUtc - F->ScrittoUtc);
+			InCassa(Registro, F->A, F->Lucio);
+		}
+		return true;
+	}
+
+	bool Rifiuta(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome)
+	{
+		FValdorsoFoglio* F = FoglioDi(Registro, Id, Nome);
+		if (!F || F->Stato != FoglioProposto || !PostaStessoNome(F->A, Nome))
+		{
+			return false;
+		}
+		F->Stato = FoglioRifiutato;
+		if (F->Tipo == FoglioPrestito)
+		{
+			InCassa(Registro, F->Da, F->Lucio);
+		}
+		return true;
+	}
+
+	bool Annulla(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome)
+	{
+		FValdorsoFoglio* F = FoglioDi(Registro, Id, Nome);
+		if (!F || F->Stato != FoglioProposto || !PostaStessoNome(F->Da, Nome))
+		{
+			return false;
+		}
+		F->Stato = FoglioAnnullato;
+		if (F->Tipo == FoglioPrestito)
+		{
+			InCassa(Registro, F->Da, F->Lucio);
+		}
+		return true;
+	}
+
+	int32 Debito(const FValdorsoFoglio& Foglio)
+	{
+		return (Foglio.Tipo == FoglioPrestito && Foglio.Stato == FoglioAttivo) ? FMath::Max(0, Foglio.Lucio - Foglio.Restituito) : 0;
+	}
+
+	int32 Restituisci(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int32 Lucio)
+	{
+		FValdorsoFoglio* F = FoglioDi(Registro, Id, Nome);
+		if (!F || !PostaStessoNome(F->A, Nome) || Lucio < 1)
+		{
+			return 0;
+		}
+		const int32 Quanto = FMath::Min(Lucio, Debito(*F));
+		if (Quanto <= 0)
+		{
+			return 0;
+		}
+		F->Restituito += Quanto;
+		InCassa(Registro, F->Da, Quanto);
+		if (Debito(*F) == 0)
+		{
+			F->Stato = FoglioSaldato;
+		}
+		return Quanto;
+	}
+
+	bool ButtaCopia(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome)
+	{
+		for (int32 i = 0; i < Registro.Fogli.Num(); ++i)
+		{
+			FValdorsoFoglio& F = Registro.Fogli[i];
+			if (F.Id != Id)
+			{
+				continue;
+			}
+			// un prestito aperto non si butta (ne' una proposta: quella si rifiuta o si annulla); un accordo firmato si'
+			const bool bAperto = F.Stato == FoglioProposto || (F.Tipo == FoglioPrestito && F.Stato == FoglioAttivo);
+			if (bAperto)
+			{
+				return false;
+			}
+			if (PostaStessoNome(F.Da, Nome))
+			{
+				F.bButtatoDa = true;
+			}
+			else if (PostaStessoNome(F.A, Nome))
+			{
+				F.bButtatoA = true;
+			}
+			else
+			{
+				return false;
+			}
+			if (F.bButtatoDa && F.bButtatoA)
+			{
+				Registro.Fogli.RemoveAt(i);
+			}
+			return true;
+		}
+		return false;
+	}
+
+	void InCassa(FValdorsoPostaRegistro& Registro, const FString& Nome, int32 Lucio)
+	{
+		const FString Chiave = Nome.TrimStartAndEnd().ToLower();
+		if (!Chiave.IsEmpty() && Lucio > 0)
+		{
+			Registro.Cassa.FindOrAdd(Chiave) += Lucio;
+		}
+	}
+
+	int32 Ritira(FValdorsoPostaRegistro& Registro, const FString& Nome)
+	{
+		int32 Quanto = 0;
+		Registro.Cassa.RemoveAndCopyValue(Nome.TrimStartAndEnd().ToLower(), Quanto);
+		return FMath::Max(0, Quanto);
+	}
+
+	int32 FogliApertiDi(const FValdorsoPostaRegistro& Registro, const FString& Nome)
+	{
+		int32 Quanti = 0;
+		for (const FValdorsoFoglio& F : Registro.Fogli)
+		{
+			const bool bAperto = F.Stato == FoglioProposto || (F.Tipo == FoglioPrestito && F.Stato == FoglioAttivo);
+			Quanti += (bAperto && (PostaStessoNome(F.Da, Nome) || PostaStessoNome(F.A, Nome))) ? 1 : 0;
+		}
+		return Quanti;
+	}
+
+	bool Scaduto(const FValdorsoFoglio& Foglio, int64 Adesso)
+	{
+		return Debito(Foglio) > 0 && Adesso > Foglio.ScadenzaUtc;
+	}
+
 	FString Pulisci(const FString& Testo)
 	{
 		FString Fuori;
@@ -337,6 +552,38 @@ namespace ValdorsoPosta
 		}
 		Fuori.AnelloFalso = AnelloFalsoDi(Registro, Nome);
 		Fuori.PrezzoFalso = ValdorsoMonete::Testo(PrezzoFalsoLucio, 0);
+		for (int32 i = Registro.Fogli.Num() - 1; i >= 0; --i)
+		{
+			const FValdorsoFoglio& F = Registro.Fogli[i];
+			const bool bDa = PostaStessoNome(F.Da, Nome);
+			const bool bA = !bDa && PostaStessoNome(F.A, Nome);
+			if ((!bDa && !bA) || (bDa && F.bButtatoDa) || (bA && F.bButtatoA))
+			{
+				continue;
+			}
+			FValdorsoFoglioVista& V = Fuori.Fogli.AddDefaulted_GetRef();
+			V.Id = F.Id;
+			V.Tipo = F.Tipo;
+			V.Da = F.Da;
+			V.A = F.A;
+			V.bMio = bDa;
+			V.Stato = F.Stato;
+			V.Lucio = F.Lucio;
+			V.Restituito = F.Restituito;
+			V.Testo = F.Testo;
+			V.bScaduto = Scaduto(F, Adesso);
+			if (F.Tipo == FoglioPrestito && F.Stato == FoglioAttivo)
+			{
+				const int64 Resto = F.ScadenzaUtc - Adesso;
+				V.Scadenza = Resto >= 0
+					? (Resto < 86400 ? FString(TEXT("entro oggi")) : FString::Printf(TEXT("fra %lld giorni"), Resto / 86400))
+					: FString::Printf(TEXT("scaduto %s"), *Quando(F.ScadenzaUtc, Adesso));
+			}
+			const FValdorsoSigillo* SDa = SigilloDi(Registro, F.Da);
+			const FValdorsoSigillo* SA = SigilloDi(Registro, F.A);
+			V.SigilloDa = DescriviSigillo(SDa ? SDa->Colore : 0, SDa ? SDa->Simbolo : SenzaSimbolo, F.Da);
+			V.SigilloA = DescriviSigillo(SA ? SA->Colore : 0, SA ? SA->Simbolo : SenzaSimbolo, F.A);
+		}
 		return Fuori;
 	}
 
@@ -398,7 +645,7 @@ namespace ValdorsoPosta
 			Sigilli.Add(MakeShared<FJsonValueObject>(Oggetto));
 		}
 		TSharedRef<FJsonObject> Tutto = MakeShared<FJsonObject>();
-		Tutto->SetNumberField(TEXT("versione"), 2);
+		Tutto->SetNumberField(TEXT("versione"), 3);
 		Tutto->SetArrayField(TEXT("lettere"), Righe);
 		Tutto->SetArrayField(TEXT("sigilli"), Sigilli);
 		TArray<TSharedPtr<FJsonValue>> Falsi;
@@ -410,6 +657,31 @@ namespace ValdorsoPosta
 			Falsi.Add(MakeShared<FJsonValueObject>(Oggetto));
 		}
 		Tutto->SetArrayField(TEXT("falsi"), Falsi);
+		TArray<TSharedPtr<FJsonValue>> Fogli;
+		for (const FValdorsoFoglio& F : Registro.Fogli)
+		{
+			TSharedRef<FJsonObject> Oggetto = MakeShared<FJsonObject>();
+			Oggetto->SetStringField(TEXT("id"), F.Id);
+			Oggetto->SetNumberField(TEXT("tipo"), F.Tipo);
+			Oggetto->SetStringField(TEXT("da"), F.Da);
+			Oggetto->SetStringField(TEXT("a"), F.A);
+			Oggetto->SetNumberField(TEXT("stato"), F.Stato);
+			Oggetto->SetNumberField(TEXT("lucio"), F.Lucio);
+			Oggetto->SetNumberField(TEXT("restituito"), F.Restituito);
+			Oggetto->SetStringField(TEXT("scritto"), LexToString(F.ScrittoUtc));
+			Oggetto->SetStringField(TEXT("scadenza"), LexToString(F.ScadenzaUtc));
+			Oggetto->SetStringField(TEXT("testo"), F.Testo);
+			Oggetto->SetBoolField(TEXT("buttato_da"), F.bButtatoDa);
+			Oggetto->SetBoolField(TEXT("buttato_a"), F.bButtatoA);
+			Fogli.Add(MakeShared<FJsonValueObject>(Oggetto));
+		}
+		Tutto->SetArrayField(TEXT("fogli"), Fogli);
+		TSharedRef<FJsonObject> Cassa = MakeShared<FJsonObject>();
+		for (const TPair<FString, int32>& C : Registro.Cassa)
+		{
+			Cassa->SetNumberField(C.Key, C.Value);
+		}
+		Tutto->SetObjectField(TEXT("cassa"), Cassa);
 		FString Testo;
 		const TSharedRef<TJsonWriter<>> Scrittore = TJsonWriterFactory<>::Create(&Testo);
 		FJsonSerializer::Serialize(Tutto, Scrittore);
@@ -461,6 +733,57 @@ namespace ValdorsoPosta
 				(*Oggetto)->TryGetStringField(TEXT("chi"), Chi);
 				(*Oggetto)->TryGetStringField(TEXT("copia"), Copia);
 				FaiAnelloFalso(Registro, Chi, Copia);
+			}
+		}
+		// (28/12 notte) i fogli e la cassa (dalla versione 3)
+		const TArray<TSharedPtr<FJsonValue>>* Fogli = nullptr;
+		if (Tutto->TryGetArrayField(TEXT("fogli"), Fogli) && Fogli)
+		{
+			for (const TSharedPtr<FJsonValue>& Valore : *Fogli)
+			{
+				const TSharedPtr<FJsonObject>* Oggetto = nullptr;
+				if (!Valore.IsValid() || !Valore->TryGetObject(Oggetto) || !Oggetto || !Oggetto->IsValid())
+				{
+					continue;
+				}
+				FValdorsoFoglio F;
+				int32 Tipo = 0, Stato = 0;
+				FString Scritto, Scadenza;
+				(*Oggetto)->TryGetStringField(TEXT("id"), F.Id);
+				(*Oggetto)->TryGetNumberField(TEXT("tipo"), Tipo);
+				(*Oggetto)->TryGetStringField(TEXT("da"), F.Da);
+				(*Oggetto)->TryGetStringField(TEXT("a"), F.A);
+				(*Oggetto)->TryGetNumberField(TEXT("stato"), Stato);
+				(*Oggetto)->TryGetNumberField(TEXT("lucio"), F.Lucio);
+				(*Oggetto)->TryGetNumberField(TEXT("restituito"), F.Restituito);
+				(*Oggetto)->TryGetStringField(TEXT("scritto"), Scritto);
+				(*Oggetto)->TryGetStringField(TEXT("scadenza"), Scadenza);
+				(*Oggetto)->TryGetStringField(TEXT("testo"), F.Testo);
+				(*Oggetto)->TryGetBoolField(TEXT("buttato_da"), F.bButtatoDa);
+				(*Oggetto)->TryGetBoolField(TEXT("buttato_a"), F.bButtatoA);
+				LexFromString(F.ScrittoUtc, *Scritto);
+				LexFromString(F.ScadenzaUtc, *Scadenza);
+				F.Tipo = Tipo == FoglioAccordo ? FoglioAccordo : FoglioPrestito;
+				F.Stato = static_cast<uint8>(FMath::Clamp(Stato, 0, static_cast<int32>(FoglioAnnullato)));
+				F.Lucio = FMath::Clamp(F.Lucio, 0, PrestitoMassimoLucio);
+				F.Restituito = FMath::Clamp(F.Restituito, 0, F.Lucio);
+				if (F.Id.IsEmpty() || F.Da.IsEmpty() || F.A.IsEmpty())
+				{
+					continue;
+				}
+				Registro.Fogli.Add(MoveTemp(F));
+			}
+		}
+		const TSharedPtr<FJsonObject>* Cassa = nullptr;
+		if (Tutto->TryGetObjectField(TEXT("cassa"), Cassa) && Cassa && Cassa->IsValid())
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& C : (*Cassa)->Values)
+			{
+				double Quanto = 0.0;
+				if (C.Value.IsValid() && C.Value->TryGetNumber(Quanto))
+				{
+					InCassa(Registro, C.Key, FMath::Clamp(static_cast<int32>(Quanto), 0, 1000000));
+				}
 			}
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Righe = nullptr;

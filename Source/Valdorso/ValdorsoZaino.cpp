@@ -296,6 +296,24 @@ void UValdorsoZainoComponent::TickComponent(float DeltaTime, ELevelTick TickType
 					Avvisa(LOCTEXT("PostaArrivata", "C'e' una lettera per te: la tiene Gemma, all'osteria di posta."), 5.f);
 				}
 				PostaSigillate = Sigillate;
+				// (28/12 notte) un foglio da firmare, o soldi che aspettano nella cassa di Gemma
+				int32 DaFirmare = 0;
+				for (const FValdorsoFoglio& F : Posta.Fogli)
+				{
+					DaFirmare += (F.Stato == ValdorsoPosta::FoglioProposto && F.A.Equals(Tessera.Nome, ESearchCase::IgnoreCase)) ? 1 : 0;
+				}
+				if (DaFirmare > FMath::Max(PostaFogli, 0))
+				{
+					Avvisa(LOCTEXT("FoglioArrivato", "Da Gemma c'e' un foglio che aspetta la tua firma."), 5.f);
+				}
+				PostaFogli = DaFirmare;
+				const int32* InCassa = Posta.Cassa.Find(Tessera.Nome.ToLower());
+				const int32 Ora_Cassa = InCassa ? *InCassa : 0;
+				if (Ora_Cassa > FMath::Max(PostaCassa, 0))
+				{
+					Avvisa(LOCTEXT("CassaArrivata", "Gemma ha dei soldi per te: passa dalla posta."), 5.f);
+				}
+				PostaCassa = Ora_Cassa;
 			}
 		}
 		if (bDaSalvare && Adesso >= SalvaDopo)
@@ -761,7 +779,138 @@ void UValdorsoZainoComponent::ApriPosta()
 		return;
 	}
 	TesseraDiProva();
+	RitiraCassa();
 	ClientPosta(ValdorsoPosta::Vista(ValdorsoPosta::Registro(Mondo), Tessera.Nome, FDateTime::UtcNow().ToUnixTimestamp()), true);
+}
+
+void UValdorsoZainoComponent::RitiraCassa()
+{
+	UWorld* Mondo = GetWorld();
+	if (!Mondo || Tessera.Nome.IsEmpty())
+	{
+		return;
+	}
+	const int32 Quanto = ValdorsoPosta::Ritira(ValdorsoPosta::Registro(Mondo), Tessera.Nome);
+	if (Quanto <= 0)
+	{
+		return;
+	}
+	ValdorsoMonete::Aggiungi(Zaino.Monete, Zaino.Ghiande, Quanto, 0);
+	Cambiato();
+	ValdorsoPosta::Salva(Mondo);
+	PostaCassa = 0;
+	Avvisa(FText::Format(LOCTEXT("Ritirato", "Gemma apre la cassa e ti conta {0} che ti spettano."), FText::FromString(ValdorsoMonete::Testo(Quanto, 0))), 5.f);
+}
+
+void UValdorsoZainoComponent::ServerFoglio_Implementation(uint8 Azione, const FString& Id, const FString& A, int32 Numero, int32 Giorni, const FString& Testo)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	UWorld* Mondo = GetWorld();
+	if (!Corpo || !Mondo || Azione > 6 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::AccordoLunghezza * 2 || TroppeRichieste())
+	{
+		return;
+	}
+	const UValdorsoPericoliComponent* Pericoli = UValdorsoPericoliComponent::Di(Corpo);
+	if (Pericoli && Pericoli->Caduto())
+	{
+		return;
+	}
+	if (!ValdorsoPosta::AllaPosta(Corpo))
+	{
+		Avvisa(LOCTEXT("LontanoFogli", "Sei troppo lontano da Gemma."), 2.5f);
+		return;
+	}
+	TesseraDiProva();
+	const FString Io = Tessera.Nome;
+	if (Io.IsEmpty())
+	{
+		return;
+	}
+	const int64 Ora = FDateTime::UtcNow().ToUnixTimestamp();
+	FValdorsoPostaRegistro& Registro = ValdorsoPosta::Registro(Mondo);
+	bool bCambiato = false;
+	if (Azione <= 1)
+	{
+		const uint8 Tipo = Azione == 0 ? ValdorsoPosta::FoglioPrestito : ValdorsoPosta::FoglioAccordo;
+		bool bEsiste = false;
+		const FString Vero = DestinatarioVero(A, bEsiste);
+		const FString Pulito = ValdorsoPosta::Pulisci(Testo).Left(ValdorsoPosta::AccordoLunghezza);
+		const FText Perche = ValdorsoPosta::PercheNoFoglio(Registro, Tipo, Io, Vero, bEsiste, Numero, Giorni, Pulito);
+		if (!Perche.IsEmpty())
+		{
+			Avvisa(Perche, 4.f);
+		}
+		else if (Tipo == ValdorsoPosta::FoglioPrestito && !ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, Numero, 0))
+		{
+			Avvisa(FText::Format(LOCTEXT("PrestitoNonBastano", "Per prestare {0} devi averli: Gemma li tiene finche' l'altro non firma."),
+				FText::FromString(ValdorsoMonete::Testo(Numero, 0))), 4.f);
+		}
+		else
+		{
+			if (Tipo == ValdorsoPosta::FoglioPrestito)
+			{
+				ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, Numero, 0);
+				Cambiato();
+			}
+			const FString NuovoId = ValdorsoPosta::Proponi(Registro, Tipo, Io, Vero, Numero, Giorni, Pulito, Ora);
+			bCambiato = true;
+			ValdorsoRegistroEventi::Annota(Tipo == ValdorsoPosta::FoglioPrestito ? TEXT("PrestitoProposto") : TEXT("AccordoProposto"), Corpo, nullptr,
+				Corpo->GetActorLocation(), FString::Printf(TEXT("%s a %s, %d Lucio, %d giorni (%s)"), *Io, *Vero, Numero, Giorni, *NuovoId));
+			Avvisa(Tipo == ValdorsoPosta::FoglioPrestito
+				? FText::Format(LOCTEXT("PrestitoProposto", "Gemma mette i soldi nella cassa e scrive il foglio: {0} lo trovera' da lei, da firmare."), FText::FromString(Vero))
+				: FText::Format(LOCTEXT("AccordoProposto", "Gemma ripone il foglio: {0} lo trovera' da lei, da firmare."), FText::FromString(Vero)), 5.f);
+		}
+	}
+	else if (Azione == 2)
+	{
+		bCambiato = ValdorsoPosta::Accetta(Registro, Id, Io, Ora);
+		if (bCambiato)
+		{
+			ValdorsoRegistroEventi::Annota(TEXT("FoglioFirmato"), Corpo, nullptr, Corpo->GetActorLocation(), FString::Printf(TEXT("%s firma %s"), *Io, *Id));
+			Avvisa(LOCTEXT("Firmato", "Imprimi il tuo sigillo accanto all'altro: il foglio e' firmato."), 4.f);
+		}
+	}
+	else if (Azione == 3 || Azione == 4)
+	{
+		bCambiato = Azione == 3 ? ValdorsoPosta::Rifiuta(Registro, Id, Io) : ValdorsoPosta::Annulla(Registro, Id, Io);
+		if (bCambiato)
+		{
+			ValdorsoRegistroEventi::Annota(Azione == 3 ? TEXT("FoglioRifiutato") : TEXT("FoglioAnnullato"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("%s %s"), *Io, *Id));
+		}
+	}
+	else if (Azione == 5)
+	{
+		FValdorsoFoglio* F = ValdorsoPosta::FoglioDi(Registro, Id, Io);
+		const int32 Quanto = F ? FMath::Min(Numero, ValdorsoPosta::Debito(*F)) : 0;
+		if (Quanto < 1)
+		{
+			return;
+		}
+		if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, Quanto, 0))
+		{
+			Avvisa(FText::Format(LOCTEXT("RataNonBasta", "Non hai {0}."), FText::FromString(ValdorsoMonete::Testo(Quanto, 0))), 3.f);
+		}
+		else if (ValdorsoPosta::Restituisci(Registro, Id, Io, Quanto) == Quanto)
+		{
+			ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, Quanto, 0);
+			Cambiato();
+			bCambiato = true;
+			ValdorsoRegistroEventi::Annota(TEXT("Rata"), Corpo, nullptr, Corpo->GetActorLocation(), FString::Printf(TEXT("%s restituisce %d Lucio (%s)"), *Io, Quanto, *Id));
+			Avvisa(FText::Format(LOCTEXT("RataData", "Gemma mette {0} nella cassa, per {1}."), FText::FromString(ValdorsoMonete::Testo(Quanto, 0)), FText::FromString(F->Da)), 4.f);
+		}
+	}
+	else
+	{
+		bCambiato = ValdorsoPosta::ButtaCopia(Registro, Id, Io);
+	}
+	if (bCambiato)
+	{
+		ValdorsoPosta::Salva(Mondo);
+	}
+	RitiraCassa();
+	ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
 }
 
 void UValdorsoZainoComponent::ClientPosta_Implementation(const FValdorsoPostaVista& Vista, bool bApri)

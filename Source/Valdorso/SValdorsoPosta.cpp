@@ -6,6 +6,7 @@
 #include "ValdorsoPlayerController.h"
 #include "ValdorsoTemaUI.h"
 #include "ValdorsoZaino.h"
+#include "ValdorsoMonete.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/GameViewportClient.h"
@@ -68,10 +69,31 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 		.AutoHeight()
 		.Padding(FMargin(0.f, 0.f, 0.f, 4.f))
 		[
-			SNew(STextBlock)
-			.Text(LOCTEXT("PerTe", "Le lettere per te"))
-			.Font(Caratteri->Titolo(16.f, TEXT("Bold")))
-			.ColorAndOpacity(ValdorsoTema::Rubrica())
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("PerTe", "Le lettere per te"))
+				.Font(Caratteri->Titolo(16.f, TEXT("Bold")))
+				.ColorAndOpacity(ValdorsoTema::Rubrica())
+			]
+			// (28/12 notte) i prestiti e gli accordi
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			[
+				Pulsante(TAttribute<FText>::CreateLambda([this]()
+				{
+					return FText::Format(LOCTEXT("VaiFogli", "Prestiti e accordi ({0})"), FText::AsNumber(Vista.Fogli.Num()));
+				}), [this]()
+				{
+					if (Pagine.IsValid())
+					{
+						Pagine->SetActiveWidgetIndex(2);
+					}
+				})
+			]
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
@@ -266,6 +288,175 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 			]
 		];
 
+	// (28/12 notte) la terza pagina: prestiti e accordi
+	TSharedRef<SWidget> PaginaFogli = SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("FogliTitolo", "Prestiti e accordi"))
+				.Font(Caratteri->Titolo(16.f, TEXT("Bold")))
+				.ColorAndOpacity(ValdorsoTema::Rubrica())
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			[
+				Pulsante(LOCTEXT("TornaPosta", "Torna alla posta"), [this]() { TornaAllElenco(); })
+			]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 2.f, 0.f, 6.f))
+		[
+			Scritta(LOCTEXT("FogliSpiega", "Gemma tiene i soldi dei prestiti finche' l'altro firma, e quelli che vi spettano li trovate da lei: si ritirano da soli aprendo la posta."),
+				14.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			SNew(SBox)
+			.MaxDesiredHeight(300.f)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					SAssignNew(ElencoFogli, SVerticalBox)
+				]
+			]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 14.f, 0.f, 4.f))
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("NuovoFoglio", "Un foglio nuovo"))
+				.Font(Caratteri->Titolo(16.f, TEXT("Bold")))
+				.ColorAndOpacity(ValdorsoTema::Rubrica())
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			[
+				Pulsante(TAttribute<FText>::CreateLambda([this]()
+				{
+					return bAccordo ? LOCTEXT("TipoAccordo", "[Accordo] / Prestito") : LOCTEXT("TipoPrestito", "Accordo / [Prestito]");
+				}), [this]() { bAccordo = !bAccordo; })
+			]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(0.f, 0.f, 8.f, 0.f))
+			[
+				Scritta(LOCTEXT("ConChi", "Con:"), 16.f, TEXT("SemiBold"), ValdorsoTema::Inchiostro())
+			]
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			[
+				SAssignNew(CasellaFoglioA, SEditableTextBox)
+				.HintText(LOCTEXT("ConChiHint", "il nome come sulla sua tessera"))
+				.Font(Caratteri->Testo(16.f, TEXT("Regular")))
+				.BackgroundColor(FSlateColor(ValdorsoTema::Hex(TEXT("F1E6C8"))))
+				.ForegroundColor(FSlateColor(ValdorsoTema::Inchiostro()))
+			]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 6.f, 0.f, 0.f))
+		[
+			SNew(SBox)
+			.Visibility_Lambda([this]() { return bAccordo ? EVisibility::Collapsed : EVisibility::Visible; })
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(FMargin(0.f, 0.f, 8.f, 0.f))
+				[
+					Scritta(LOCTEXT("Quanti", "Presto (Lucio):"), 15.f, TEXT("Regular"), ValdorsoTema::Inchiostro())
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SBox)
+					.WidthOverride(110.f)
+					[
+						SAssignNew(CasellaLucio, SEditableTextBox)
+						.HintText(LOCTEXT("QuantiHint", "20 = 1 Aureus"))
+						.Font(Caratteri->Testo(15.f, TEXT("Regular")))
+					]
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(FMargin(16.f, 0.f, 8.f, 0.f))
+				[
+					Scritta(LOCTEXT("Giorni", "da rendere entro (giorni):"), 15.f, TEXT("Regular"), ValdorsoTema::Inchiostro())
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SBox)
+					.WidthOverride(70.f)
+					[
+						SAssignNew(CasellaGiorni, SEditableTextBox)
+						.Text(FText::FromString(TEXT("7")))
+						.Font(Caratteri->Testo(15.f, TEXT("Regular")))
+					]
+				]
+			]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 6.f, 0.f, 0.f))
+		[
+			SNew(SBox)
+			.Visibility_Lambda([this]() { return bAccordo ? EVisibility::Visible : EVisibility::Collapsed; })
+			.HeightOverride(110.f)
+			[
+				SAssignNew(CasellaAccordo, SMultiLineEditableTextBox)
+				.HintText(LOCTEXT("AccordoHint", "Io, Marta, costruisco la stalla di Bruno entro dieci giorni; Bruno mi da' 3 Aureus a stalla finita."))
+				.Font(Caratteri->Testo(15.f, TEXT("Regular")))
+				.BackgroundColor(FSlateColor(ValdorsoTema::Hex(TEXT("F1E6C8"))))
+				.ForegroundColor(FSlateColor(ValdorsoTema::Inchiostro()))
+				.AutoWrapText(true)
+			]
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.HAlign(HAlign_Right)
+		.Padding(FMargin(0.f, 6.f, 0.f, 0.f))
+		[
+			Pulsante(LOCTEXT("Proponi", "Scrivi il foglio e lascialo a Gemma"), [this]()
+			{
+				const FString A = CasellaFoglioA.IsValid() ? CasellaFoglioA->GetText().ToString().TrimStartAndEnd().Left(60) : FString();
+				int32 Lucio = 0, Giorni = 7;
+				if (CasellaLucio.IsValid())
+				{
+					LexFromString(Lucio, *CasellaLucio->GetText().ToString().TrimStartAndEnd());
+				}
+				if (CasellaGiorni.IsValid())
+				{
+					LexFromString(Giorni, *CasellaGiorni->GetText().ToString().TrimStartAndEnd());
+				}
+				const FString Testo = CasellaAccordo.IsValid() ? ValdorsoPosta::Pulisci(CasellaAccordo->GetText().ToString()).Left(ValdorsoPosta::AccordoLunghezza) : FString();
+				ChiediFoglio(bAccordo ? 1 : 0, FString(), A, Lucio, Giorni, bAccordo ? Testo : FString());
+			})
+		];
+
 	ChildSlot
 	[
 		SNew(SBorder)
@@ -305,6 +496,7 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 						SAssignNew(Pagine, SWidgetSwitcher)
 						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[PaginaPosta]]
 						+ SWidgetSwitcher::Slot()[PaginaLettera]
+						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[PaginaFogli]]
 					]
 					+ SVerticalBox::Slot()
 					.AutoHeight()
@@ -319,6 +511,153 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 	];
 	RifaiElenco();
 	RifaiSigillo();
+	RifaiFogli();
+}
+
+void SValdorsoPosta::ChiediFoglio(uint8 Azione, const FString& Id, const FString& A, int32 Numero, int32 Giorni, const FString& Testo)
+{
+	if (UValdorsoZainoComponent* Il = Zaino.Get())
+	{
+		Il->ServerFoglio(Azione, Id, A, Numero, Giorni, Testo);
+	}
+}
+
+void SValdorsoPosta::RifaiFogli()
+{
+	if (!ElencoFogli.IsValid())
+	{
+		return;
+	}
+	ElencoFogli->ClearChildren();
+	if (Vista.Fogli.Num() == 0)
+	{
+		ElencoFogli->AddSlot().AutoHeight()
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("NessunFoglio", "Nessun foglio: non devi niente a nessuno, e nessuno a te."))
+			.Font(Caratteri->Testo(15.f, TEXT("Italic")))
+			.ColorAndOpacity(ValdorsoTema::InchiostroTenue())
+			.AutoWrapText(true)
+		];
+		return;
+	}
+	for (const FValdorsoFoglioVista& F : Vista.Fogli)
+	{
+		const FString Id = F.Id;
+		const FText Soldi = FText::FromString(ValdorsoMonete::Testo(F.Lucio, 0));
+		const FText Resto = FText::FromString(ValdorsoMonete::Testo(FMath::Max(0, F.Lucio - F.Restituito), 0));
+		const FText Da = FText::FromString(F.Da);
+		const FText A = FText::FromString(F.A);
+		FText Riga;
+		const bool bPrestito = F.Tipo == ValdorsoPosta::FoglioPrestito;
+		switch (F.Stato)
+		{
+		case ValdorsoPosta::FoglioProposto:
+			Riga = bPrestito
+				? (F.bMio ? FText::Format(LOCTEXT("PPropMio", "Prestito di {0} a {1}: aspetta la sua firma (i soldi li tiene Gemma)."), Soldi, A)
+					: FText::Format(LOCTEXT("PPropSuo", "{0} ti presta {1}. Se firmi, li ritrovi da Gemma e li dovrai restituire."), Da, Soldi))
+				: (F.bMio ? FText::Format(LOCTEXT("APropMio", "Accordo con {0}: aspetta la sua firma."), A)
+					: FText::Format(LOCTEXT("APropSuo", "{0} ti propone un accordo:"), Da));
+			break;
+		case ValdorsoPosta::FoglioAttivo:
+			Riga = bPrestito
+				? (F.bMio ? FText::Format(LOCTEXT("PAttMio", "{0} ti deve {1} (su {2}), {3}."), A, Resto, Soldi, FText::FromString(F.Scadenza))
+					: FText::Format(LOCTEXT("PAttSuo", "Devi a {0} {1} (su {2}), {3}."), Da, Resto, Soldi, FText::FromString(F.Scadenza)))
+				: FText::Format(LOCTEXT("AAtt", "Accordo fra {0} e {1}, firmato: {2}; {3}."), Da, A, FText::FromString(F.SigilloDa), FText::FromString(F.SigilloA));
+			break;
+		case ValdorsoPosta::FoglioSaldato:
+			Riga = FText::Format(LOCTEXT("PSaldato", "Prestito di {0} fra {1} e {2}: saldato."), Soldi, Da, A);
+			break;
+		case ValdorsoPosta::FoglioRifiutato:
+			Riga = FText::Format(bPrestito ? LOCTEXT("PRifiutato", "Prestito di {0} fra {1} e {2}: rifiutato.") : LOCTEXT("ARifiutato", "Accordo fra {1} e {2}: rifiutato."), Soldi, Da, A);
+			break;
+		default:
+			Riga = FText::Format(bPrestito ? LOCTEXT("PAnnullato", "Prestito di {0} fra {1} e {2}: annullato.") : LOCTEXT("AAnnullato", "Accordo fra {1} e {2}: annullato."), Soldi, Da, A);
+			break;
+		}
+		TSharedRef<SHorizontalBox> Bottoni = SNew(SHorizontalBox);
+		auto Bottone = [this, &Bottoni](const FText& Testo, TFunction<void()> Azione)
+		{
+			Bottoni->AddSlot().AutoWidth().Padding(FMargin(6.f, 0.f, 0.f, 0.f))[Pulsante(Testo, MoveTemp(Azione))];
+		};
+		if (F.Stato == ValdorsoPosta::FoglioProposto)
+		{
+			if (F.bMio)
+			{
+				Bottone(LOCTEXT("Annulla", "Annulla"), [this, Id]() { ChiediFoglio(4, Id, FString(), 0, 0, FString()); });
+			}
+			else
+			{
+				Bottone(LOCTEXT("Firma", "Firma"), [this, Id]() { ChiediFoglio(2, Id, FString(), 0, 0, FString()); });
+				Bottone(LOCTEXT("Rifiuta", "Rifiuta"), [this, Id]() { ChiediFoglio(3, Id, FString(), 0, 0, FString()); });
+			}
+		}
+		else if (F.Stato == ValdorsoPosta::FoglioAttivo && bPrestito)
+		{
+			if (!F.bMio)
+			{
+				TSharedPtr<SEditableTextBox> Rata;
+				Bottoni->AddSlot().AutoWidth().Padding(FMargin(6.f, 0.f, 0.f, 0.f))
+				[
+					SNew(SBox)
+					.WidthOverride(80.f)
+					[
+						SAssignNew(Rata, SEditableTextBox)
+						.Text(FText::AsNumber(FMath::Max(0, F.Lucio - F.Restituito), &FNumberFormattingOptions::DefaultNoGrouping()))
+						.Font(Caratteri->Testo(14.f, TEXT("Regular")))
+					]
+				];
+				Bottone(LOCTEXT("Restituisci", "Restituisci (Lucio)"), [this, Id, Rata]()
+				{
+					int32 Quanto = 0;
+					if (Rata.IsValid())
+					{
+						LexFromString(Quanto, *Rata->GetText().ToString().TrimStartAndEnd());
+					}
+					if (Quanto > 0)
+					{
+						ChiediFoglio(5, Id, FString(), Quanto, 0, FString());
+					}
+				});
+			}
+		}
+		else
+		{
+			Bottone(LOCTEXT("ButtaCopia", "Butta la tua copia"), [this, Id]() { ChiediFoglio(6, Id, FString(), 0, 0, FString()); });
+		}
+		TSharedRef<SVerticalBox> Corpo = SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(Riga)
+				.Font(Caratteri->Testo(15.f, F.Stato == ValdorsoPosta::FoglioProposto && !F.bMio ? TEXT("SemiBold") : TEXT("Regular")))
+				.ColorAndOpacity(F.bScaduto ? ValdorsoTema::Rubrica() : ValdorsoTema::Inchiostro())
+				.AutoWrapText(true)
+			];
+		if (!F.Testo.IsEmpty())
+		{
+			Corpo->AddSlot().AutoHeight().Padding(FMargin(10.f, 3.f, 0.f, 0.f))
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(TEXT("«") + F.Testo + TEXT("»")))
+				.Font(Caratteri->Testo(15.f, TEXT("Italic")))
+				.ColorAndOpacity(ValdorsoTema::Inchiostro())
+				.AutoWrapText(true)
+			];
+		}
+		ElencoFogli->AddSlot().AutoHeight().Padding(FMargin(0.f, 3.f))
+		[
+			SNew(SBorder)
+			.BorderImage(&Riquadro)
+			.Padding(FMargin(12.f, 6.f))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Corpo]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Bottoni]
+			]
+		];
+	}
 }
 
 TSharedRef<SWidget> SValdorsoPosta::Pulsante(const TAttribute<FText>& Testo, TFunction<void()> Azione, TAttribute<bool> Abilitato)
@@ -488,6 +827,7 @@ void SValdorsoPosta::Aggiorna(const FValdorsoPostaVista& Nuova)
 	SpeditaFino = 0.0;
 	RifaiElenco();
 	RifaiSigillo();
+	RifaiFogli();
 }
 
 void SValdorsoPosta::RifaiSigillo()
@@ -632,7 +972,7 @@ FReply SValdorsoPosta::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& I
 	if (Tasto == EKeys::Escape || Tasto == EKeys::Gamepad_FaceButton_Right)
 	{
 		// dalla lettera si torna alla posta; dalla posta si chiude
-		if (Pagine.IsValid() && Pagine->GetActiveWidgetIndex() == 1)
+		if (Pagine.IsValid() && Pagine->GetActiveWidgetIndex() != 0)
 		{
 			TornaAllElenco();
 		}
