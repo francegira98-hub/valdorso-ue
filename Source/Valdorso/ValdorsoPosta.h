@@ -29,6 +29,9 @@
 // - Accordo: un testo con le due firme (i due sigilli), come prova di un patto fra due coloni.
 // - La CASSA di Gemma: tutti i soldi che spettano a qualcuno (prestiti accettati, rate, rimborsi) aspettano da lei;
 //   si ritirano da soli quando si apre la posta (anche per chi non era nella valle quando sono arrivati).
+// (29/12, voce «Lettere al futuro») Una lettera puo' partire per il futuro: Gemma la tiene chiusa nella cassetta e la
+// consegna fra un giorno, una settimana, un mese o un anno. Chi la riceve non sa che sta arrivando (il corriere non
+// la conta); chi la scrive ne puo' avere al massimo FuturoMassime in attesa.
 // Dopo (le altre voci della 0.2.10): aprire di nascosto, le lettere al futuro,
 // contratti e prestiti, lo scrivano e il corriere come mestieri.
 
@@ -139,6 +142,10 @@ struct FValdorsoPostaVista
 	UPROPERTY()
 	int32 InViaggioTue = 0;
 
+	/** (29/12) Quante lettere del colono aspettano il futuro nella cassetta di Gemma. */
+	UPROPERTY()
+	int32 FuturoTue = 0;
+
 	/** Quanto costa spedire ("5 ghiande"). */
 	UPROPERTY()
 	FString Prezzo;
@@ -221,6 +228,8 @@ struct FValdorsoLettera
 	/** (28/12) Il sigillo con cui e' partita: colore della cera e simbolo (SenzaSimbolo = solo il nome). */
 	uint8 Colore = 0;
 	uint8 Simbolo = 255;
+	/** (29/12) Lettera al futuro (non conta fra quelle per strada). */
+	bool bFuturo = false;
 	/** (28/12 notte) Sigillata con un anello falso: chi riceve la vede firmata da Firma (Da resta chi l'ha scritta). */
 	FString Firma;
 };
@@ -313,7 +322,7 @@ namespace ValdorsoPosta
 	VALDORSO_API bool SiNota(const FValdorsoLettera& Lettera);
 	/** Spedisce con l'anello falso di Da (senza controlli: prima PercheNo). Falso se Da non ha un anello falso. */
 	VALDORSO_API bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso,
-		FString& OutId);
+		FString& OutId, int32 Giorni = 0);
 
 	/** (28/12 notte) I fogli: tipi, stati e regole. */
 	enum EStatoFoglio : uint8 { FoglioProposto = 0, FoglioAttivo = 1, FoglioRifiutato = 2, FoglioSaldato = 3, FoglioAnnullato = 4 };
@@ -357,12 +366,21 @@ namespace ValdorsoPosta
 	/** Perche' Da non puo' scrivere ad A adesso (vuoto se puo'). Il testo gia' pulito. bDestinatarioEsiste: c'e' un
 	 *  colono con quel nome. Le monete le guarda chi chiama. */
 	VALDORSO_API FText PercheNo(const FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo,
-		bool bDestinatarioEsiste, int64 Adesso);
+		bool bDestinatarioEsiste, int64 Adesso, int32 Giorni = 0);
+
+	/** (29/12) Le lettere al futuro: fra quanti giorni si puo' consegnare (0 = col corriere, subito), e quante in attesa. */
+	inline constexpr int32 GiorniFuturo[] = { 0, 1, 7, 30, 365 };
+	inline constexpr int32 NumeroGiorniFuturo = 5;
+	inline constexpr int32 FuturoMassime = 3;
+	/** Vero se Giorni e' una delle scelte di GiorniFuturo. */
+	VALDORSO_API bool GiorniValidi(int32 Giorni);
+	/** Quante lettere al futuro di Nome aspettano ancora. */
+	VALDORSO_API int32 FuturoDa(const FValdorsoPostaRegistro& Registro, const FString& Nome, int64 Adesso);
 
 	/** Spedisce (senza controlli: prima PercheNo). Il testo viene pulito. OutId: il numero della lettera. La lettera
 	 *  parte con il sigillo di Da, se se n'e' fatto uno. */
 	VALDORSO_API bool Scrivi(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso,
-		FString& OutId);
+		FString& OutId, int32 Giorni = 0);
 
 	/** Le lettere arrivate per Nome (gli indici nel registro), dalla piu' nuova. */
 	VALDORSO_API TArray<int32> Arrivate(const FValdorsoPostaRegistro& Registro, const FString& Nome, int64 Adesso);

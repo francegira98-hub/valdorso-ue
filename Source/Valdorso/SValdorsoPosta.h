@@ -75,6 +75,8 @@ private:
 	/** (28/12 notte) l'anello falso: a chi farlo copiare, e se la lettera parte con lui */
 	TSharedPtr<SEditableTextBox> CasellaFalso;
 	bool bUsaFalso = false;
+	/** (29/12) quando consegnarla: indice in ValdorsoPosta::GiorniFuturo (0 = col corriere) */
+	int32 SceltaFuturo = 0;
 	/** (28/12 notte) la pagina dei prestiti e degli accordi */
 	TSharedPtr<SVerticalBox> ElencoFogli;
 	TSharedPtr<SEditableTextBox> CasellaFoglioA;

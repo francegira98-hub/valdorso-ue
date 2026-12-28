@@ -190,6 +190,19 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 					return FText::Format(LOCTEXT("Conta", "{0} lettere su {1}"), FText::AsNumber(Scritto.Len()), FText::AsNumber(ValdorsoPosta::LunghezzaMassima));
 				}), 14.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
 			]
+			// (29/12) quando: col corriere, o al futuro
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(0.f, 0.f, 8.f, 0.f))
+			[
+				Pulsante(TAttribute<FText>::CreateLambda([this]()
+				{
+					static const FText Quando[] = { LOCTEXT("F0", "Consegna: col corriere"), LOCTEXT("F1", "Consegna: fra un giorno"),
+						LOCTEXT("F7", "Consegna: fra una settimana"), LOCTEXT("F30", "Consegna: fra un mese"), LOCTEXT("F365", "Consegna: fra un anno") };
+					return Quando[FMath::Clamp(SceltaFuturo, 0, ValdorsoPosta::NumeroGiorniFuturo - 1)];
+				}), [this]() { SceltaFuturo = (SceltaFuturo + 1) % ValdorsoPosta::NumeroGiorniFuturo; })
+			]
 			// (28/12 notte) con l'anello falso? (solo se se n'e' fatto fare uno)
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
@@ -694,7 +707,13 @@ void SValdorsoPosta::Spedisci()
 	const FString Testo = ValdorsoPosta::Pulisci(Scritto);
 	// anche vuota si manda: il server dice cosa manca (l'avviso in alto). Fino alla risposta non si rimanda.
 	SpeditaFino = FSlateApplication::Get().GetCurrentTime() + 3.0;
-	Chiedi(PostaScrivi, bUsaFalso && !Vista.AnelloFalso.IsEmpty() ? FString(TEXT("falso")) : FString(), A, Testo);
+	FString Modo = bUsaFalso && !Vista.AnelloFalso.IsEmpty() ? FString(TEXT("falso")) : FString();
+	const int32 Giorni = ValdorsoPosta::GiorniFuturo[FMath::Clamp(SceltaFuturo, 0, ValdorsoPosta::NumeroGiorniFuturo - 1)];
+	if (Giorni > 0)
+	{
+		Modo += FString::Printf(TEXT(";g=%d"), Giorni);
+	}
+	Chiedi(PostaScrivi, Modo, A, Testo);
 }
 
 void SValdorsoPosta::TornaAllElenco()
@@ -798,6 +817,11 @@ void SValdorsoPosta::RifaiElenco()
 		const FText Tue = FText::Format(LOCTEXT("TuePerStrada", "Tue lettere ancora per strada: {0}."), FText::AsNumber(Vista.InViaggioTue));
 		Sotto = Sotto.IsEmpty() ? Tue : FText::Format(LOCTEXT("DueRighe", "{0} {1}"), Sotto, Tue);
 	}
+	if (Vista.FuturoTue > 0)
+	{
+		const FText Futuro = FText::Format(LOCTEXT("TueFuturo", "Gemma tiene {0} tue lettere per il futuro."), FText::AsNumber(Vista.FuturoTue));
+		Sotto = Sotto.IsEmpty() ? Futuro : FText::Format(LOCTEXT("DueRighe", "{0} {1}"), Sotto, Futuro);
+	}
 	if (!Sotto.IsEmpty())
 	{
 		Elenco->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f))
@@ -817,6 +841,7 @@ void SValdorsoPosta::Aggiorna(const FValdorsoPostaVista& Nuova)
 	if (Nuova.bSpedita)
 	{
 		bUsaFalso = false;
+		SceltaFuturo = 0;
 		// la lettera e' partita: il foglio torna bianco (il nome resta, per scrivergli ancora)
 		Scritto.Reset();
 		if (CasellaTesto.IsValid())

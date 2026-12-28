@@ -105,10 +105,11 @@ namespace ValdorsoPosta
 		return static_cast<int32>(H % 100u) < SospettoPercento;
 	}
 
-	bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso, FString& OutId)
+	bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso, FString& OutId,
+		int32 Giorni)
 	{
 		const FString Vittima = AnelloFalsoDi(Registro, Da);
-		if (Vittima.IsEmpty() || !Scrivi(Registro, Da, A, Testo, Adesso, OutId))
+		if (Vittima.IsEmpty() || !Scrivi(Registro, Da, A, Testo, Adesso, OutId, Giorni))
 		{
 			return false;
 		}
@@ -377,9 +378,39 @@ namespace ValdorsoPosta
 		return Fuori.TrimStartAndEnd();
 	}
 
-	FText PercheNo(const FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo,
-		bool bDestinatarioEsiste, int64 Adesso)
+	bool GiorniValidi(int32 Giorni)
 	{
+		for (const int32 G : GiorniFuturo)
+		{
+			if (G == Giorni)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	int32 FuturoDa(const FValdorsoPostaRegistro& Registro, const FString& Nome, int64 Adesso)
+	{
+		int32 Quante = 0;
+		for (const FValdorsoLettera& L : Registro.Lettere)
+		{
+			Quante += (L.bFuturo && L.ArrivaUtc > Adesso && PostaStessoNome(L.Da, Nome)) ? 1 : 0;
+		}
+		return Quante;
+	}
+
+	FText PercheNo(const FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo,
+		bool bDestinatarioEsiste, int64 Adesso, int32 Giorni)
+	{
+		if (!GiorniValidi(Giorni))
+		{
+			return LOCTEXT("GiorniStrani", "Gemma non sa quando consegnarla.");
+		}
+		if (Giorni > 0 && FuturoDa(Registro, Da, Adesso) >= FuturoMassime)
+		{
+			return FText::Format(LOCTEXT("TroppeFuturo", "Gemma tiene gia' {0} tue lettere per il futuro: la cassetta non e' infinita."), FText::AsNumber(FuturoMassime));
+		}
 		if (Da.IsEmpty())
 		{
 			return LOCTEXT("SenzaNome", "Senza un nome sulla tessera non si spedisce niente.");
@@ -396,7 +427,7 @@ namespace ValdorsoPosta
 		{
 			return FText::Format(LOCTEXT("NessunoCosi", "Nella valle nessuno si chiama {0}: scrivi il nome come sulla sua tessera."), FText::FromString(A.TrimStartAndEnd()));
 		}
-		if (InViaggioDa(Registro, Da, Adesso) >= InViaggioMassime)
+		if (Giorni == 0 && InViaggioDa(Registro, Da, Adesso) >= InViaggioMassime)
 		{
 			return FText::Format(LOCTEXT("TroppeInViaggio", "Hai gia' {0} lettere per strada: aspetta che il corriere ne consegni qualcuna."), FText::AsNumber(InViaggioMassime));
 		}
@@ -407,7 +438,8 @@ namespace ValdorsoPosta
 		return FText::GetEmpty();
 	}
 
-	bool Scrivi(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso, FString& OutId)
+	bool Scrivi(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso, FString& OutId,
+		int32 Giorni)
 	{
 		const FString Pulito = Pulisci(Testo);
 		if (Da.IsEmpty() || A.TrimStartAndEnd().IsEmpty() || Pulito.IsEmpty())
@@ -420,7 +452,8 @@ namespace ValdorsoPosta
 		Nuova.A = A.TrimStartAndEnd();
 		Nuova.Testo = Pulito;
 		Nuova.ScrittaUtc = Adesso;
-		Nuova.ArrivaUtc = Adesso + SecondiViaggio;
+		Nuova.bFuturo = Giorni > 0 && GiorniValidi(Giorni);
+		Nuova.ArrivaUtc = Adesso + (Nuova.bFuturo ? static_cast<int64>(Giorni) * 86400 : SecondiViaggio);
 		Nuova.bAperta = false;
 		if (const FValdorsoSigillo* Suo = SigilloDi(Registro, Da))
 		{
@@ -457,7 +490,7 @@ namespace ValdorsoPosta
 		int32 Quante = 0;
 		for (const FValdorsoLettera& L : Registro.Lettere)
 		{
-			Quante += (L.ArrivaUtc > Adesso && PostaStessoNome(L.A, Nome)) ? 1 : 0;
+			Quante += (!L.bFuturo && L.ArrivaUtc > Adesso && PostaStessoNome(L.A, Nome)) ? 1 : 0;
 		}
 		return Quante;
 	}
@@ -467,7 +500,7 @@ namespace ValdorsoPosta
 		int32 Quante = 0;
 		for (const FValdorsoLettera& L : Registro.Lettere)
 		{
-			Quante += (L.ArrivaUtc > Adesso && PostaStessoNome(L.Da, Nome)) ? 1 : 0;
+			Quante += (!L.bFuturo && L.ArrivaUtc > Adesso && PostaStessoNome(L.Da, Nome)) ? 1 : 0;
 		}
 		return Quante;
 	}
@@ -538,6 +571,7 @@ namespace ValdorsoPosta
 		}
 		Fuori.InViaggioPerTe = InViaggioPer(Registro, Nome, Adesso);
 		Fuori.InViaggioTue = InViaggioDa(Registro, Nome, Adesso);
+		Fuori.FuturoTue = FuturoDa(Registro, Nome, Adesso);
 		Fuori.Prezzo = ValdorsoMonete::Testo(0, PrezzoGhiande);
 		if (const FValdorsoSigillo* Suo = SigilloDi(Registro, Nome))
 		{
@@ -632,6 +666,10 @@ namespace ValdorsoPosta
 			if (!L.Firma.IsEmpty())
 			{
 				Oggetto->SetStringField(TEXT("firma"), L.Firma);
+			}
+			if (L.bFuturo)
+			{
+				Oggetto->SetBoolField(TEXT("futuro"), true);
 			}
 			Righe.Add(MakeShared<FJsonValueObject>(Oggetto));
 		}
@@ -813,6 +851,7 @@ namespace ValdorsoPosta
 			L.Colore = static_cast<uint8>(FMath::Clamp(Colore, 0, NumeroColori - 1));
 			L.Simbolo = (Simbolo >= 0 && Simbolo < NumeroSimboli) ? static_cast<uint8>(Simbolo) : SenzaSimbolo;
 			(*Oggetto)->TryGetStringField(TEXT("firma"), L.Firma);
+			(*Oggetto)->TryGetBoolField(TEXT("futuro"), L.bFuturo);
 			LexFromString(L.ScrittaUtc, *Scritta);
 			LexFromString(L.ArrivaUtc, *Arriva);
 			// le stesse regole di quando si scrive: niente righe storte

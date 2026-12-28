@@ -1032,7 +1032,19 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		bool bEsiste = false;
 		const FString Vero = DestinatarioVero(A, bEsiste);
 		const FString Pulito = ValdorsoPosta::Pulisci(Testo);
-		const FText Perche = ValdorsoPosta::PercheNo(Registro, Io, Vero, Pulito, bEsiste, Ora);
+		// Id dice come parte: "falso" (con l'anello falso) e/o "g=N" (29/12: al futuro, fra N giorni), separati da ';'
+		TArray<FString> Modi;
+		Id.ParseIntoArray(Modi, TEXT(";"), true);
+		const bool bFalsa = Modi.Contains(TEXT("falso"));
+		int32 Giorni = 0;
+		for (const FString& Modo : Modi)
+		{
+			if (Modo.StartsWith(TEXT("g=")))
+			{
+				LexFromString(Giorni, *Modo.Mid(2));
+			}
+		}
+		const FText Perche = ValdorsoPosta::PercheNo(Registro, Io, Vero, Pulito, bEsiste, Ora, Giorni);
 		if (!Perche.IsEmpty())
 		{
 			Avvisa(Perche, 4.f);
@@ -1046,8 +1058,7 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 			ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
 			return;
 		}
-		// (28/12 notte) Id = "falso": la lettera parte con l'anello falso (chi riceve la vede firmata dall'altro)
-		const bool bFalsa = Id == TEXT("falso");
+		// (28/12 notte) con l'anello falso: chi riceve la vede firmata dall'altro
 		const FString Vittima = bFalsa ? ValdorsoPosta::AnelloFalsoDi(Registro, Io) : FString();
 		if (bFalsa && Vittima.IsEmpty())
 		{
@@ -1055,7 +1066,8 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 			return;
 		}
 		FString NuovoId;
-		if (!(bFalsa ? ValdorsoPosta::ScriviFalsa(Registro, Io, Vero, Pulito, Ora, NuovoId) : ValdorsoPosta::Scrivi(Registro, Io, Vero, Pulito, Ora, NuovoId)))
+		if (!(bFalsa ? ValdorsoPosta::ScriviFalsa(Registro, Io, Vero, Pulito, Ora, NuovoId, Giorni)
+			: ValdorsoPosta::Scrivi(Registro, Io, Vero, Pulito, Ora, NuovoId, Giorni)))
 		{
 			return;
 		}
@@ -1064,10 +1076,14 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		ValdorsoPosta::Salva(Mondo);
 		// per lo staff: chi scrive a chi (il testo resta nel registro della posta)
 		ValdorsoRegistroEventi::Annota(bFalsa ? TEXT("LetteraFalsa") : TEXT("Lettera"), Corpo, nullptr, Corpo->GetActorLocation(),
-			bFalsa ? FString::Printf(TEXT("%s a %s FIRMATA %s (anello falso), %d lettere (%s)"), *Io, *Vero, *Vittima, Pulito.Len(), *NuovoId)
-				: FString::Printf(TEXT("%s a %s, %d lettere (%s)"), *Io, *Vero, Pulito.Len(), *NuovoId));
-		Avvisa(FText::Format(LOCTEXT("Spedita", "Gemma sigilla la lettera con il tuo nome e la mette nella sacca del corriere: arriva a {0} fra una decina di minuti."),
-			FText::FromString(Vero)), 5.f);
+			(bFalsa ? FString::Printf(TEXT("%s a %s FIRMATA %s (anello falso), %d lettere (%s)"), *Io, *Vero, *Vittima, Pulito.Len(), *NuovoId)
+				: FString::Printf(TEXT("%s a %s, %d lettere (%s)"), *Io, *Vero, Pulito.Len(), *NuovoId))
+				+ (Giorni > 0 ? FString::Printf(TEXT(", al futuro fra %d giorni"), Giorni) : FString()));
+		Avvisa(Giorni > 0
+			? FText::Format(LOCTEXT("SpeditaFuturo", "Gemma chiude la lettera in fondo alla cassetta: la dara' a {0} fra {1} giorni, non un giorno prima."),
+				FText::FromString(Vero), FText::AsNumber(Giorni))
+			: FText::Format(LOCTEXT("Spedita", "Gemma sigilla la lettera con il tuo nome e la mette nella sacca del corriere: arriva a {0} fra una decina di minuti."),
+				FText::FromString(Vero)), 5.f);
 		bSpedita = true;
 	}
 	else if (Azione == 1)

@@ -1015,6 +1015,23 @@ bool FValdorsoTestPosta::RunTest(const FString& Parameters)
 	const FValdorsoPostaRegistro Gr = P::RegistroDaJson(P::RegistroInJson(G));
 	TestTrue(TEXT("fogli e cassa si salvano"), Gr.Fogli.Num() == 3 && Gr.Cassa.FindRef(TEXT("agnese")) == 12 && Gr.Fogli[0].Restituito == 40);
 	TestEqual(TEXT("fogli aperti di Marta: nessuno"), P::FogliApertiDi(G, TEXT("Marta")), 0);
+
+	// (29/12) lettere al futuro
+	FValdorsoPostaRegistro Fu;
+	TestFalse(TEXT("giorni che non si possono scegliere"), P::PercheNo(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("ciao"), true, T, 3).IsEmpty());
+	FString IdF;
+	TestTrue(TEXT("una lettera fra una settimana"), P::Scrivi(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("Buon anno, Elsa."), T, IdF, 7));
+	TestEqual(TEXT("non e' arrivata dopo un giorno"), P::Arrivate(Fu, TEXT("Elsa"), T + 86400).Num(), 0);
+	TestEqual(TEXT("e il corriere non la conta"), P::InViaggioPer(Fu, TEXT("Elsa"), T + 86400), 0);
+	TestEqual(TEXT("non occupa i posti per strada di Marta"), P::InViaggioDa(Fu, TEXT("Marta"), T + 86400), 0);
+	TestEqual(TEXT("ma Marta sa che c'e'"), P::FuturoDa(Fu, TEXT("Marta"), T + 86400), 1);
+	TestEqual(TEXT("dopo sette giorni arriva"), P::Arrivate(Fu, TEXT("Elsa"), T + 7 * 86400).Num(), 1);
+	P::Scrivi(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("due"), T, IdF, 30);
+	P::Scrivi(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("tre"), T, IdF, 365);
+	TestFalse(TEXT("al massimo tre per il futuro"), P::PercheNo(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("quattro"), true, T, 1).IsEmpty());
+	TestTrue(TEXT("ma col corriere si' "), P::PercheNo(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("subito"), true, T, 0).IsEmpty());
+	const FValdorsoPostaRegistro Fr = P::RegistroDaJson(P::RegistroInJson(Fu));
+	TestTrue(TEXT("si salva che e' al futuro"), Fr.Lettere.Num() == 3 && Fr.Lettere[0].bFuturo && Fr.Lettere[2].ArrivaUtc == T + 365 * 86400);
 	return true;
 }
 
