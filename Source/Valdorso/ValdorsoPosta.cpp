@@ -68,6 +68,59 @@ namespace ValdorsoPosta
 			: FString::Printf(TEXT("cera %s, con %s e il nome di %s"), *NomeColore(Colore), *Segno, *Nome);
 	}
 
+	FString AnelloFalsoDi(const FValdorsoPostaRegistro& Registro, const FString& Nome)
+	{
+		const FString* Di = Registro.Falsi.Find(Nome.TrimStartAndEnd().ToLower());
+		return Di ? *Di : FString();
+	}
+
+	bool FaiAnelloFalso(FValdorsoPostaRegistro& Registro, const FString& Chi, const FString& Vittima)
+	{
+		const FString Chiave = Chi.TrimStartAndEnd().ToLower();
+		const FString Altro = Vittima.TrimStartAndEnd();
+		if (Chiave.IsEmpty() || Altro.IsEmpty() || Altro.ToLower() == Chiave)
+		{
+			return false;
+		}
+		Registro.Falsi.Add(Chiave, Altro);
+		return true;
+	}
+
+	const FString& NomeVisto(const FValdorsoLettera& Lettera)
+	{
+		return Lettera.Firma.IsEmpty() ? Lettera.Da : Lettera.Firma;
+	}
+
+	bool SiNota(const FValdorsoLettera& Lettera)
+	{
+		if (Lettera.Firma.IsEmpty())
+		{
+			return false;
+		}
+		// un numero da 0 a 99 che dipende solo dalla lettera (mescolato: gli Id vicini non danno numeri vicini)
+		uint32 H = GetTypeHash(Lettera.Id);
+		H ^= H >> 13;
+		H *= 0x5bd1e995u;
+		H ^= H >> 15;
+		return static_cast<int32>(H % 100u) < SospettoPercento;
+	}
+
+	bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso, FString& OutId)
+	{
+		const FString Vittima = AnelloFalsoDi(Registro, Da);
+		if (Vittima.IsEmpty() || !Scrivi(Registro, Da, A, Testo, Adesso, OutId))
+		{
+			return false;
+		}
+		FValdorsoLettera& L = Registro.Lettere.Last();
+		L.Firma = Vittima;
+		// la copia del sigillo dell'altro (se non ne ha uno suo, la cera rossa di Gemma con il suo nome)
+		const FValdorsoSigillo* Suo = SigilloDi(Registro, Vittima);
+		L.Colore = Suo ? Suo->Colore : 0;
+		L.Simbolo = Suo ? Suo->Simbolo : SenzaSimbolo;
+		return true;
+	}
+
 	FString Pulisci(const FString& Testo)
 	{
 		FString Fuori;
@@ -225,12 +278,13 @@ namespace ValdorsoPosta
 		}
 		Out = FValdorsoLetteraAperta();
 		Out.Id = L->Id;
-		Out.Da = L->Da;
+		Out.Da = NomeVisto(*L);
 		Out.A = L->A;
 		Out.Testo = L->Testo;
 		Out.Quando = Quando(L->ScrittaUtc, Adesso);
 		Out.bSigilloRottoAdesso = !L->bAperta;
-		Out.Sigillo = DescriviSigillo(L->Colore, L->Simbolo, L->Da);
+		Out.Sigillo = DescriviSigillo(L->Colore, L->Simbolo, NomeVisto(*L));
+		Out.bSospetta = SiNota(*L);
 		L->bAperta = true;
 		return true;
 	}
@@ -262,10 +316,10 @@ namespace ValdorsoPosta
 			const FValdorsoLettera& L = Registro.Lettere[i];
 			FValdorsoLetteraVista& Riga = Fuori.Lettere.AddDefaulted_GetRef();
 			Riga.Id = L.Id;
-			Riga.Da = L.Da;
+			Riga.Da = NomeVisto(L);
 			Riga.Quando = Quando(L.ArrivaUtc, Adesso);
 			Riga.bAperta = L.bAperta;
-			Riga.Sigillo = DescriviSigillo(L.Colore, L.Simbolo, L.Da);
+			Riga.Sigillo = DescriviSigillo(L.Colore, L.Simbolo, NomeVisto(L));
 		}
 		Fuori.InViaggioPerTe = InViaggioPer(Registro, Nome, Adesso);
 		Fuori.InViaggioTue = InViaggioDa(Registro, Nome, Adesso);
@@ -281,6 +335,8 @@ namespace ValdorsoPosta
 		{
 			Fuori.PrezzoSigillo = TEXT("gratis");
 		}
+		Fuori.AnelloFalso = AnelloFalsoDi(Registro, Nome);
+		Fuori.PrezzoFalso = ValdorsoMonete::Testo(PrezzoFalsoLucio, 0);
 		return Fuori;
 	}
 
@@ -326,6 +382,10 @@ namespace ValdorsoPosta
 			Oggetto->SetBoolField(TEXT("aperta"), L.bAperta);
 			Oggetto->SetNumberField(TEXT("colore"), L.Colore);
 			Oggetto->SetNumberField(TEXT("simbolo"), L.Simbolo);
+			if (!L.Firma.IsEmpty())
+			{
+				Oggetto->SetStringField(TEXT("firma"), L.Firma);
+			}
 			Righe.Add(MakeShared<FJsonValueObject>(Oggetto));
 		}
 		TArray<TSharedPtr<FJsonValue>> Sigilli;
@@ -341,6 +401,15 @@ namespace ValdorsoPosta
 		Tutto->SetNumberField(TEXT("versione"), 2);
 		Tutto->SetArrayField(TEXT("lettere"), Righe);
 		Tutto->SetArrayField(TEXT("sigilli"), Sigilli);
+		TArray<TSharedPtr<FJsonValue>> Falsi;
+		for (const TPair<FString, FString>& F : Registro.Falsi)
+		{
+			TSharedRef<FJsonObject> Oggetto = MakeShared<FJsonObject>();
+			Oggetto->SetStringField(TEXT("chi"), F.Key);
+			Oggetto->SetStringField(TEXT("copia"), F.Value);
+			Falsi.Add(MakeShared<FJsonValueObject>(Oggetto));
+		}
+		Tutto->SetArrayField(TEXT("falsi"), Falsi);
 		FString Testo;
 		const TSharedRef<TJsonWriter<>> Scrittore = TJsonWriterFactory<>::Create(&Testo);
 		FJsonSerializer::Serialize(Tutto, Scrittore);
@@ -378,6 +447,22 @@ namespace ValdorsoPosta
 				}
 			}
 		}
+		const TArray<TSharedPtr<FJsonValue>>* Falsi = nullptr;
+		if (Tutto->TryGetArrayField(TEXT("falsi"), Falsi) && Falsi)
+		{
+			for (const TSharedPtr<FJsonValue>& Valore : *Falsi)
+			{
+				const TSharedPtr<FJsonObject>* Oggetto = nullptr;
+				if (!Valore.IsValid() || !Valore->TryGetObject(Oggetto) || !Oggetto || !Oggetto->IsValid())
+				{
+					continue;
+				}
+				FString Chi, Copia;
+				(*Oggetto)->TryGetStringField(TEXT("chi"), Chi);
+				(*Oggetto)->TryGetStringField(TEXT("copia"), Copia);
+				FaiAnelloFalso(Registro, Chi, Copia);
+			}
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Righe = nullptr;
 		if (!Tutto->TryGetArrayField(TEXT("lettere"), Righe) || !Righe)
 		{
@@ -404,6 +489,7 @@ namespace ValdorsoPosta
 			(*Oggetto)->TryGetNumberField(TEXT("simbolo"), Simbolo);
 			L.Colore = static_cast<uint8>(FMath::Clamp(Colore, 0, NumeroColori - 1));
 			L.Simbolo = (Simbolo >= 0 && Simbolo < NumeroSimboli) ? static_cast<uint8>(Simbolo) : SenzaSimbolo;
+			(*Oggetto)->TryGetStringField(TEXT("firma"), L.Firma);
 			LexFromString(L.ScrittaUtc, *Scritta);
 			LexFromString(L.ArrivaUtc, *Arriva);
 			// le stesse regole di quando si scrive: niente righe storte

@@ -949,6 +949,30 @@ bool FValdorsoTestPosta::RunTest(const FString& Parameters)
 	const FValdorsoSigillo* SigilloRiletto = P::SigilloDi(Sr, TEXT("Marta"));
 	TestTrue(TEXT("i sigilli si salvano"), SigilloRiletto && SigilloRiletto->Colore == 1 && SigilloRiletto->Simbolo == 1);
 	TestTrue(TEXT("e anche quello delle lettere"), Sr.Lettere.Num() == 2 && Sr.Lettere[0].Simbolo == P::SenzaSimbolo && Sr.Lettere[1].Colore == 1);
+
+	// (28/12 notte) i sigilli falsi: Bruno copia l'anello di Marta, e la lettera sembra di Marta
+	TestFalse(TEXT("senza anello falso non si spedisce falsa"), P::ScriviFalsa(S, TEXT("Bruno"), TEXT("Elsa"), TEXT("x"), T, IdS));
+	TestFalse(TEXT("non il proprio"), P::FaiAnelloFalso(S, TEXT("Bruno"), TEXT("bruno")));
+	TestTrue(TEXT("Bruno si fa l'anello di Marta"), P::FaiAnelloFalso(S, TEXT("Bruno"), TEXT("Marta")));
+	TestEqual(TEXT("e ce l'ha"), P::AnelloFalsoDi(S, TEXT("Bruno")), FString(TEXT("Marta")));
+	TestTrue(TEXT("spedisce con l'anello falso"), P::ScriviFalsa(S, TEXT("Bruno"), TEXT("Elsa"), TEXT("Vieni al ponte."), T, IdS));
+	P::Leggi(S, IdS, TEXT("Elsa"), Dopo, Ls);
+	TestEqual(TEXT("Elsa la vede di Marta"), Ls.Da, FString(TEXT("Marta")));
+	TestEqual(TEXT("col sigillo di Marta"), Ls.Sigillo, FString(TEXT("cera verde, con la spiga e il nome di Marta")));
+	TestEqual(TEXT("ma per il server l'ha scritta Bruno"), S.Lettere.Last().Da, FString(TEXT("Bruno")));
+	TestEqual(TEXT("si nota sempre uguale"), P::SiNota(S.Lettere.Last()), Ls.bSospetta);
+	TestFalse(TEXT("una lettera vera non si nota mai"), P::SiNota(S.Lettere[0]));
+	int32 Notate = 0;
+	for (int32 i = 0; i < 200; ++i)
+	{
+		FValdorsoLettera Prova;
+		Prova.Id = FString::Printf(TEXT("prova%d"), i);
+		Prova.Firma = TEXT("Marta");
+		Notate += P::SiNota(Prova) ? 1 : 0;
+	}
+	TestTrue(TEXT("a volte si nota, a volte no"), Notate > 20 && Notate < 120);
+	const FValdorsoPostaRegistro Sf = P::RegistroDaJson(P::RegistroInJson(S));
+	TestTrue(TEXT("anelli falsi e firme si salvano"), P::AnelloFalsoDi(Sf, TEXT("Bruno")) == TEXT("Marta") && Sf.Lettere.Last().Firma == TEXT("Marta"));
 	return true;
 }
 

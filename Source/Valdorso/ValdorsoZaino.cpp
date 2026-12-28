@@ -854,7 +854,7 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
 	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
 	UWorld* Mondo = GetWorld();
-	if (!Corpo || !Mondo || Azione > 3 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
+	if (!Corpo || !Mondo || Azione > 4 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
 	{
 		return;
 	}
@@ -897,8 +897,16 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 			ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
 			return;
 		}
+		// (28/12 notte) Id = "falso": la lettera parte con l'anello falso (chi riceve la vede firmata dall'altro)
+		const bool bFalsa = Id == TEXT("falso");
+		const FString Vittima = bFalsa ? ValdorsoPosta::AnelloFalsoDi(Registro, Io) : FString();
+		if (bFalsa && Vittima.IsEmpty())
+		{
+			Avvisa(LOCTEXT("SenzaAnelloFalso", "Non hai un anello falso."), 2.5f);
+			return;
+		}
 		FString NuovoId;
-		if (!ValdorsoPosta::Scrivi(Registro, Io, Vero, Pulito, Ora, NuovoId))
+		if (!(bFalsa ? ValdorsoPosta::ScriviFalsa(Registro, Io, Vero, Pulito, Ora, NuovoId) : ValdorsoPosta::Scrivi(Registro, Io, Vero, Pulito, Ora, NuovoId)))
 		{
 			return;
 		}
@@ -906,8 +914,9 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		Cambiato();
 		ValdorsoPosta::Salva(Mondo);
 		// per lo staff: chi scrive a chi (il testo resta nel registro della posta)
-		ValdorsoRegistroEventi::Annota(TEXT("Lettera"), Corpo, nullptr, Corpo->GetActorLocation(),
-			FString::Printf(TEXT("%s a %s, %d lettere (%s)"), *Io, *Vero, Pulito.Len(), *NuovoId));
+		ValdorsoRegistroEventi::Annota(bFalsa ? TEXT("LetteraFalsa") : TEXT("Lettera"), Corpo, nullptr, Corpo->GetActorLocation(),
+			bFalsa ? FString::Printf(TEXT("%s a %s FIRMATA %s (anello falso), %d lettere (%s)"), *Io, *Vero, *Vittima, Pulito.Len(), *NuovoId)
+				: FString::Printf(TEXT("%s a %s, %d lettere (%s)"), *Io, *Vero, Pulito.Len(), *NuovoId));
 		Avvisa(FText::Format(LOCTEXT("Spedita", "Gemma sigilla la lettera con il tuo nome e la mette nella sacca del corriere: arriva a {0} fra una decina di minuti."),
 			FText::FromString(Vero)), 5.f);
 		bSpedita = true;
@@ -933,6 +942,32 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		if (ValdorsoPosta::Butta(Registro, Id, Io, Ora))
 		{
 			ValdorsoPosta::Salva(Mondo);
+		}
+	}
+	else if (Azione == 4)
+	{
+		// (28/12 notte) l'anello falso: A = di chi copiare il sigillo (un colono che esiste, non se stessi)
+		bool bEsiste = false;
+		const FString Vittima = DestinatarioVero(A, bEsiste);
+		if (!bEsiste || Vittima.Equals(Io, ESearchCase::IgnoreCase))
+		{
+			Avvisa(bEsiste ? LOCTEXT("FalsoTuo", "Il tuo sigillo ce l'hai gia'.")
+				: FText::Format(LOCTEXT("FalsoNessuno", "Nella valle nessuno si chiama {0}."), FText::FromString(A.TrimStartAndEnd())), 3.f);
+		}
+		else if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, ValdorsoPosta::PrezzoFalsoLucio, 0))
+		{
+			Avvisa(FText::Format(LOCTEXT("FalsoCosta", "Un incisore che lavora di nascosto vuole {0}: non ti bastano."),
+				FText::FromString(ValdorsoMonete::Testo(ValdorsoPosta::PrezzoFalsoLucio, 0))), 4.f);
+		}
+		else if (ValdorsoPosta::FaiAnelloFalso(Registro, Io, Vittima))
+		{
+			ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, ValdorsoPosta::PrezzoFalsoLucio, 0);
+			Cambiato();
+			ValdorsoPosta::Salva(Mondo);
+			ValdorsoRegistroEventi::Annota(TEXT("AnelloFalso"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("%s si fa l'anello falso di %s"), *Io, *Vittima));
+			Avvisa(FText::Format(LOCTEXT("FalsoFatto", "In un angolo dell'osteria un incisore di passaggio ti fa, di nascosto, un anello che copia il sigillo di {0}. Non e' perfetto: chi guarda bene potrebbe accorgersene."),
+				FText::FromString(Vittima)), 5.f);
 		}
 	}
 	else

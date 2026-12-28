@@ -34,6 +34,7 @@ namespace
 	constexpr uint8 PostaLeggi = 1;
 	constexpr uint8 PostaButta = 2;
 	constexpr uint8 PostaSigillo = 3;
+	constexpr uint8 PostaFalso = 4;
 }
 
 void SValdorsoPosta::Construct(const FArguments& InArgs)
@@ -167,6 +168,22 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 					return FText::Format(LOCTEXT("Conta", "{0} lettere su {1}"), FText::AsNumber(Scritto.Len()), FText::AsNumber(ValdorsoPosta::LunghezzaMassima));
 				}), 14.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
 			]
+			// (28/12 notte) con l'anello falso? (solo se se n'e' fatto fare uno)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(0.f, 0.f, 8.f, 0.f))
+			[
+				SNew(SBox)
+				.Visibility_Lambda([this]() { return Vista.AnelloFalso.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+				[
+					Pulsante(TAttribute<FText>::CreateLambda([this]()
+					{
+						return FText::Format(bUsaFalso ? LOCTEXT("ConFalsoSi", "Con l'anello di {0}: si'") : LOCTEXT("ConFalsoNo", "Con l'anello di {0}: no"),
+							FText::FromString(Vista.AnelloFalso));
+					}), [this]() { bUsaFalso = !bUsaFalso; })
+				]
+			]
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
 			.VAlign(VAlign_Center)
@@ -199,8 +216,10 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 			Scritta(TAttribute<FText>::CreateLambda([this]()
 			{
 				return Aperta.bSigilloRottoAdesso
-					? FText::Format(LOCTEXT("SigilloRotto2", "(Rompi il sigillo: {0}.)"), FText::FromString(Aperta.Sigillo))
-					: FText::Format(LOCTEXT("SigilloGia2", "(Il sigillo, {0}, e' gia' rotto: l'avevi aperta tu.)"), FText::FromString(Aperta.Sigillo));
+					? FText::Format(LOCTEXT("SigilloRotto3", "(Rompi il sigillo: {0}.{1})"), FText::FromString(Aperta.Sigillo),
+						Aperta.bSospetta ? LOCTEXT("Sospetta", " Guardandolo bene, il segno e' inciso male: forse non e' il suo anello.") : FText::GetEmpty())
+					: FText::Format(LOCTEXT("SigilloGia3", "(Il sigillo, {0}, e' gia' rotto: l'avevi aperta tu.{1})"), FText::FromString(Aperta.Sigillo),
+						Aperta.bSospetta ? LOCTEXT("Sospetta", " Guardandolo bene, il segno e' inciso male: forse non e' il suo anello.") : FText::GetEmpty());
 			}), 15.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
 		]
 		+ SVerticalBox::Slot()
@@ -336,7 +355,7 @@ void SValdorsoPosta::Spedisci()
 	const FString Testo = ValdorsoPosta::Pulisci(Scritto);
 	// anche vuota si manda: il server dice cosa manca (l'avviso in alto). Fino alla risposta non si rimanda.
 	SpeditaFino = FSlateApplication::Get().GetCurrentTime() + 3.0;
-	Chiedi(PostaScrivi, FString(), A, Testo);
+	Chiedi(PostaScrivi, bUsaFalso && !Vista.AnelloFalso.IsEmpty() ? FString(TEXT("falso")) : FString(), A, Testo);
 }
 
 void SValdorsoPosta::TornaAllElenco()
@@ -458,6 +477,7 @@ void SValdorsoPosta::Aggiorna(const FValdorsoPostaVista& Nuova)
 	Vista = Nuova;
 	if (Nuova.bSpedita)
 	{
+		bUsaFalso = false;
 		// la lettera e' partita: il foglio torna bianco (il nome resta, per scrivergli ancora)
 		Scritto.Reset();
 		if (CasellaTesto.IsValid())
@@ -503,6 +523,15 @@ void SValdorsoPosta::RifaiSigillo()
 			})
 		]
 	];
+	// (28/12 notte) l'anello falso
+	if (!Vista.AnelloFalso.IsEmpty())
+	{
+		PannelloSigillo->AddSlot().AutoHeight().Padding(FMargin(0.f, 4.f, 0.f, 0.f))
+		[
+			Riga(FText::Format(LOCTEXT("HaiFalso", "Nascosto in tasca: un anello falso che copia il sigillo di {0}."), FText::FromString(Vista.AnelloFalso)),
+				14.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
+		];
+	}
 	if (!bSceltaSigillo)
 	{
 		return;
@@ -553,6 +582,36 @@ void SValdorsoPosta::RifaiSigillo()
 				bSceltaSigillo = false;
 				Chiedi(PostaSigillo, FString(), FString::FromInt(SceltoColore), FString::FromInt(SceltoSimbolo));
 				RifaiSigillo();
+			})
+		]
+	];
+	// (28/12 notte) oppure, di nascosto, un anello che copia il sigillo di un altro
+	PannelloSigillo->AddSlot().AutoHeight().Padding(FMargin(0.f, 10.f, 0.f, 2.f))
+	[
+		Riga(LOCTEXT("FalsoTitolo", "Oppure, di nascosto, un anello che copia il sigillo di un altro:"), 14.f, TEXT("SemiBold"), ValdorsoTema::InchiostroTenue())
+	];
+	PannelloSigillo->AddSlot().AutoHeight()
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f)
+		[
+			SAssignNew(CasellaFalso, SEditableTextBox)
+			.HintText(LOCTEXT("FalsoHint", "il suo nome, come sulla tessera"))
+			.Font(Caratteri->Testo(15.f, TEXT("Regular")))
+			.BackgroundColor(FSlateColor(ValdorsoTema::Hex(TEXT("F1E6C8"))))
+			.ForegroundColor(FSlateColor(ValdorsoTema::Inchiostro()))
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.f, 0.f, 0.f, 0.f))
+		[
+			Pulsante(FText::Format(LOCTEXT("FalsoFai", "Fallo incidere ({0})"), FText::FromString(Vista.PrezzoFalso)), [this]()
+			{
+				const FString Chi = CasellaFalso.IsValid() ? CasellaFalso->GetText().ToString().TrimStartAndEnd().Left(60) : FString();
+				if (!Chi.IsEmpty())
+				{
+					bSceltaSigillo = false;
+					Chiedi(PostaFalso, FString(), Chi);
+					RifaiSigillo();
+				}
 			})
 		]
 	];

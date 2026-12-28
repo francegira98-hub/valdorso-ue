@@ -69,6 +69,9 @@ private:
 	TSharedPtr<SWidgetSwitcher> Pagine;
 	TSharedPtr<SVerticalBox> Elenco;
 	TSharedPtr<SVerticalBox> PannelloSigillo;
+	/** (28/12 notte) l'anello falso: a chi farlo copiare, e se la lettera parte con lui */
+	TSharedPtr<SEditableTextBox> CasellaFalso;
+	bool bUsaFalso = false;
 	bool bSceltaSigillo = false;
 	uint8 SceltoColore = 0;
 	uint8 SceltoSimbolo = 0;
