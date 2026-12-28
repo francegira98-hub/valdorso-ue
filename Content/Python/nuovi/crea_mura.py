@@ -5392,54 +5392,97 @@ def fai_posta():
 # Con World Partition le linee trovano il prato solo dove e' caricato: prima di «Mura: 24» caricare tutta la valle
 # (nella finestra World Partition: seleziona tutto, Load). Il resoconto dice quanti punti non avevano prato sotto.
 # Tutti i numeri qui sotto si ritoccano e si rilancia: con lo stesso ROCCE_SEME esce sempre lo stesso disegno.
-ROCCE_CARTELLE = ("/Game/Valle/Rocce", "/Game/Fab", "/Game/Megascans")
-ROCCE_NOMI = ("rock", "cliff", "boulder", "stone", "roccia", "rocce", "masso", "sasso", "scogli", "crag", "ledge")
+ROCCE_CARTELLE = ("/Game/Valle/Rocce",)    # tutto quello che c'e' qui dentro (rocce nostre)
+# (28/12) le rocce scelte fra quelle gia' nel progetto (guardate da Claude in V:/Valdorso/Content): pareti grandi e massi.
+# Le PolyHaven no (sono coste, e ogni LOD e' un modello a parte). Si tolgono o aggiungono righe e si rilancia.
+ROCCE_PARETI = ("/Game/Frostscape/Meshes/SM_Cliff_01", "/Game/Frostscape/Meshes/SM_Cliff_02",
+                "/Game/Frostscape/Meshes/SM_Cliff_03", "/Game/Frostscape/Meshes/SM_Cliff_04",
+                "/Game/Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/StaticMeshes/venrdcgga_tier_2",
+                "/Game/Fab/Megascans/3D/Massive_Nordic_Coastal_Cliff_vdssailfa/Medium/vdssailfa_tier_2/StaticMeshes/vdssailfa_tier_2",
+                "/Game/Fab/Megascans/3D/Nordic_Forest_Cliff_Large_xibsff1/Raw/xibsff1_tier_0/StaticMeshes/xibsff1_tier_0")
+ROCCE_MASSI = ("/Game/Frostscape/Meshes/SM_Rock_A", "/Game/Frostscape/Meshes/SM_Rock_B", "/Game/Frostscape/Meshes/SM_Rock_C",
+               "/Game/Frostscape/Meshes/SM_Rock_D", "/Game/Frostscape/Meshes/SM_Rock_E", "/Game/Frostscape/Meshes/SM_Rock_F",
+               "/Game/Megascans/3D_Assets/GraniteRockAssembly/SM_GraniteRockAssembly",
+               "/Game/Megascans/3D_Assets/IcelandicBoulder/SM_IcelandicBoulder",
+               "/Game/Megascans/3D_Assets/MossyRock/SM_MossyRock",
+               "/Game/Megascans/3D_Assets/MossyRocksA/SM_MossyRocksA",
+               "/Game/Megascans/3D_Assets/MossyRocksB/SM_MossyRocksB",
+               "/Game/Megascans/3D_Assets/IcelandicMossyRocks/SM_IcelandicMossyRocks")
+# (28/12) Frostscape ha la neve comandata da una Material Parameter Collection: qui la neve va a zero (le valli di
+# Valdorso sono verdi). Lo script mette a 0 i numeri con "snow" nel nome e scrive nel resoconto i valori di prima.
+ROCCE_NEVE_MPC = "/Game/Frostscape/WorldSettings/MPC_Season"
 ROCCE_TAG = "ValdorsoRocce"
 ROCCE_LIVELLO = "Valle/Rocce"
 ROCCE_SEME = 1912
-ROCCE_PASSO = 2500.0           # cm tra i punti provati (tutta la valle)
+ROCCE_PASSO = 900.0            # cm tra i punti provati (tutta la valle; 28/12: le pareti vanno fitte)
 ROCCE_PASSO_QUI = 600.0
 ROCCE_RAGGIO_QUI = 6000.0      # cm intorno al punto guardato (24b)
 ROCCE_PENDENZA_MIN = 28.0      # gradi: sotto, niente rocce (il prato in piano resta prato)
-ROCCE_PENDENZA_PARETE = 42.0   # gradi: sopra, le rocce grandi (pareti)
-ROCCE_PROBABILITA = 0.55       # su un punto buono, quante volte ci va davvero una roccia
-ROCCE_DISTANZA = 1400.0        # cm minimi tra due rocce
+ROCCE_PENDENZA_PARETE = 30.0   # gradi: sopra, le pareti (28/12: prima 42, sul fianco provato non ne metteva)
+ROCCE_PROBABILITA = 0.9        # su un punto ripido, quante volte ci va davvero una parete
+ROCCE_DISTANZA = 700.0         # cm minimi tra due pareti (piu' piccolo della parete: si sovrappongono)
 ROCCE_LONTANO_CASE = 2000.0    # cm minimi da qualunque cosa costruita (case, mura, recinti, PNG...)
-ROCCE_MISURA_PARETE = (1200.0, 3000.0)   # cm del lato piu' lungo di una roccia su una parete
-ROCCE_MISURA_PENDIO = (350.0, 1200.0)    # ... su un pendio meno ripido
-ROCCE_AFFONDA = 0.30           # quanto della sua altezza va sotto il prato
-ROCCE_SEGUE_PENDIO = 0.6       # 0 = dritta, 1 = coricata come il pendio
-ROCCE_MASSIME = 600
+ROCCE_MISURA_PARETE = (1500.0, 3000.0)   # cm del lato piu' lungo di una parete
+ROCCE_MISURA_PENDIO = (120.0, 450.0)     # i massi ai piedi delle pareti (sono modelli da 1-3 m)
+ROCCE_AFFONDA = 0.45           # quanto dell'altezza di una parete va sotto il prato
+ROCCE_SEGUE_PENDIO = 0.9       # 0 = dritta, 1 = coricata come il pendio
+ROCCE_MASSI_PROBABILITA = 0.6  # quante pareti hanno un gruppetto di massi sotto
+ROCCE_MASSI_GRUPPO = (2, 5)
+ROCCE_DISTANZA_MASSI = 250.0
+ROCCE_MASSIME = 2500
 ROCCE_NON_CASE = ("albero", "alberi", "tree", "pino", "abete", "faggio", "larice", "quercia", "cespugl", "bush", "erba", "grass", "fiori")
 
 
 def rocce_modelli():
-    """Gli StaticMesh delle rocce: [(modello, lato piu' lungo in cm, altezza in cm)]."""
-    trovati = []
+    """(pareti, massi): [(modello, lato piu' lungo in cm, altezza in cm)]. Le rocce di /Game/Valle/Rocce valgono per
+    tutte e due (le piu' grandi di 6 m anche come pareti)."""
+    def misura(m):
+        ex = m.get_bounds().box_extent
+        return (m, 2.0 * max(ex.x, ex.y, ex.z), 2.0 * ex.z)
+
+    pareti, massi = [], []
+    for lista, dove in ((ROCCE_PARETI, pareti), (ROCCE_MASSI, massi)):
+        for percorso in lista:
+            m = unreal.load_asset(percorso) if libreria.does_asset_exist(percorso) else None
+            if isinstance(m, unreal.StaticMesh):
+                dove.append(misura(m))
+            else:
+                avviso("rocce: non trovo %s (saltata)" % percorso)
     for cartella in ROCCE_CARTELLE:
         if not libreria.does_directory_exist(cartella):
             continue
-        nostra = cartella == ROCCE_CARTELLE[0]
         for percorso in libreria.list_assets(cartella, recursive=True, include_folder=False):
-            nome = percorso.split("/")[-1].split(".")[0]
-            if not nostra and not any(k in nome.lower() for k in ROCCE_NOMI):
-                continue
-            try:
-                dati = libreria.find_asset_data(percorso)
-                classe = str(dati.get_editor_property("asset_class_path").get_editor_property("asset_name"))
-            except Exception:  # noqa: BLE001
-                classe = ""
-            if classe != "StaticMesh":
-                continue
             m = unreal.load_asset(percorso)
-            if not isinstance(m, unreal.StaticMesh):
-                continue
-            ex = m.get_bounds().box_extent
-            lato = 2.0 * max(ex.x, ex.y, ex.z)
-            if lato < 20.0:
-                continue
-            trovati.append((m, lato, 2.0 * ex.z))
-    return trovati
+            if isinstance(m, unreal.StaticMesh):
+                x = misura(m)
+                massi.append(x)
+                if x[1] >= 600.0:
+                    pareti.append(x)
+    return pareti, massi
+
+
+def rocce_senza_neve():
+    """La neve di Frostscape a zero (vedi ROCCE_NEVE_MPC)."""
+    if not libreria.does_asset_exist(ROCCE_NEVE_MPC):
+        return
+    mpc = unreal.load_asset(ROCCE_NEVE_MPC)
+    try:
+        numeri = list(mpc.get_editor_property("scalar_parameters"))
+    except Exception as ex:  # noqa: BLE001
+        avviso("rocce: non leggo la neve di Frostscape (%s)" % ex)
+        return
+    cambiati = []
+    for p in numeri:
+        nome = str(p.get_editor_property("parameter_name"))
+        valore = p.get_editor_property("default_value")
+        scrivi("rocce: Frostscape %s = %s" % (nome, valore))
+        if "snow" in nome.lower() and valore != 0.0:
+            p.set_editor_property("default_value", 0.0)
+            cambiati.append("%s (era %s)" % (nome, valore))
+    if cambiati:
+        mpc.set_editor_property("scalar_parameters", numeri)
+        libreria.save_loaded_asset(mpc)
+        scrivi("rocce: neve di Frostscape a zero: %s" % ", ".join(cambiati))
 
 
 def fai_rocce(qui=False, via=False):
@@ -5458,25 +5501,55 @@ def fai_rocce(qui=False, via=False):
     if via:
         unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
         return
-    modelli = rocce_modelli()
-    if not modelli:
-        avviso("rocce: non trovo modelli di roccia in %s (scaricali da Fab o mettili in %s): niente" %
-               (", ".join(ROCCE_CARTELLE), ROCCE_CARTELLE[0]))
+    rocce_senza_neve()
+    grandi, modelli = rocce_modelli()
+    if not modelli and not grandi:
+        avviso("rocce: non trovo nessuna delle rocce scelte (ROCCE_PARETI, ROCCE_MASSI) ne' niente in %s: niente" % ROCCE_CARTELLE[0])
         return
-    scrivi("rocce: %d modelli: %s" % (len(modelli), ", ".join("%s (%.0f m)" % (m.get_name(), l / 100.0) for m, l, _ in modelli)))
-    grandi = [x for x in modelli if x[1] >= 600.0] or modelli
+    modelli = modelli or grandi
+    grandi = grandi or modelli
+    for chi, lista in (("pareti", grandi), ("massi", modelli)):
+        scrivi("rocce: %s %d: %s" % (chi, len(lista), ", ".join("%s (%.0f m)" % (m.get_name(), l / 100.0) for m, l, _ in lista)))
 
-    paesaggi = [a for a in attori.get_all_level_actors() if isinstance(a, unreal.Landscape)]
-    if not paesaggi:
-        avviso("rocce: nel livello aperto non c'e' il paesaggio. Apri L_Valle.")
+    # (28/12) il paesaggio a celle: l'attore Landscape da solo ha un ingombro che non e' quello del prato (le linee
+    # partivano troppo in basso: «senza prato 312»). Si uniscono gli ingombri di tutti i pezzi di prato caricati.
+    lo = hi = None
+    for a in attori.get_all_level_actors():
+        try:
+            if a is None or not a.get_class().get_name().startswith("Landscape"):
+                continue
+            c, e = a.get_actor_bounds(False)
+            if e.x <= 1.0 and e.y <= 1.0:
+                continue
+            p0, p1 = (c.x - e.x, c.y - e.y, c.z - e.z), (c.x + e.x, c.y + e.y, c.z + e.z)
+            lo = p0 if lo is None else tuple(min(u, v) for u, v in zip(lo, p0))
+            hi = p1 if hi is None else tuple(max(u, v) for u, v in zip(hi, p1))
+        except Exception:  # noqa: BLE001
+            pass
+    if lo is None:
+        avviso("rocce: nel livello aperto non c'e' il paesaggio (o non e' caricato). Apri L_Valle.")
         return
-    centro, mezzo = paesaggi[0].get_actor_bounds(False)
-    alto, basso = centro.z + mezzo.z + 5000.0, centro.z - mezzo.z - 5000.0
+    centro = unreal.Vector((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0)
+    mezzo = unreal.Vector((hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, (hi[2] - lo[2]) / 2.0)
+    alto, basso = hi[2] + 5000.0, lo[2] - 5000.0
+    scrivi("rocce: il prato caricato va da (%.0f, %.0f, %.0f) a (%.0f, %.0f, %.0f)" % (lo + hi))
     if qui:
-        punto, cam = punto_guardato(mondo)
-        if punto is None:
-            avviso("rocce: %s" % cam)
-            return
+        # (28/12, Fra: «24b ma nulla»: la telecamera letta dallo script era vecchia, «2 gradi») prima la cosa
+        # selezionata (per esempio un pezzo di prato nell'Outliner): le rocce vanno intorno al suo centro.
+        punto = None
+        try:
+            scelti = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_selected_level_actors()
+        except Exception:  # noqa: BLE001
+            scelti = []
+        if scelti:
+            c, e = scelti[0].get_actor_bounds(False)
+            punto = unreal.Vector(c.x, c.y, c.z)
+            scrivi("rocce: intorno alla cosa selezionata (%s)" % scelti[0].get_actor_label())
+        else:
+            punto, cam = punto_guardato(mondo)
+            if punto is None:
+                avviso("rocce: %s. Oppure seleziona un pezzo di prato (clic sul prato) e rilancia." % cam)
+                return
         x0, x1 = punto.x - ROCCE_RAGGIO_QUI, punto.x + ROCCE_RAGGIO_QUI
         y0, y1 = punto.y - ROCCE_RAGGIO_QUI, punto.y + ROCCE_RAGGIO_QUI
         passo = ROCCE_PASSO_QUI
@@ -5517,26 +5590,53 @@ def fai_rocce(qui=False, via=False):
 
     caso = random.Random(ROCCE_SEME + (int(x0) if qui else 0))
     messe = list(rocce_gia)
-    conti = {"senza prato": 0, "in piano": 0, "vicino alle case": 0, "su altro": 0, "messe": 0}
+    conti = {"senza prato": 0, "in piano": 0, "vicino alle case": 0, "su altro": 0, "pareti": 0, "massi": 0}
+
+    def prato(px, py):
+        """(punto, normale) del prato sotto (px, py), o (None, motivo)."""
+        t = linea_colono(mondo, unreal.Vector(px, py, alto), unreal.Vector(px, py, basso), [])
+        if t is None:
+            return None, "senza prato"
+        if "Landscape" not in chi_e(t):
+            return None, "su altro"
+        return (t[4], t[6]), ""
+
+    def metti(m, lato, h, voluto, px, py, z, n, segue, affonda, nome):
+        sc = voluto / lato
+        su = unreal.Vector(n.x * segue, n.y * segue, 1.0 - segue + n.z * segue)
+        g = math.radians(caso.uniform(0.0, 360.0))
+        rot = unreal.MathLibrary.make_rot_from_zx(su, unreal.Vector(math.cos(g), math.sin(g), 0.0))
+        a = attori.spawn_actor_from_object(m, unreal.Vector(px, py, z - h * sc * affonda), rot)
+        if a is None:
+            return False
+        k = caso.uniform(0.85, 1.15)
+        a.set_actor_scale3d(unreal.Vector(sc * k, sc / k, sc * caso.uniform(0.8, 1.1)))
+        a.set_actor_label("%s %d" % (nome, len(messe) + 1))
+        a.set_folder_path(ROCCE_LIVELLO)
+        a.set_editor_property("tags", [unreal.Name(ROCCE_TAG)])
+        messe.append((px, py))
+        return True
+
+    # (28/12, Fra: «messe a casaccio, non fa l'effetto valle dei giochi belli») Prima le PARETI: pezzi grandi, FITTI e
+    # sovrapposti, coricati come il pendio e affondati, cosi' il fianco ripido diventa una parete di roccia continua.
+    # Poi i MASSI solo ai piedi delle pareti, in gruppetti verso valle (i sassi caduti), non sparsi sul pendio.
+    pareti = []
     y = y0
-    while y <= y1 and conti["messe"] < ROCCE_MASSIME:
+    while y <= y1 and len(messe) < ROCCE_MASSIME:
         x = x0
-        while x <= x1 and conti["messe"] < ROCCE_MASSIME:
+        while x <= x1 and len(messe) < ROCCE_MASSIME:
             px = x + caso.uniform(-0.4, 0.4) * passo
             py = y + caso.uniform(-0.4, 0.4) * passo
             x += passo
             if qui and (px - punto.x) ** 2 + (py - punto.y) ** 2 > ROCCE_RAGGIO_QUI ** 2:
                 continue
-            t = linea_colono(mondo, unreal.Vector(px, py, alto), unreal.Vector(px, py, basso), [])
-            if t is None:
-                conti["senza prato"] += 1
+            colpo, perche = prato(px, py)
+            if colpo is None:
+                conti[perche] += 1
                 continue
-            if "Landscape" not in chi_e(t):
-                conti["su altro"] += 1
-                continue
-            n = t[6]
+            p, n = colpo
             pendenza = math.degrees(math.acos(max(-1.0, min(1.0, n.z))))
-            if pendenza < ROCCE_PENDENZA_MIN:
+            if pendenza < ROCCE_PENDENZA_PARETE:
                 conti["in piano"] += 1
                 continue
             if caso.random() > ROCCE_PROBABILITA:
@@ -5546,26 +5646,33 @@ def fai_rocce(qui=False, via=False):
             if vicino_a_case(px, py):
                 conti["vicino alle case"] += 1
                 continue
-            parete = pendenza >= ROCCE_PENDENZA_PARETE
-            m, lato, h = caso.choice(grandi if parete else modelli)
-            voluto = caso.uniform(*(ROCCE_MISURA_PARETE if parete else ROCCE_MISURA_PENDIO))
-            sc = voluto / lato
-            # coricata in parte come il pendio (il suo "su" fra la verticale e la normale del prato), girata a caso
-            su = unreal.Vector(n.x * ROCCE_SEGUE_PENDIO, n.y * ROCCE_SEGUE_PENDIO, 1.0 - ROCCE_SEGUE_PENDIO + n.z * ROCCE_SEGUE_PENDIO)
-            g = math.radians(caso.uniform(0.0, 360.0))
-            rot = unreal.MathLibrary.make_rot_from_zx(su, unreal.Vector(math.cos(g), math.sin(g), 0.0))
-            dove = unreal.Vector(px, py, t[4].z - h * sc * ROCCE_AFFONDA)
-            a = attori.spawn_actor_from_object(m, dove, rot)
-            if a is None:
-                continue
-            k = caso.uniform(0.85, 1.15)
-            a.set_actor_scale3d(unreal.Vector(sc * k, sc / k, sc * caso.uniform(0.8, 1.1)))
-            a.set_actor_label("Roccia %d" % (len(messe) + 1))
-            a.set_folder_path(ROCCE_LIVELLO)
-            a.set_editor_property("tags", [unreal.Name(ROCCE_TAG)])
-            messe.append((px, py))
-            conti["messe"] += 1
+            m, lato, h = caso.choice(grandi)
+            voluto = caso.uniform(*ROCCE_MISURA_PARETE)
+            if metti(m, lato, h, voluto, px, py, p.z, n, ROCCE_SEGUE_PENDIO, ROCCE_AFFONDA, "Parete"):
+                pareti.append((px, py, n, voluto))
+                conti["pareti"] += 1
         y += passo
+
+    # i massi ai piedi delle pareti: verso valle (la parte piana della normale del prato guarda in giu')
+    for (px, py, n, voluto) in pareti:
+        if caso.random() > ROCCE_MASSI_PROBABILITA or len(messe) >= ROCCE_MASSIME:
+            continue
+        lungo = math.hypot(n.x, n.y) or 1.0
+        gx, gy = n.x / lungo, n.y / lungo
+        for _ in range(caso.randint(*ROCCE_MASSI_GRUPPO)):
+            d = voluto * caso.uniform(0.45, 0.9)
+            lat = voluto * caso.uniform(-0.4, 0.4)
+            qx, qy = px + gx * d - gy * lat, py + gy * d + gx * lat
+            colpo, perche = prato(qx, qy)
+            if colpo is None or vicino_a_case(qx, qy):
+                continue
+            if any((qx - ax) ** 2 + (qy - ay) ** 2 < ROCCE_DISTANZA_MASSI ** 2 for ax, ay in messe[len(rocce_gia):][-40:]):
+                continue
+            q, nq = colpo
+            m, lato, h = caso.choice(modelli)
+            if metti(m, lato, h, caso.uniform(*ROCCE_MISURA_PENDIO), qx, qy, q.z, nq, 0.8, 0.3, "Masso"):
+                conti["massi"] += 1
+    conti["messe"] = conti["pareti"] + conti["massi"]
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     scrivi("rocce: fatto. %s" % ", ".join("%s %d" % kv for kv in conti.items()))
     if conti["senza prato"] > 0 and not qui:
@@ -5574,6 +5681,19 @@ def fai_rocce(qui=False, via=False):
     if conti["messe"] >= ROCCE_MASSIME:
         avviso("rocce: arrivato al massimo (%d): una parte della valle e' rimasta senza (alza ROCCE_MASSIME o ROCCE_PASSO)"
                % ROCCE_MASSIME)
+
+
+def fai_materiale_valle():
+    """(28/12) «Mura: 25»: rifa' il materiale della valle (usati/crea_materiale_valle.py, con la roccia automatica sui
+    fianchi ripidi) e ricalcola l'erba."""
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    valle = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()),
+                         "Python", "usati", "crea_materiale_valle.py")
+    with open(valle, "r", encoding="utf-8") as g:
+        exec(compile(g.read(), valle, "exec"), {"__name__": "__main__"})
+    unreal.SystemLibrary.execute_console_command(mondo, "grass.FlushCache")
+    scrivi("materiale della valle rifatto ed erba ricalcolata. Se il prato diventa a scacchi (materiale rotto): in "
+           "crea_materiale_valle.py ROCCIA_AUTO = False e rilanciare")
 
 
 try:
@@ -5636,6 +5756,8 @@ try:
         fai_rocce(qui=True)
     elif MODO == "rocce_via":
         fai_rocce(via=True)
+    elif MODO == "materiale_valle":
+        fai_materiale_valle()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

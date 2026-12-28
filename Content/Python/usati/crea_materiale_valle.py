@@ -300,6 +300,185 @@ def roccia_vera(materiale, texture, x, y):
     return finale
 
 
+# (28/12, v0.2.10 «Le rocce della valle») ROCCIA AUTOMATICA: sui fianchi ripidi il prato diventa roccia da solo,
+# qualunque cosa dicano le maschere (che al passo sono vecchie). Fra, da un video: le valli dei giochi belli hanno i
+# fianchi di roccia, non di prato chiaro con i sassi sopra. La roccia e' una texture vera che si ripete senza cuciture
+# (mossy_rock di PolyHaven, 4K, gia' nel progetto in /Game/Menu/Texture/mossy_rock), proiettata da tre lati come
+# l'altra roccia, a due scale (4 m e 23 m) per non vedere la ripetizione. Il bordo fra prato e roccia non e' una riga:
+# lo rompono le macchie di T_Variazione a 15 m. Sulla roccia automatica non cresce l'erba vera.
+# Per tornare come prima: ROCCIA_AUTO = False e si rilancia lo script.
+ROCCIA_AUTO = True
+ROCCIA_AUTO_TEXTURE = "/Game/Menu/Texture/mossy_rock/mossy_rock_diff_4k"
+ROCCIA_AUTO_NORMALE = "/Game/Menu/Texture/mossy_rock/mossy_rock_nor_dx_4k"
+ROCCIA_AUTO_SCALE = (400.0, 2300.0, 9000.0)    # cm: la texture vicina, media e lontana
+ROCCIA_AUTO_LONTANO = (3000.0, 15000.0)        # cm: da dove si passa alle scale grandi, e in quanto
+ROCCIA_AUTO_INIZIO = 0.87              # normale.z: sotto comincia la roccia (~30 gradi; 28/12 sera, Fra: «stile Skyrim», prima 0,82)
+ROCCIA_AUTO_DUREZZA = 8.0              # quanto in fretta diventa tutta roccia (8: piena verso i 40 gradi)
+ROCCIA_AUTO_BORDO = 0.6                # quanto le macchie rompono il bordo
+ROCCIA_AUTO_TINTA = (0.64, 0.67, 0.71) # (28/12 sera) piu' scura e fredda, grigio-azzurra come le montagne di Skyrim
+# (28/12 sera) le venature grandi: la roccia piu' scura e piu' chiara a macchie di 60 m e di 9 m (da lontano non sembra
+# piu' un telo tutto uguale, e la ripetizione a puntini sparisce)
+ROCCIA_AUTO_MACCHIE_GRANDI = (0.45, 1.25)
+ROCCIA_AUTO_MACCHIE_PICCOLE = (0.85, 1.10)
+# (28/12 sera) anche la roccia delle maschere (R) usa la texture vera: la vecchia, chiara, da lontano faceva i puntini
+ROCCIA_AUTO_ANCHE_MASCHERE = True
+# (28/12 notte) NEVE SULLE CIME, come a Skyrim: sopra NEVE_AUTO_QUOTA (cm del mondo) la neve si posa dove il pendio e'
+# dolce (sulle pareti ripide resta la roccia). Il bordo in basso e' rotto dalle macchie. 0 = spenta.
+NEVE_AUTO = True
+NEVE_AUTO_QUOTA = 38000.0         # (28/12 notte) misurata su Altezze_3000: le cime vicino al passo arrivano a ~45.000, solo lo 0,5% della valle supera 62.000
+NEVE_AUTO_BANDA = 5000.0          # cm: in quanta quota passa da niente a tutta neve
+NEVE_AUTO_PENDENZA = 0.72         # normale.z: sotto (pendii oltre ~44 gradi) niente neve
+ROCCIA_AUTO_RUVIDA = 0.85
+FUNZIONE_TRIPLANARE_NORMALE = "/Engine/Functions/Engine_MaterialFunctions01/Texturing/WorldAlignedNormal.WorldAlignedNormal"
+
+
+def roccia_automatica(materiale, variazione, x, y):
+    """(colore, normale, quanto) della roccia automatica, o None se mancano le texture o le funzioni."""
+    if not ROCCIA_AUTO:
+        return None
+    tex = unreal.load_asset(ROCCIA_AUTO_TEXTURE) if libreria.does_asset_exist(ROCCIA_AUTO_TEXTURE) else None
+    nor = unreal.load_asset(ROCCIA_AUTO_NORMALE) if libreria.does_asset_exist(ROCCIA_AUTO_NORMALE) else None
+    f_col = unreal.load_asset(FUNZIONE_TRIPLANARE)
+    f_nor = unreal.load_asset(FUNZIONE_TRIPLANARE_NORMALE)
+    if tex is None or nor is None or f_col is None or f_nor is None:
+        unreal.log_warning("[Valdorso] Valle: roccia automatica saltata (manca la texture mossy_rock o una funzione)")
+        return None
+    # la normal map deve essere trattata da normal map (se e' stata importata come colore, il rilievo esce sbagliato)
+    if nor.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_NORMALMAP:
+        nor.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        nor.set_editor_property("srgb", False)
+        libreria.save_loaded_asset(nor)
+        unreal.log("[Valdorso] Valle: mossy_rock_nor_dx_4k ora e' una normal map")
+
+    def triplanare(funzione, texture, misura, dx, dy):
+        oggetto = nodo(materiale, unreal.MaterialExpressionTextureObject, x - 500 + dx, y + dy)
+        oggetto.set_editor_property("texture", texture)
+        grandezza = nodo(materiale, unreal.MaterialExpressionConstant3Vector, x - 500 + dx, y + 120 + dy)
+        grandezza.set_editor_property("constant", unreal.LinearColor(misura, misura, misura, 1.0))
+        chiamata = nodo(materiale, unreal.MaterialExpressionMaterialFunctionCall, x - 250 + dx, y + dy)
+        chiamata.set_editor_property("material_function", funzione)
+        collega(oggetto, "", chiamata, "TextureObject")
+        collega(grandezza, "", chiamata, "TextureSize")
+        return chiamata
+
+    # (28/12 notte) da lontano la texture da 4 m faceva una trama a rombi sulle cime: con la distanza si passa alla
+    # scala da 23 m e poi a quella da 90 m (quanto = saturo((distanza - 30 m) / 150 m))
+    vicina = triplanare(f_col, tex, ROCCIA_AUTO_SCALE[0], 0, 0)
+    media_t = triplanare(f_col, tex, ROCCIA_AUTO_SCALE[1], 0, 300)
+    lontana_t = triplanare(f_col, tex, ROCCIA_AUTO_SCALE[2], 0, 600)
+    quattro = nodo(materiale, unreal.MaterialExpressionConstant, x - 100, y + 450)
+    quattro.set_editor_property("r", 0.4)
+    colore = lerp(materiale, vicina, "XYZ Texture", media_t, "XYZ Texture", quattro, "", x, y + 150)
+    profondita = nodo(materiale, unreal.MaterialExpressionPixelDepth, x - 500, y + 2000)
+    via = nodo(materiale, unreal.MaterialExpressionSubtract, x - 350, y + 2000)
+    via.set_editor_property("const_b", ROCCIA_AUTO_LONTANO[0])
+    collega(profondita, "", via, "A")
+    diviso = nodo(materiale, unreal.MaterialExpressionDivide, x - 200, y + 2000)
+    diviso.set_editor_property("const_b", ROCCIA_AUTO_LONTANO[1])
+    collega(via, "", diviso, "A")
+    lontano = nodo(materiale, unreal.MaterialExpressionSaturate, x - 50, y + 2000)
+    collega(diviso, "", lontano, "")
+    da_lontano = lerp(materiale, media_t, "XYZ Texture", lontana_t, "XYZ Texture", quattro, "", x, y + 350)
+    colore = lerp(materiale, colore, "", da_lontano, "", lontano, "", x + 100, y + 150)
+    tinta = nodo(materiale, unreal.MaterialExpressionConstant3Vector, x, y + 500)
+    tinta.set_editor_property("constant", unreal.LinearColor(*ROCCIA_AUTO_TINTA, 1.0))
+    tinto = nodo(materiale, unreal.MaterialExpressionMultiply, x + 150, y + 200)
+    collega(colore, "", tinto, "A")
+    collega(tinta, "", tinto, "B")
+    for scala, (scuro, chiaro), dy in ((6000.0, ROCCIA_AUTO_MACCHIE_GRANDI, 1500), (900.0, ROCCIA_AUTO_MACCHIE_PICCOLE, 1700)):
+        uv_v = uv_mondo(materiale, xy_globale[0], scala, x - 500, y + dy)
+        v = campiona(materiale, variazione, uv_v, x - 300, y + dy, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        a_ = nodo(materiale, unreal.MaterialExpressionConstant, x - 100, y + dy)
+        a_.set_editor_property("r", scuro)
+        b_ = nodo(materiale, unreal.MaterialExpressionConstant, x - 100, y + dy + 50)
+        b_.set_editor_property("r", chiaro)
+        f_ = lerp(materiale, a_, "", b_, "", v, "R", x, y + dy)
+        per = nodo(materiale, unreal.MaterialExpressionMultiply, x + 200, y + 250)
+        collega(tinto, "", per, "A")
+        collega(f_, "", per, "B")
+        tinto = per
+    normale_4m = triplanare(f_nor, nor, ROCCIA_AUTO_SCALE[0], 0, 700)
+    # (28/12 notte) anche il rilievo da 4 m, da lontano, faceva file di puntini: con la distanza si appiattisce
+    piatta = nodo(materiale, unreal.MaterialExpressionConstant3Vector, x - 100, y + 900)
+    piatta.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 0.0))
+    normale = lerp(materiale, normale_4m, "XYZ Texture", piatta, "", lontano, "", x + 100, y + 800)
+
+    # quanto = saturo((INIZIO - normale.z) x DUREZZA + (macchie - 0,5) x BORDO)
+    vn = nodo(materiale, unreal.MaterialExpressionVertexNormalWS, x - 500, y + 1000)
+    nz = nodo(materiale, unreal.MaterialExpressionComponentMask, x - 350, y + 1000)
+    for canale, acceso in (("r", False), ("g", False), ("b", True), ("a", False)):
+        nz.set_editor_property(canale, acceso)
+    collega(vn, "", nz, "")
+    inizio = nodo(materiale, unreal.MaterialExpressionConstant, x - 350, y + 1100)
+    inizio.set_editor_property("r", ROCCIA_AUTO_INIZIO)
+    sotto = nodo(materiale, unreal.MaterialExpressionSubtract, x - 200, y + 1000)
+    collega(inizio, "", sotto, "A")
+    collega(nz, "", sotto, "B")
+    duro = nodo(materiale, unreal.MaterialExpressionMultiply, x - 50, y + 1000)
+    duro.set_editor_property("const_b", ROCCIA_AUTO_DUREZZA)
+    collega(sotto, "", duro, "A")
+    uv_b = uv_mondo(materiale, xy_globale[0], 1500.0, x - 500, y + 1250)
+    macchie = campiona(materiale, variazione, uv_b, x - 300, y + 1250, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    centro = nodo(materiale, unreal.MaterialExpressionSubtract, x - 100, y + 1250)
+    centro.set_editor_property("const_b", 0.5)
+    collega(macchie, "R", centro, "A")
+    bordo = nodo(materiale, unreal.MaterialExpressionMultiply, x, y + 1250)
+    bordo.set_editor_property("const_b", ROCCIA_AUTO_BORDO)
+    collega(centro, "", bordo, "A")
+    somma = nodo(materiale, unreal.MaterialExpressionAdd, x + 100, y + 1100)
+    collega(duro, "", somma, "A")
+    collega(bordo, "", somma, "B")
+    quanto = nodo(materiale, unreal.MaterialExpressionSaturate, x + 200, y + 1100)
+    collega(somma, "", quanto, "")
+    unreal.log("[Valdorso] Valle: roccia automatica sui fianchi ripidi (da ~35 gradi)")
+    return tinto, normale, quanto
+
+
+def neve_automatica(materiale, variazione, x, y):
+    """quanto di neve sulle cime (0..1), o None se spenta."""
+    if not NEVE_AUTO:
+        return None
+    pos = nodo(materiale, unreal.MaterialExpressionWorldPosition, x - 500, y)
+    z = nodo(materiale, unreal.MaterialExpressionComponentMask, x - 350, y)
+    for canale, acceso in (("r", False), ("g", False), ("b", True), ("a", False)):
+        z.set_editor_property(canale, acceso)
+    collega(pos, "", z, "")
+    sopra = nodo(materiale, unreal.MaterialExpressionSubtract, x - 200, y)
+    sopra.set_editor_property("const_b", NEVE_AUTO_QUOTA)
+    collega(z, "", sopra, "A")
+    banda = nodo(materiale, unreal.MaterialExpressionDivide, x - 50, y)
+    banda.set_editor_property("const_b", NEVE_AUTO_BANDA)
+    collega(sopra, "", banda, "A")
+    uv_n = uv_mondo(materiale, xy_globale[0], 2500.0, x - 500, y + 150)
+    macchie = campiona(materiale, variazione, uv_n, x - 300, y + 150, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    centro = nodo(materiale, unreal.MaterialExpressionSubtract, x - 100, y + 150)
+    centro.set_editor_property("const_b", 0.5)
+    collega(macchie, "R", centro, "A")
+    somma = nodo(materiale, unreal.MaterialExpressionAdd, x + 50, y + 50)
+    collega(banda, "", somma, "A")
+    collega(centro, "", somma, "B")
+    alto = nodo(materiale, unreal.MaterialExpressionSaturate, x + 150, y + 50)
+    collega(somma, "", alto, "")
+    vn = nodo(materiale, unreal.MaterialExpressionVertexNormalWS, x - 500, y + 300)
+    nz = nodo(materiale, unreal.MaterialExpressionComponentMask, x - 350, y + 300)
+    for canale, acceso in (("r", False), ("g", False), ("b", True), ("a", False)):
+        nz.set_editor_property(canale, acceso)
+    collega(vn, "", nz, "")
+    piano = nodo(materiale, unreal.MaterialExpressionSubtract, x - 200, y + 300)
+    piano.set_editor_property("const_b", NEVE_AUTO_PENDENZA)
+    collega(nz, "", piano, "A")
+    piano6 = nodo(materiale, unreal.MaterialExpressionMultiply, x - 50, y + 300)
+    piano6.set_editor_property("const_b", 6.0)
+    collega(piano, "", piano6, "A")
+    dolce = nodo(materiale, unreal.MaterialExpressionSaturate, x + 50, y + 300)
+    collega(piano6, "", dolce, "")
+    quanto = nodo(materiale, unreal.MaterialExpressionMultiply, x + 250, y + 150)
+    collega(alto, "", quanto, "A")
+    collega(dolce, "", quanto, "B")
+    unreal.log("[Valdorso] Valle: neve sulle cime sopra quota %.0f" % NEVE_AUTO_QUOTA)
+    return quanto
+
+
 xy_globale = [None]
 variazione_globale = [None]     # (08/10) T_Variazione, per le macchie della roccia (R5)
 
@@ -396,9 +575,19 @@ def esegui():
     ghiaia = lerp(materiale, campioni["Ghiaia"][0], "RGB", ghiaia2, "RGB", mezzo_g, "", -1300, -1300)
     c2 = lerp(materiale, c1, "", ghiaia, "", m, "A", -800, -400)
     variazione_globale[0] = variazione
-    roccia = roccia_vera(materiale, colori["Roccia"], -1000, -2400)
+    auto = roccia_automatica(materiale, variazione, -1000, -4200)
+    if auto is not None and ROCCIA_AUTO_ANCHE_MASCHERE:
+        roccia = auto[0]
+    else:
+        roccia = roccia_vera(materiale, colori["Roccia"], -1000, -2400)
     c3 = lerp(materiale, c2, "", roccia, "", m, "R", -600, -400)
     c4 = lerp(materiale, c3, "", campioni["Neve"][0], "RGB", m, "G", -400, -400)
+    # (28/12) la roccia automatica sopra a tutto (anche alla neve: sulle pareti ripide la neve non sta)
+    if auto is not None:
+        c4 = lerp(materiale, c4, "", auto[0], "", auto[2], "", -300, -300)
+    neve_a = neve_automatica(materiale, variazione, -1000, -5200)
+    if neve_a is not None:
+        c4 = lerp(materiale, c4, "", campioni["Neve"][0], "RGB", neve_a, "", -250, -250)
 
     # Macchie grandi (50 m): un po' più chiaro o più scuro qua e là.
     uv_var = uv_mondo(materiale, xy, 5000.0, -2000, -1500)
@@ -429,8 +618,15 @@ def esegui():
     quanto = nodo(materiale, unreal.MaterialExpressionConstant, -1000, 850)
     quanto.set_editor_property("r", ROCCIA_PIATTA)
     roccia_n = lerp(materiale, campioni["Roccia"][1], "RGB", piatta, "", quanto, "", -800, 750)
-    n3 = lerp(materiale, n2, "", roccia_n, "", m, "R", -600, 400)
+    if auto is not None and ROCCIA_AUTO_ANCHE_MASCHERE:
+        n3 = lerp(materiale, n2, "", auto[1], "", m, "R", -600, 400)
+    else:
+        n3 = lerp(materiale, n2, "", roccia_n, "", m, "R", -600, 400)
     n4 = lerp(materiale, n3, "", campioni["Neve"][1], "RGB", m, "G", -400, 400)
+    if auto is not None:
+        n4 = lerp(materiale, n4, "", auto[1], "", auto[2], "", -300, 500)
+    if neve_a is not None:
+        n4 = lerp(materiale, n4, "", campioni["Neve"][1], "RGB", neve_a, "", -250, 550)
     mel.connect_material_property(n4, "", unreal.MaterialProperty.MP_NORMAL)
 
     # Ruvidità: l'erba e la terra opache, la neve un poco lucida.
@@ -443,6 +639,14 @@ def esegui():
         bagnata = nodo(materiale, unreal.MaterialExpressionConstant, -400, 1100)
         bagnata.set_editor_property("r", 0.25)
         ruvidita = lerp(materiale, ruvidita, "", bagnata, "", m2, "R", -250, 1000)
+    if auto is not None:
+        ruvida_auto = nodo(materiale, unreal.MaterialExpressionConstant, -300, 1150)
+        ruvida_auto.set_editor_property("r", ROCCIA_AUTO_RUVIDA)
+        ruvidita = lerp(materiale, ruvidita, "", ruvida_auto, "", auto[2], "", -150, 1050)
+    if neve_a is not None:
+        ruvida_neve = nodo(materiale, unreal.MaterialExpressionConstant, -300, 1250)
+        ruvida_neve.set_editor_property("r", 0.55)
+        ruvidita = lerp(materiale, ruvidita, "", ruvida_neve, "", neve_a, "", -100, 1150)
     mel.connect_material_property(ruvidita, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     # (08/10) R4: dove seminare l'erba vera (LandscapeGrassType di crea_erba_valle.py). "Prato" = dove il terreno è
@@ -464,6 +668,22 @@ def esegui():
                 collega(resto, "", per, "A")
                 collega(meno, "", per, "B")
                 resto = per
+        if auto is not None:
+            # (28/12) niente erba vera sulla roccia automatica
+            non_roccia = nodo(materiale, unreal.MaterialExpressionOneMinus, -350, 1550)
+            collega(auto[2], "", non_roccia, "")
+            per_r = nodo(materiale, unreal.MaterialExpressionMultiply, -250, 1550)
+            collega(resto, "", per_r, "A")
+            collega(non_roccia, "", per_r, "B")
+            resto = per_r
+        if neve_a is not None:
+            # niente erba vera sotto la neve delle cime
+            non_neve = nodo(materiale, unreal.MaterialExpressionOneMinus, -350, 1600)
+            collega(neve_a, "", non_neve, "")
+            per_n = nodo(materiale, unreal.MaterialExpressionMultiply, -250, 1600)
+            collega(resto, "", per_n, "A")
+            collega(non_neve, "", per_n, "B")
+            resto = per_n
         if senza_erba is not None:
             # (05/11) niente erba vera su strade, piazza e sotto le case del villaggio
             se = campiona(materiale, senza_erba, uv_valle, -700, 1700, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)

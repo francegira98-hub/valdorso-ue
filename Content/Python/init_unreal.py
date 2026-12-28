@@ -215,6 +215,7 @@ def crea_menu_valdorso():
                                   ("MuraRocce", "Mura: 24. le rocce della valle (tutta la valle)", "rocce"),
                                   ("MuraRocceQui", "Mura: 24b. le rocce intorno a dove guardo (prova)", "rocce_qui"),
                                   ("MuraRocceVia", "Mura: 24c. togli tutte le rocce", "rocce_via"),
+                                  ("MuraMaterialeValle", "Mura: 25. il materiale della valle (roccia sui fianchi ripidi)", "materiale_valle"),
                                   ("MuraIndietro", "Mura: torna come prima", "indietro")):
         voce = unreal.ToolMenuEntry(name=nome, type=unreal.MultiBlockType.MENU_ENTRY)
         voce.set_label(etichetta)
