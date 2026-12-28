@@ -211,6 +211,10 @@ def crea_menu_valdorso():
                                   ("MuraLoggia", "Mura: 21. la Loggia degli artigiani (con strada, lanterne ed erba)", "loggia"),
                                   ("MuraRecinto", "Mura: 22. il recinto dei duelli (al passo, davanti alla casermetta)", "recinto"),
                                   ("MuraRecintoQui", "Mura: 22b. il recinto dei duelli dove guardo adesso", "recinto_qui"),
+                                  ("MuraPosta", "Mura: 23. la posta di Gemma (cassetta, scrittoio, lettera)", "posta"),
+                                  ("MuraRocce", "Mura: 24. le rocce della valle (tutta la valle)", "rocce"),
+                                  ("MuraRocceQui", "Mura: 24b. le rocce intorno a dove guardo (prova)", "rocce_qui"),
+                                  ("MuraRocceVia", "Mura: 24c. togli tutte le rocce", "rocce_via"),
                                   ("MuraIndietro", "Mura: torna come prima", "indietro")):
         voce = unreal.ToolMenuEntry(name=nome, type=unreal.MultiBlockType.MENU_ENTRY)
         voce.set_label(etichetta)

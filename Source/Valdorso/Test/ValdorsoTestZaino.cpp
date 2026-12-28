@@ -20,6 +20,7 @@
 #include "ValdorsoZainoDati.h"
 #include "ValdorsoArti.h"
 #include "ValdorsoLoggia.h"
+#include "ValdorsoPosta.h"
 #include "ValdorsoBotteghe.h"
 #include "ValdorsoQualita.h"
 #include "JsonObjectConverter.h"
@@ -843,6 +844,88 @@ bool FValdorsoTestBottegaMaestro::RunTest(const FString& Parameters)
 	TestFalse(TEXT("e scade"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 150.0, Chi, ArteProposta));
 	ValdorsoLoggia::TogliProposta(TEXT("Elsa"));
 	TestFalse(TEXT("tolta"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 50.0, Chi, ArteProposta));
+	return true;
+}
+
+// (17/12, v0.2.10 voce 1) Le lettere e la posta: scrivere, il viaggio, il sigillo, la casella, il registro (ValdorsoPosta.h)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestPosta, "Valdorso.Zaino.Posta", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestPosta::RunTest(const FString& Parameters)
+{
+	namespace P = ValdorsoPosta;
+	// il testo
+	TestEqual(TEXT("a capo di Windows e spazi in fondo"), P::Pulisci(TEXT("  Cara Agnese,\r\nti scrivo.\t \r\n")), FString(TEXT("Cara Agnese,\nti scrivo.")));
+	FString Campanello(TEXT("a"));
+	Campanello.AppendChar(TCHAR(7));
+	Campanello += TEXT("b");
+	TestEqual(TEXT("niente caratteri di controllo"), P::Pulisci(Campanello), FString(TEXT("ab")));
+	TestEqual(TEXT("non piu' lunga del massimo"), P::Pulisci(FString::ChrN(P::LunghezzaMassima + 50, TEXT('x'))).Len(), P::LunghezzaMassima);
+	FString Righe;
+	for (int32 i = 0; i < P::RigheMassime + 10; ++i)
+	{
+		Righe += TEXT("riga\n");
+	}
+	int32 ACapo = 0;
+	for (const TCHAR C : P::Pulisci(Righe))
+	{
+		ACapo += C == TEXT('\n') ? 1 : 0;
+	}
+	TestTrue(TEXT("non piu' delle righe massime"), ACapo < P::RigheMassime);
+
+	// le regole
+	FValdorsoPostaRegistro R;
+	const int64 T = 1000000;
+	TestFalse(TEXT("senza destinatario no"), P::PercheNo(R, TEXT("Marta"), TEXT(" "), TEXT("ciao"), true, T).IsEmpty());
+	TestFalse(TEXT("vuota no"), P::PercheNo(R, TEXT("Marta"), TEXT("Elsa"), FString(), true, T).IsEmpty());
+	TestFalse(TEXT("a nessuno no"), P::PercheNo(R, TEXT("Marta"), TEXT("Nessuno"), TEXT("ciao"), false, T).IsEmpty());
+	TestTrue(TEXT("a Elsa si'"), P::PercheNo(R, TEXT("Marta"), TEXT("Elsa"), TEXT("ciao"), true, T).IsEmpty());
+
+	// spedire, il viaggio
+	FString Id;
+	TestTrue(TEXT("si spedisce"), P::Scrivi(R, TEXT("Marta"), TEXT("Elsa"), TEXT("Vieni alla forgia domani."), T, Id) && !Id.IsEmpty());
+	TestEqual(TEXT("per strada non e' ancora arrivata"), P::Arrivate(R, TEXT("Elsa"), T + 10).Num(), 0);
+	TestEqual(TEXT("ma e' per strada per lei"), P::InViaggioPer(R, TEXT("Elsa"), T + 10), 1);
+	TestEqual(TEXT("ed e' di Marta"), P::InViaggioDa(R, TEXT("Marta"), T + 10), 1);
+	FValdorsoLetteraAperta Letta;
+	TestFalse(TEXT("prima di arrivare non si legge"), P::Leggi(R, Id, TEXT("Elsa"), T + 10, Letta));
+	const int64 Dopo = T + P::SecondiViaggio;
+	TestEqual(TEXT("arrivata"), P::Arrivate(R, TEXT("Elsa"), Dopo).Num(), 1);
+	TestEqual(TEXT("il nome senza badare alle maiuscole"), P::Arrivate(R, TEXT("elsa"), Dopo).Num(), 1);
+	TestEqual(TEXT("non per Marta"), P::Arrivate(R, TEXT("Marta"), Dopo).Num(), 0);
+
+	// il sigillo
+	TestFalse(TEXT("Marta non la legge: non e' sua"), P::Leggi(R, Id, TEXT("Marta"), Dopo, Letta));
+	FValdorsoPostaVista Vista = P::Vista(R, TEXT("Elsa"), Dopo);
+	TestTrue(TEXT("nella casella, sigillata"), Vista.Lettere.Num() == 1 && !Vista.Lettere[0].bAperta && Vista.Lettere[0].Da == TEXT("Marta"));
+	TestTrue(TEXT("Elsa la apre e rompe il sigillo"), P::Leggi(R, Id, TEXT("Elsa"), Dopo, Letta) && Letta.bSigilloRottoAdesso && Letta.Testo == TEXT("Vieni alla forgia domani."));
+	TestTrue(TEXT("la seconda volta il sigillo e' gia' rotto"), P::Leggi(R, Id, TEXT("Elsa"), Dopo, Letta) && !Letta.bSigilloRottoAdesso);
+	TestTrue(TEXT("e si vede"), P::Vista(R, TEXT("Elsa"), Dopo).Lettere[0].bAperta);
+
+	// il registro, salvato e riletto
+	const FValdorsoPostaRegistro Riletto = P::RegistroDaJson(P::RegistroInJson(R));
+	TestTrue(TEXT("il registro si rilegge uguale"), Riletto.Lettere.Num() == 1 && Riletto.Lettere[0].Id == Id && Riletto.Lettere[0].bAperta
+		&& Riletto.Lettere[0].ArrivaUtc == Dopo && Riletto.Lettere[0].Testo == R.Lettere[0].Testo);
+	TestEqual(TEXT("un registro rotto e' vuoto"), P::RegistroDaJson(TEXT("{ non e' json")).Lettere.Num(), 0);
+
+	// buttare
+	TestFalse(TEXT("Marta non la butta"), P::Butta(R, Id, TEXT("Marta"), Dopo));
+	TestTrue(TEXT("Elsa si'"), P::Butta(R, Id, TEXT("Elsa"), Dopo) && R.Lettere.Num() == 0);
+
+	// i limiti: per strada e la casella
+	for (int32 i = 0; i < P::InViaggioMassime; ++i)
+	{
+		P::Scrivi(R, TEXT("Marta"), TEXT("Elsa"), TEXT("ancora"), T, Id);
+	}
+	TestFalse(TEXT("troppe lettere per strada"), P::PercheNo(R, TEXT("Marta"), TEXT("Elsa"), TEXT("ciao"), true, T + 1).IsEmpty());
+	TestTrue(TEXT("arrivate, si riscrive"), P::PercheNo(R, TEXT("Marta"), TEXT("Elsa"), TEXT("ciao"), true, Dopo).IsEmpty());
+	while (R.Lettere.Num() < P::CasellaMassima)
+	{
+		P::Scrivi(R, TEXT("Bruno"), TEXT("Elsa"), TEXT("ancora"), T, Id);
+	}
+	TestFalse(TEXT("la casella piena"), P::PercheNo(R, TEXT("Agnese"), TEXT("Elsa"), TEXT("ciao"), true, Dopo).IsEmpty());
+
+	// quando
+	TestEqual(TEXT("poco fa"), P::Quando(T, T + 30), FString(TEXT("poco fa")));
+	TestEqual(TEXT("ieri"), P::Quando(T, T + 100000), FString(TEXT("ieri")));
 	return true;
 }
 

@@ -12,6 +12,7 @@
 #include "ValdorsoLocanda.h"
 #include "ValdorsoSerata.h"
 #include "ValdorsoDuelli.h"
+#include "ValdorsoPosta.h"
 #include "ValdorsoContratto.h"
 #include "ValdorsoBattito.h"
 #include "ValdorsoStatoColono.h"
@@ -683,6 +684,8 @@ void AValdorsoPNG::Scegli(APlayerController* Chi, int32 Passo, int32 Scelta)
 	UValdorsoGildaComponent* Bancone = Evento == ValdorsoGilda::EventoBancone ? UValdorsoGildaComponent::Di(Chi) : nullptr;
 	// (12/11, v0.2.0) Sibilla: "Fammi vedere le merci" apre il banco della carovana, a dialogo chiuso (ValdorsoCarovana.h)
 	UValdorsoZainoComponent* Merci = Evento == FName(TEXT("Carovana")) ? UValdorsoZainoComponent::Di(Chi) : nullptr;
+	// (17/12, v0.2.10 voce 1) Gemma: "Fammi vedere la posta" apre la posta, a dialogo chiuso (ValdorsoPosta.h)
+	UValdorsoZainoComponent* Posta = Evento == FName(ValdorsoPosta::EventoPosta) ? UValdorsoZainoComponent::Di(Chi) : nullptr;
 	// (10/11) Mastro Ettore: "A che punto sono?" (il server dice i punti veri)
 	if (Evento == ValdorsoGilda::EventoGrado)
 	{
@@ -701,6 +704,10 @@ void AValdorsoPNG::Scegli(APlayerController* Chi, int32 Passo, int32 Scelta)
 		if (Merci)
 		{
 			Merci->ClientApriBottega(static_cast<uint8>(EValdorsoTipoBanco::Carovana));
+		}
+		if (Posta)
+		{
+			Posta->ApriPosta();
 		}
 		if (Contratto)
 		{

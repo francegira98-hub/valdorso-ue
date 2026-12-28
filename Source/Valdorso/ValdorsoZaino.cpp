@@ -7,6 +7,9 @@
 #include "SValdorsoBottega.h"
 #include "SValdorsoBaule.h"
 #include "SValdorsoLibroArti.h"
+#include "SValdorsoPosta.h"
+#include "ValdorsoPosta.h"
+#include "ValdorsoArchivista.h"
 #include "ValdorsoLoggia.h"
 #include "ValdorsoRegistroEventi.h"
 #include "ValdorsoBotteghe.h"
@@ -275,6 +278,26 @@ void UValdorsoZainoComponent::TickComponent(float DeltaTime, ELevelTick TickType
 			// (09/11) le armi in mano anche sul colono nuovo (dopo la rinascita, o appena entrato)
 			ArmiInMano();
 		}
+		// (17/12, v0.2.10 voce 1) e' arrivata una lettera? Lo si dice al colono (una volta per lettera, e all'entrata)
+		if (Adesso >= ProssimaPosta)
+		{
+			ProssimaPosta = Adesso + 20.0;
+			if (!Tessera.Nome.IsEmpty())
+			{
+				const int64 Ora = FDateTime::UtcNow().ToUnixTimestamp();
+				const FValdorsoPostaRegistro& Posta = ValdorsoPosta::Registro(Mondo);
+				int32 Sigillate = 0;
+				for (const int32 i : ValdorsoPosta::Arrivate(Posta, Tessera.Nome, Ora))
+				{
+					Sigillate += Posta.Lettere[i].bAperta ? 0 : 1;
+				}
+				if (Sigillate > FMath::Max(PostaSigillate, 0))
+				{
+					Avvisa(LOCTEXT("PostaArrivata", "C'e' una lettera per te: la tiene Gemma, all'osteria di posta."), 5.f);
+				}
+				PostaSigillate = Sigillate;
+			}
+		}
 		if (bDaSalvare && Adesso >= SalvaDopo)
 		{
 			bDaSalvare = false;
@@ -344,6 +367,7 @@ void UValdorsoZainoComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* MondoTimer = GetWorld())
 	{
 		MondoTimer->GetTimerManager().ClearTimer(ContrattoTimer);
+		MondoTimer->GetTimerManager().ClearTimer(PostaTimer);
 	}
 	if (SchermataContratto.IsValid())
 	{
@@ -353,6 +377,15 @@ void UValdorsoZainoComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Viewport->RemoveViewportWidgetContent(SchermataContratto.ToSharedRef());
 		}
 		SchermataContratto.Reset();
+	}
+	if (SchermataPosta.IsValid())
+	{
+		UWorld* Mondo = GetWorld();
+		if (UGameViewportClient* Viewport = Mondo ? Mondo->GetGameViewport() : nullptr)
+		{
+			Viewport->RemoveViewportWidgetContent(SchermataPosta.ToSharedRef());
+		}
+		SchermataPosta.Reset();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -716,6 +749,192 @@ void UValdorsoZainoComponent::ClientApriBottega_Implementation(uint8 Banco)
 {
 	ValdorsoBottegaSchermo::Apri(Cast<APlayerController>(GetOwner()),
 		static_cast<EValdorsoTipoBanco>(FMath::Min<uint8>(Banco, static_cast<uint8>(EValdorsoTipoBanco::Armaiolo))));
+}
+
+// --- (17/12, v0.2.10 voce 1) Le lettere e la posta (ValdorsoPosta.h) ---------------------------------------
+
+void UValdorsoZainoComponent::ApriPosta()
+{
+	UWorld* Mondo = GetWorld();
+	if (!Mondo || !GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	TesseraDiProva();
+	ClientPosta(ValdorsoPosta::Vista(ValdorsoPosta::Registro(Mondo), Tessera.Nome, FDateTime::UtcNow().ToUnixTimestamp()), true);
+}
+
+void UValdorsoZainoComponent::ClientPosta_Implementation(const FValdorsoPostaVista& Vista, bool bApri)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	if (ValdorsoPostaSchermo::Aperta(Controllore))
+	{
+		ValdorsoPostaSchermo::Apri(Controllore, Vista);
+		return;
+	}
+	if (!bApri)
+	{
+		return;
+	}
+	PostaInArrivo = Vista;
+	bPostaInArrivo = true;
+	PostaProve = 0;
+	ProvaAdAprireLaPosta();
+}
+
+void UValdorsoZainoComponent::ProvaAdAprireLaPosta()
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	UWorld* Mondo = GetWorld();
+	if (!Controllore || !Mondo || !bPostaInArrivo)
+	{
+		return;
+	}
+	if (ValdorsoPostaSchermo::Apri(Controllore, PostaInArrivo))
+	{
+		bPostaInArrivo = false;
+		return;
+	}
+	// il dialogo con Gemma si sta ancora chiudendo: si riprova per un paio di secondi
+	if (++PostaProve <= 10)
+	{
+		Mondo->GetTimerManager().SetTimer(PostaTimer, FTimerDelegate::CreateUObject(this, &UValdorsoZainoComponent::ProvaAdAprireLaPosta), 0.2f, false);
+		return;
+	}
+	bPostaInArrivo = false;
+	if (AValdorsoPlayerController* Nostro = Cast<AValdorsoPlayerController>(Controllore))
+	{
+		Nostro->ClientAvviso(LOCTEXT("PostaOccupata", "Chiudi quello che hai aperto e chiedi di nuovo la posta a Gemma."), 4.f, 0.f);
+	}
+}
+
+void UValdorsoZainoComponent::ClientLettera_Implementation(const FValdorsoLetteraAperta& Lettera)
+{
+	ValdorsoPostaSchermo::MostraLettera(Cast<APlayerController>(GetOwner()), Lettera);
+}
+
+FString UValdorsoZainoComponent::DestinatarioVero(const FString& A, bool& bEsiste)
+{
+	bEsiste = false;
+	const FString Nome = A.TrimStartAndEnd();
+	UWorld* Mondo = GetWorld();
+	if (Nome.IsEmpty() || !Mondo)
+	{
+		return Nome;
+	}
+	// chi e' nella valle adesso (anche con la tessera di prova dell'editor, e anche se stesso)
+	for (FConstPlayerControllerIterator It = Mondo->GetPlayerControllerIterator(); It; ++It)
+	{
+		UValdorsoZainoComponent* Altro = UValdorsoZainoComponent::Di(It->Get());
+		if (!Altro || (Altro != this && !Altro->HaPersonaggio()))
+		{
+			continue;
+		}
+		const FString Suo = Altro->NomeSullaTessera();
+		if (!Suo.IsEmpty() && Suo.Equals(Nome, ESearchCase::IgnoreCase))
+		{
+			bEsiste = true;
+			return Suo;
+		}
+	}
+	// chi ha un personaggio nell'archivio, anche se adesso non c'e'
+	if (UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(Mondo))
+	{
+		if (const FValdorsoPersonaggio* Dati = Archivista->PersonaggioPerNome(Nome))
+		{
+			bEsiste = true;
+			return Dati->Nome;
+		}
+	}
+	return Nome;
+}
+
+void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FString& Id, const FString& A, const FString& Testo)
+{
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	UWorld* Mondo = GetWorld();
+	if (!Corpo || !Mondo || Azione > 2 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
+	{
+		return;
+	}
+	const UValdorsoPericoliComponent* Pericoli = UValdorsoPericoliComponent::Di(Corpo);
+	if (Pericoli && Pericoli->Caduto())
+	{
+		return;
+	}
+	// il server non si fida: il colono deve essere davvero da Gemma
+	if (!ValdorsoPosta::AllaPosta(Corpo))
+	{
+		Avvisa(LOCTEXT("LontanoPosta", "Sei troppo lontano da Gemma e dalla posta."), 2.5f);
+		return;
+	}
+	TesseraDiProva();
+	const FString Io = Tessera.Nome;
+	if (Io.IsEmpty())
+	{
+		return;
+	}
+	const int64 Ora = FDateTime::UtcNow().ToUnixTimestamp();
+	FValdorsoPostaRegistro& Registro = ValdorsoPosta::Registro(Mondo);
+	bool bSpedita = false;
+	if (Azione == 0)
+	{
+		bool bEsiste = false;
+		const FString Vero = DestinatarioVero(A, bEsiste);
+		const FString Pulito = ValdorsoPosta::Pulisci(Testo);
+		const FText Perche = ValdorsoPosta::PercheNo(Registro, Io, Vero, Pulito, bEsiste, Ora);
+		if (!Perche.IsEmpty())
+		{
+			Avvisa(Perche, 4.f);
+			ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
+			return;
+		}
+		if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, 0, ValdorsoPosta::PrezzoGhiande))
+		{
+			Avvisa(FText::Format(LOCTEXT("PostaCosta", "Carta, ceralacca e corriere costano {0}: non ti bastano."),
+				FText::FromString(ValdorsoMonete::Testo(0, ValdorsoPosta::PrezzoGhiande))), 4.f);
+			ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
+			return;
+		}
+		FString NuovoId;
+		if (!ValdorsoPosta::Scrivi(Registro, Io, Vero, Pulito, Ora, NuovoId))
+		{
+			return;
+		}
+		ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, 0, ValdorsoPosta::PrezzoGhiande);
+		Cambiato();
+		ValdorsoPosta::Salva(Mondo);
+		// per lo staff: chi scrive a chi (il testo resta nel registro della posta)
+		ValdorsoRegistroEventi::Annota(TEXT("Lettera"), Corpo, nullptr, Corpo->GetActorLocation(),
+			FString::Printf(TEXT("%s a %s, %d lettere (%s)"), *Io, *Vero, Pulito.Len(), *NuovoId));
+		Avvisa(FText::Format(LOCTEXT("Spedita", "Gemma sigilla la lettera con il tuo nome e la mette nella sacca del corriere: arriva a {0} fra una decina di minuti."),
+			FText::FromString(Vero)), 5.f);
+		bSpedita = true;
+	}
+	else if (Azione == 1)
+	{
+		FValdorsoLetteraAperta Lettera;
+		if (!ValdorsoPosta::Leggi(Registro, Id, Io, Ora, Lettera))
+		{
+			Avvisa(LOCTEXT("LetteraSparita", "Quella lettera non c'e' piu'."), 2.5f);
+		}
+		else
+		{
+			if (Lettera.bSigilloRottoAdesso)
+			{
+				ValdorsoPosta::Salva(Mondo);
+			}
+			ClientLettera(Lettera);
+		}
+	}
+	else if (ValdorsoPosta::Butta(Registro, Id, Io, Ora))
+	{
+		ValdorsoPosta::Salva(Mondo);
+	}
+	FValdorsoPostaVista Vista = ValdorsoPosta::Vista(Registro, Io, Ora);
+	Vista.bSpedita = bSpedita;
+	ClientPosta(Vista, false);
 }
 
 // --- (10/12, v0.2.9 voce 8) La Loggia degli artigiani: il Libro delle Arti, la bacheca, il registro (ValdorsoLoggia.h) ---

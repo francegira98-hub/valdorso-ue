@@ -28,6 +28,7 @@
 #include "ValdorsoZainoDati.h"
 #include "ValdorsoTessera.h"
 #include "ValdorsoLoggia.h"
+#include "ValdorsoPosta.h"
 #include "ValdorsoZaino.generated.h"
 
 class APlayerController;
@@ -37,6 +38,7 @@ class SValdorsoContratto;
 class SValdorsoBottega;
 class SValdorsoBaule;
 class SValdorsoLibroArti;
+class SValdorsoPosta;
 struct FValdorsoRegistro;
 
 UCLASS(ClassGroup = (Valdorso))
@@ -191,6 +193,26 @@ public:
 	 *  ValdorsoArti::CrescitaABottega). */
 	float CrescitaABottega(EValdorsoArte Arte);
 
+	/** (17/12, v0.2.10 voce 1) Server: apre la posta al colono (ValdorsoPosta.h). La chiama AValdorsoPNG quando Gemma
+	 *  ha finito di parlare ("Fammi vedere la posta"). */
+	void ApriPosta();
+
+	/** (17/12) La posta su questo PC: bApri la apre (appena il dialogo si e' chiuso), se no la rifa' solo se e' aperta. */
+	UFUNCTION(Client, Reliable)
+	void ClientPosta(const FValdorsoPostaVista& Vista, bool bApri);
+
+	/** (17/12) Alla posta: 0 spedisce (A, Testo), 1 apre e legge la lettera Id, 2 la butta. Il server controlla tutto
+	 *  (vicino a Gemma, il nome di chi la riceve, le monete, le regole di ValdorsoPosta.h). */
+	UFUNCTION(Server, Reliable)
+	void ServerPosta(uint8 Azione, const FString& Id, const FString& A, const FString& Testo);
+
+	/** (17/12) Una lettera da leggere, sulla pergamena della posta. */
+	UFUNCTION(Client, Reliable)
+	void ClientLettera(const FValdorsoLetteraAperta& Lettera);
+
+	/** (17/12) La posta aperta (solo sul PC del giocatore, SValdorsoPosta.h). */
+	TSharedPtr<SValdorsoPosta> SchermataPosta;
+
 	/** (10/12) Il Libro delle Arti aperto (solo sul PC del giocatore). */
 	TSharedPtr<SValdorsoLibroArti> SchermataLibro;
 
@@ -239,6 +261,11 @@ private:
 	FValdorsoLibroVista LibroDiAdesso();
 	/** Server: (17/12) lo zaino del colono con quel nome sulla tessera, se e' nella valle adesso (nullptr se no). */
 	UValdorsoZainoComponent* ColonoDiNome(const FString& Nome);
+	/** Server: (17/12) il nome di chi riceve una lettera come e' scritto sulla sua tessera (bEsiste falso se nella valle
+	 *  nessuno si chiama cosi'). */
+	FString DestinatarioVero(const FString& A, bool& bEsiste);
+	/** PC: (17/12) prova ad aprire la posta arrivata; se c'e' ancora il dialogo con Gemma riprova fra un attimo. */
+	void ProvaAdAprireLaPosta();
 	/** Server: un avviso breve in alto sullo schermo del giocatore. */
 	void Avvisa(const FText& Testo, float Secondi = 2.5f);
 
@@ -260,6 +287,15 @@ private:
 	FValdorsoContrattoVista ContrattoInArrivo;
 	int32 ContrattoProve = 0;
 	FTimerHandle ContrattoTimer;
+
+	/** PC: (17/12) la posta arrivata che aspetta di aprirsi, e quante volte ha provato. */
+	FValdorsoPostaVista PostaInArrivo;
+	bool bPostaInArrivo = false;
+	int32 PostaProve = 0;
+	FTimerHandle PostaTimer;
+	/** Server: (17/12) quando guardare di nuovo se e' arrivata una lettera, e quante sigillate c'erano (-1: ancora mai). */
+	double ProssimaPosta = 0.0;
+	int32 PostaSigillate = -1;
 
 	/** Server: vero dopo Carica (c'è un personaggio con il suo file). */
 	bool bPersonaggio = false;

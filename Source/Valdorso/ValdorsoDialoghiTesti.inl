@@ -2497,6 +2497,7 @@ namespace
 			})
 			.Scelta(TEXT("Un letto per la notte."), TEXT("dormire"))
 			.Scelta(TEXT("Che posto è, questo?"), TEXT("osteria"))
+			.Scelta(TEXT("C'è posta, qui?"), TEXT("posta"))
 			.Scelta(TEXT("Niente. Riprendo la strada."), TEXT("congedo"));
 
 		D.Nodo(TEXT("ritorno"), {
@@ -2505,6 +2506,7 @@ namespace
 			})
 			.Scelta(TEXT("Un letto per la notte."), TEXT("dormire"))
 			.Scelta(TEXT("Due parole."), TEXT("ancora"))
+			.Scelta(TEXT("C'è posta per me?"), TEXT("posta"))
 			.Scelta(TEXT("Passavo soltanto."), TEXT("congedo"));
 
 		D.Nodo(TEXT("ancora"), {
@@ -2515,6 +2517,17 @@ namespace
 			.Scelta(TEXT("E la locanda di Bruno, dentro le mura?"), TEXT("bruno"))
 			.Scelta(TEXT("Mi serve un letto."), TEXT("dormire"))
 			.Scelta(TEXT("Basta così. Ti lascio lavorare."), TEXT("congedo"));
+
+		// (17/12, v0.2.10 voce 1) la posta: le lettere dei coloni (ValdorsoPosta.h). "Fammi vedere la posta" chiude il
+		// dialogo e apre la pergamena della posta (evento "Posta", AValdorsoPNG).
+		D.Nodo(TEXT("posta"), {
+			TEXT("(Gemma batte il palmo su una cassetta di legno sotto il bancone, chiusa con un lucchetto più vecchio di lei.)"),
+			TEXT("Il corriere sale e scende la strada, e quello che porta lo lascia a me. Le lettere aspettano qui dentro finché non viene a prenderle chi le deve leggere. Anche un mese, se serve: la cassetta non ha fretta."),
+			TEXT("Se vuoi scriverne una, la carta e l'inchiostro li ho. La sigillo io, con la cera e il tuo nome sopra: chi la apre rompe il sigillo, e si vede. Cinque ghiande, corriere compreso."),
+			})
+			.Scelta(TEXT("Fammi vedere la posta."), NAME_None, TEXT("Posta"))
+			.Scelta(TEXT("Ho altre domande."), TEXT("ancora"))
+			.Scelta(TEXT("Un'altra volta."), TEXT("congedo"));
 
 		D.Nodo(TEXT("osteria"), {
 			TEXT("Un'osteria di posta. Di qua la sala, di là la stalla, sopra si dorme. La strada passa davanti alla porta e prima o poi ci porta tutti: chi sale al passo, chi ne scende, chi non sa ancora dove va."),

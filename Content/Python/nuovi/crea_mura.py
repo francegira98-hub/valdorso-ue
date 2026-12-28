@@ -5216,6 +5216,366 @@ def fai_recinto(qui=False):
     scrivi("FATTO. In Play, al passo: /sfida <nome> vicino al recinto; 15 secondi per entrare; chi ne esce ha perso.")
 
 
+# --- (18/12, v0.2.10 voce 1) «Mura: 23. la posta di Gemma» ---------------------------------------------------------
+# Gli oggetti della posta della chat 3D (V:/Texture/valdorso/posta, consegna del 18/12): la cassetta con il lucchetto
+# ai piedi del bancone (davanti, di fianco al banco di Gemma: si vedono la fessura e il lucchetto), lo scrittoio con
+# calamaio, candela e ceralacca sul bancone dall'altra parte, e una lettera sigillata sul bancone. La posta vera (il C++,
+# ValdorsoPosta.h) e' nel dialogo di Gemma: questi sono gli oggetti che la fanno vedere.
+# Il posto viene da Saved/Claude/osteria_posto.json (scritto da «Mura: 15/15b»: dove sta Gemma e dove guarda); le
+# altezze si misurano con una linea dall'alto (il piano del bancone, il pavimento davanti). Si puo' rilanciare: toglie
+# quello che ha messo prima (etichetta ValdorsoPostaGemma). Se l'osteria si sposta, rilanciare dopo «Mura: 15b».
+POSTA_CARTELLA = "V:/Texture/valdorso/posta"
+POSTA_DEST = "/Game/Valle/Posta"
+POSTA_PEZZI = ("SM_Posta_Cassetta", "SM_Posta_Scrittoio", "SM_Posta_Lettera", "SM_Posta_Bollo")
+POSTA_TAG = "ValdorsoPostaGemma"
+POSTA_LIVELLO = "Valle/Osteria di posta/Posta"
+# nel sistema di Gemma: avanti = verso la sala, fianco = alla sua sinistra (cm)
+POSTA_CASSETTA_FIANCO = 110.0      # la cassetta: di fianco al banco (che sta 75 cm davanti a Gemma, in mezzo)
+POSTA_SCRITTOIO = (55.0, -75.0)    # lo scrittoio sul bancone: (avanti, fianco), dall'altra parte
+POSTA_LETTERA = (60.0, 40.0)       # la lettera sul bancone
+POSTA_LUCE_CANDELA = (-14.0, 19.0, 19.0)   # nel sistema dello scrittoio (dalla chat 3D)
+
+
+def posta_importa():
+    """I quattro modelli in /Game/Valle/Posta. Legno e ferro prendono i materiali del villaggio; carta, corda, cera,
+    ceralacca e la fiamma della candela tengono il colore del modello (deciso cosi': niente avviso per loro)."""
+    global CARTELLA, PEZZI
+    if not os.path.isdir(POSTA_CARTELLA + "/glb"):
+        avviso("posta: manca la cartella %s/glb: niente" % POSTA_CARTELLA)
+        return {}
+    mat = materiali()
+    vecchia_cartella, vecchi_pezzi = CARTELLA, PEZZI
+    CARTELLA, PEZZI = POSTA_CARTELLA, POSTA_DEST
+    prima = len(righe)
+    try:
+        pezzi = importa(list(POSTA_PEZZI), mat)
+    finally:
+        CARTELLA, PEZZI = vecchia_cartella, vecchi_pezzi
+    voluti = ("lo slot carta", "lo slot corda", "lo slot cera", "lo slot ceralacca")
+    righe[prima:] = [r for r in righe[prima:] if not (r.startswith("ATTENZIONE") and any(v in r for v in voluti))]
+    return pezzi
+
+
+def fai_posta():
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    f_posto = file_claude(OSTERIA_POSTO)
+    if not os.path.exists(f_posto):
+        avviso("posta: manca %s (prima l'osteria, «Mura: 15b»): non ho messo niente" % OSTERIA_POSTO)
+        return
+    with open(f_posto, "r", encoding="utf-8") as g:
+        dp = json.load(g)
+    if "oste" not in dp:
+        avviso("posta: in %s non c'e' il posto di Gemma: rilancia «Mura: 15b»" % OSTERIA_POSTO)
+        return
+    pezzi = posta_importa()
+    if any(n not in pezzi for n in POSTA_PEZZI[:3]):
+        avviso("posta: mancano dei modelli (%s): non ho messo niente" % ", ".join(n for n in POSTA_PEZZI[:3] if n not in pezzi))
+        return
+
+    # via quello di prima
+    tolti = 0
+    for a in list(attori.get_all_level_actors()):
+        try:
+            if a and a.actor_has_tag(unreal.Name(POSTA_TAG)):
+                attori.destroy_actor(a)
+                tolti += 1
+        except Exception:  # noqa: BLE001
+            pass
+    if tolti:
+        scrivi("posta: tolte %d cose messe prima" % tolti)
+
+    def mia(a, nome):
+        a.set_actor_label(nome)
+        a.set_folder_path(POSTA_LIVELLO)
+        a.set_editor_property("tags", [unreal.Name(POSTA_TAG)])
+        return a
+
+    gx, gy, gz = float(dp["oste"]["x"]), float(dp["oste"]["y"]), float(dp["oste"]["z"])
+    gyaw = float(dp["oste"]["yaw"])
+    av = (math.cos(math.radians(gyaw)), math.sin(math.radians(gyaw)))        # verso la sala
+    fi = (-av[1], av[0])                                                       # il fianco
+
+    def punto(avanti, fianco):
+        return gx + av[0] * avanti + fi[0] * fianco, gy + av[1] * avanti + fi[1] * fianco
+
+    # le linee non devono fermarsi su Gemma o sulle scatole invisibili del banco
+    ignora = []
+    for a in attori.get_all_level_actors():
+        try:
+            c = a.get_class().get_name()
+            if c.startswith("ValdorsoPNG") or c.startswith("ValdorsoBanco") or c.startswith("BP_Colono"):
+                ignora.append(a)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def quota(x, y, alto=220.0, basso=-60.0):
+        t = linea_colono(mondo, unreal.Vector(x, y, gz + alto), unreal.Vector(x, y, gz + basso), ignora)
+        return (t[4].z, chi_e(t)) if t is not None else (None, "")
+
+    # 1. il bancone: il piano (dove c'e' il banco, 60 cm davanti a Gemma) e il bordo verso la sala
+    zb, su_cosa = quota(*punto(60.0, 0.0))
+    if zb is None or not (gz + 60.0 <= zb <= gz + 140.0):
+        avviso("posta: non trovo il piano del bancone 60 cm davanti a Gemma (trovato: %s %s): uso 100 cm" %
+               ("%.0f" % (zb - gz) if zb is not None else "niente", su_cosa))
+        zb = gz + 100.0
+    else:
+        scrivi("posta: il piano del bancone e' a %.0f cm dal pavimento (%s)" % (zb - gz, su_cosa))
+    bordo = None
+    d = 70.0
+    while d <= 250.0:
+        z, _ = quota(*punto(d, POSTA_CASSETTA_FIANCO))
+        if z is not None and z < gz + 20.0:
+            bordo = d
+            break
+        d += 5.0
+    if bordo is None:
+        avviso("posta: non trovo il pavimento davanti al bancone: la cassetta va a 150 cm da Gemma")
+        bordo = 130.0
+    conti = {}
+
+    # 2. la cassetta: per terra, davanti al bancone, con la fessura e il lucchetto verso la sala
+    cx, cy = punto(bordo + 22.0, POSTA_CASSETTA_FIANCO)
+    zc, _ = quota(cx, cy, 120.0, -60.0)
+    zc = zc if zc is not None else gz
+    a = attori.spawn_actor_from_object(pezzi["SM_Posta_Cassetta"], unreal.Vector(cx, cy, zc), unreal.Rotator(roll=0.0, pitch=0.0, yaw=gyaw))
+    if a:
+        mia(a, "Posta: la cassetta di Gemma")
+        conti["cassetta"] = 1
+        scrivi("posta: la cassetta a (%.0f, %.0f, %.0f), %.0f cm davanti a Gemma (il bancone finisce a %.0f)" % (cx, cy, zc, bordo + 22.0, bordo))
+
+    # 3. lo scrittoio sul bancone, il lato di chi scrive (+X) verso la sala; e la luce della candela
+    sx, sy_ = punto(*POSTA_SCRITTOIO)
+    zs, _ = quota(sx, sy_)
+    if zs is None or not (gz + 60.0 <= zs <= gz + 140.0):
+        avviso("posta: sotto lo scrittoio non trovo il bancone (forse e' oltre la fine): lo metto all'altezza del bancone, "
+               "da guardare (POSTA_SCRITTOIO)")
+        zs = zb
+    a = attori.spawn_actor_from_object(pezzi["SM_Posta_Scrittoio"], unreal.Vector(sx, sy_, zs), unreal.Rotator(roll=0.0, pitch=0.0, yaw=gyaw))
+    if a:
+        mia(a, "Posta: lo scrittoio")
+        conti["scrittoio"] = 1
+        try:
+            l = luce_calda(al_mondo(unreal.Vector(sx, sy_, zs), gyaw, POSTA_LUCE_CANDELA), "Posta: la candela dello scrittoio", 1.2, 250.0)
+            if l:
+                mia(l, "Posta: la candela dello scrittoio")
+                conti["luce"] = 1
+        except Exception as ex:  # noqa: BLE001
+            avviso("posta: luce della candela non messa (%s)" % ex)
+
+    # 4. una lettera sigillata sul bancone, un po' storta
+    lx, ly = punto(*POSTA_LETTERA)
+    zl, _ = quota(lx, ly)
+    if zl is None or not (gz + 60.0 <= zl <= gz + 140.0):
+        avviso("posta: sotto la lettera non trovo il bancone: la metto all'altezza del bancone (POSTA_LETTERA)")
+        zl = zb
+    a = attori.spawn_actor_from_object(pezzi["SM_Posta_Lettera"], unreal.Vector(lx, ly, zl + 0.1), unreal.Rotator(roll=0.0, pitch=0.0, yaw=gyaw + 17.0))
+    if a:
+        mia(a, "Posta: una lettera sigillata")
+        conti["lettera"] = 1
+
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    scrivi("posta: fatto (%s). Da guardare: la cassetta davanti al bancone, lo scrittoio e la lettera sul bancone. "
+           "Per spostarli si cambiano i numeri POSTA_* in crea_mura.py e si rilancia." %
+           ", ".join("%s %d" % kv for kv in sorted(conti.items())))
+
+
+# --- (19/12, voce dopo la posta) «Mura: 24. le rocce della valle» ---------------------------------------------------
+# Fra (19/12, da un video con pareti di roccia scansionate): «usa bene le rocce, infatti sembra realistico». Le rocce
+# scansionate (Fab: pacchetti di pareti e massi presi da foto, con Nanite) vanno sui FIANCHI ripidi della valle e al passo:
+# pochi pezzi grandi, girati e ingranditi a caso, affondati nel prato, mai sopra le case, le mura o le strade costruite.
+# Come si usa:
+#   1. su Fab si scaricano 4-6 rocce/pareti (Add to project): finiscono in /Game/Fab o /Game/Megascans; oppure si mettono
+#      in /Game/Valle/Rocce. Lo script prende tutti gli StaticMesh di ROCCE_CARTELLE (in /Game/Fab e /Game/Megascans solo
+#      quelli col nome da roccia: rock, cliff, boulder, stone, roccia...).
+#   2. «Mura: 24b» mette le rocce intorno al punto guardato (raggio ROCCE_RAGGIO_QUI): per provare in piccolo.
+#   3. «Mura: 24» le mette su tutta la valle (prima toglie quelle di un lancio di prima). «Mura: 24c» le toglie tutte.
+# Con World Partition le linee trovano il prato solo dove e' caricato: prima di «Mura: 24» caricare tutta la valle
+# (nella finestra World Partition: seleziona tutto, Load). Il resoconto dice quanti punti non avevano prato sotto.
+# Tutti i numeri qui sotto si ritoccano e si rilancia: con lo stesso ROCCE_SEME esce sempre lo stesso disegno.
+ROCCE_CARTELLE = ("/Game/Valle/Rocce", "/Game/Fab", "/Game/Megascans")
+ROCCE_NOMI = ("rock", "cliff", "boulder", "stone", "roccia", "rocce", "masso", "sasso", "scogli", "crag", "ledge")
+ROCCE_TAG = "ValdorsoRocce"
+ROCCE_LIVELLO = "Valle/Rocce"
+ROCCE_SEME = 1912
+ROCCE_PASSO = 2500.0           # cm tra i punti provati (tutta la valle)
+ROCCE_PASSO_QUI = 600.0
+ROCCE_RAGGIO_QUI = 6000.0      # cm intorno al punto guardato (24b)
+ROCCE_PENDENZA_MIN = 28.0      # gradi: sotto, niente rocce (il prato in piano resta prato)
+ROCCE_PENDENZA_PARETE = 42.0   # gradi: sopra, le rocce grandi (pareti)
+ROCCE_PROBABILITA = 0.55       # su un punto buono, quante volte ci va davvero una roccia
+ROCCE_DISTANZA = 1400.0        # cm minimi tra due rocce
+ROCCE_LONTANO_CASE = 2000.0    # cm minimi da qualunque cosa costruita (case, mura, recinti, PNG...)
+ROCCE_MISURA_PARETE = (1200.0, 3000.0)   # cm del lato piu' lungo di una roccia su una parete
+ROCCE_MISURA_PENDIO = (350.0, 1200.0)    # ... su un pendio meno ripido
+ROCCE_AFFONDA = 0.30           # quanto della sua altezza va sotto il prato
+ROCCE_SEGUE_PENDIO = 0.6       # 0 = dritta, 1 = coricata come il pendio
+ROCCE_MASSIME = 600
+ROCCE_NON_CASE = ("albero", "alberi", "tree", "pino", "abete", "faggio", "larice", "quercia", "cespugl", "bush", "erba", "grass", "fiori")
+
+
+def rocce_modelli():
+    """Gli StaticMesh delle rocce: [(modello, lato piu' lungo in cm, altezza in cm)]."""
+    trovati = []
+    for cartella in ROCCE_CARTELLE:
+        if not libreria.does_directory_exist(cartella):
+            continue
+        nostra = cartella == ROCCE_CARTELLE[0]
+        for percorso in libreria.list_assets(cartella, recursive=True, include_folder=False):
+            nome = percorso.split("/")[-1].split(".")[0]
+            if not nostra and not any(k in nome.lower() for k in ROCCE_NOMI):
+                continue
+            try:
+                dati = libreria.find_asset_data(percorso)
+                classe = str(dati.get_editor_property("asset_class_path").get_editor_property("asset_name"))
+            except Exception:  # noqa: BLE001
+                classe = ""
+            if classe != "StaticMesh":
+                continue
+            m = unreal.load_asset(percorso)
+            if not isinstance(m, unreal.StaticMesh):
+                continue
+            ex = m.get_bounds().box_extent
+            lato = 2.0 * max(ex.x, ex.y, ex.z)
+            if lato < 20.0:
+                continue
+            trovati.append((m, lato, 2.0 * ex.z))
+    return trovati
+
+
+def fai_rocce(qui=False, via=False):
+    import random
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    tolte = 0
+    if not qui:
+        for a in list(attori.get_all_level_actors()):
+            try:
+                if a and a.actor_has_tag(unreal.Name(ROCCE_TAG)):
+                    attori.destroy_actor(a)
+                    tolte += 1
+            except Exception:  # noqa: BLE001
+                pass
+        scrivi("rocce: tolte %d rocce messe prima" % tolte)
+    if via:
+        unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+        return
+    modelli = rocce_modelli()
+    if not modelli:
+        avviso("rocce: non trovo modelli di roccia in %s (scaricali da Fab o mettili in %s): niente" %
+               (", ".join(ROCCE_CARTELLE), ROCCE_CARTELLE[0]))
+        return
+    scrivi("rocce: %d modelli: %s" % (len(modelli), ", ".join("%s (%.0f m)" % (m.get_name(), l / 100.0) for m, l, _ in modelli)))
+    grandi = [x for x in modelli if x[1] >= 600.0] or modelli
+
+    paesaggi = [a for a in attori.get_all_level_actors() if isinstance(a, unreal.Landscape)]
+    if not paesaggi:
+        avviso("rocce: nel livello aperto non c'e' il paesaggio. Apri L_Valle.")
+        return
+    centro, mezzo = paesaggi[0].get_actor_bounds(False)
+    alto, basso = centro.z + mezzo.z + 5000.0, centro.z - mezzo.z - 5000.0
+    if qui:
+        punto, cam = punto_guardato(mondo)
+        if punto is None:
+            avviso("rocce: %s" % cam)
+            return
+        x0, x1 = punto.x - ROCCE_RAGGIO_QUI, punto.x + ROCCE_RAGGIO_QUI
+        y0, y1 = punto.y - ROCCE_RAGGIO_QUI, punto.y + ROCCE_RAGGIO_QUI
+        passo = ROCCE_PASSO_QUI
+        scrivi("rocce: intorno al punto guardato (%.0f, %.0f), raggio %.0f m" % (punto.x, punto.y, ROCCE_RAGGIO_QUI / 100.0))
+    else:
+        x0, x1 = centro.x - mezzo.x, centro.x + mezzo.x
+        y0, y1 = centro.y - mezzo.y, centro.y + mezzo.y
+        passo = ROCCE_PASSO
+
+    # le cose costruite (e le rocce gia' messe), in una griglia da 10 m per cercarle in fretta
+    cella = 1000.0
+    occupato = {}
+    rocce_gia = []
+    for a in attori.get_all_level_actors():
+        try:
+            if a is None or a.get_class().get_name().startswith(("Landscape", "WorldPartition", "InstancedFoliage", "Sky", "Directional", "ExponentialHeight", "PostProcess", "Brush", "Volumetric", "WorldSettings", "Lightmass")):
+                continue
+            # gli alberi e i cespugli non sono "case": tra gli alberi le rocce ci stanno
+            if any(k in a.get_actor_label().lower() for k in ROCCE_NON_CASE):
+                continue
+            p = a.get_actor_location()
+            if a.actor_has_tag(unreal.Name(ROCCE_TAG)):
+                rocce_gia.append((p.x, p.y))
+                continue
+            occupato.setdefault((int(p.x // cella), int(p.y // cella)), []).append((p.x, p.y))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def vicino_a_case(x, y):
+        r = int(ROCCE_LONTANO_CASE // cella) + 1
+        cx, cy = int(x // cella), int(y // cella)
+        for i in range(cx - r, cx + r + 1):
+            for j in range(cy - r, cy + r + 1):
+                for (px, py) in occupato.get((i, j), ()):
+                    if (px - x) ** 2 + (py - y) ** 2 < ROCCE_LONTANO_CASE ** 2:
+                        return True
+        return False
+
+    caso = random.Random(ROCCE_SEME + (int(x0) if qui else 0))
+    messe = list(rocce_gia)
+    conti = {"senza prato": 0, "in piano": 0, "vicino alle case": 0, "su altro": 0, "messe": 0}
+    y = y0
+    while y <= y1 and conti["messe"] < ROCCE_MASSIME:
+        x = x0
+        while x <= x1 and conti["messe"] < ROCCE_MASSIME:
+            px = x + caso.uniform(-0.4, 0.4) * passo
+            py = y + caso.uniform(-0.4, 0.4) * passo
+            x += passo
+            if qui and (px - punto.x) ** 2 + (py - punto.y) ** 2 > ROCCE_RAGGIO_QUI ** 2:
+                continue
+            t = linea_colono(mondo, unreal.Vector(px, py, alto), unreal.Vector(px, py, basso), [])
+            if t is None:
+                conti["senza prato"] += 1
+                continue
+            if "Landscape" not in chi_e(t):
+                conti["su altro"] += 1
+                continue
+            n = t[6]
+            pendenza = math.degrees(math.acos(max(-1.0, min(1.0, n.z))))
+            if pendenza < ROCCE_PENDENZA_MIN:
+                conti["in piano"] += 1
+                continue
+            if caso.random() > ROCCE_PROBABILITA:
+                continue
+            if any((px - qx) ** 2 + (py - qy) ** 2 < ROCCE_DISTANZA ** 2 for qx, qy in messe):
+                continue
+            if vicino_a_case(px, py):
+                conti["vicino alle case"] += 1
+                continue
+            parete = pendenza >= ROCCE_PENDENZA_PARETE
+            m, lato, h = caso.choice(grandi if parete else modelli)
+            voluto = caso.uniform(*(ROCCE_MISURA_PARETE if parete else ROCCE_MISURA_PENDIO))
+            sc = voluto / lato
+            # coricata in parte come il pendio (il suo "su" fra la verticale e la normale del prato), girata a caso
+            su = unreal.Vector(n.x * ROCCE_SEGUE_PENDIO, n.y * ROCCE_SEGUE_PENDIO, 1.0 - ROCCE_SEGUE_PENDIO + n.z * ROCCE_SEGUE_PENDIO)
+            g = math.radians(caso.uniform(0.0, 360.0))
+            rot = unreal.MathLibrary.make_rot_from_zx(su, unreal.Vector(math.cos(g), math.sin(g), 0.0))
+            dove = unreal.Vector(px, py, t[4].z - h * sc * ROCCE_AFFONDA)
+            a = attori.spawn_actor_from_object(m, dove, rot)
+            if a is None:
+                continue
+            k = caso.uniform(0.85, 1.15)
+            a.set_actor_scale3d(unreal.Vector(sc * k, sc / k, sc * caso.uniform(0.8, 1.1)))
+            a.set_actor_label("Roccia %d" % (len(messe) + 1))
+            a.set_folder_path(ROCCE_LIVELLO)
+            a.set_editor_property("tags", [unreal.Name(ROCCE_TAG)])
+            messe.append((px, py))
+            conti["messe"] += 1
+        y += passo
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    scrivi("rocce: fatto. %s" % ", ".join("%s %d" % kv for kv in conti.items()))
+    if conti["senza prato"] > 0 and not qui:
+        avviso("rocce: %d punti senza prato sotto: se il livello e' a celle (World Partition), carica tutta la valle e "
+               "rilancia" % conti["senza prato"])
+    if conti["messe"] >= ROCCE_MASSIME:
+        avviso("rocce: arrivato al massimo (%d): una parte della valle e' rimasta senza (alza ROCCE_MASSIME o ROCCE_PASSO)"
+               % ROCCE_MASSIME)
+
+
 try:
     if MODO == "assi":
         fai_assi()
@@ -5268,6 +5628,14 @@ try:
         fai_recinto(qui=True)
     elif MODO == "recinto_qui":
         fai_recinto(qui=True)
+    elif MODO == "posta":
+        fai_posta()
+    elif MODO == "rocce":
+        fai_rocce()
+    elif MODO == "rocce_qui":
+        fai_rocce(qui=True)
+    elif MODO == "rocce_via":
+        fai_rocce(via=True)
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001
