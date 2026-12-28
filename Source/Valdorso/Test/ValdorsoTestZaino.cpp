@@ -926,6 +926,29 @@ bool FValdorsoTestPosta::RunTest(const FString& Parameters)
 	// quando
 	TestEqual(TEXT("poco fa"), P::Quando(T, T + 30), FString(TEXT("poco fa")));
 	TestEqual(TEXT("ieri"), P::Quando(T, T + 100000), FString(TEXT("ieri")));
+
+	// (28/12) i sigilli: senza, la cera rossa e il nome; con, il colore e il simbolo scelti
+	FValdorsoPostaRegistro S;
+	TestNull(TEXT("all'inizio nessun sigillo"), P::SigilloDi(S, TEXT("Marta")));
+	FString IdS;
+	P::Scrivi(S, TEXT("Marta"), TEXT("Elsa"), TEXT("senza sigillo"), T, IdS);
+	FValdorsoLetteraAperta Ls;
+	P::Leggi(S, IdS, TEXT("Elsa"), Dopo, Ls);
+	TestEqual(TEXT("cera di Gemma, solo il nome"), Ls.Sigillo, FString(TEXT("cera rossa, con il nome di Marta")));
+	TestFalse(TEXT("un colore che non c'e'"), P::FaiSigillo(S, TEXT("Marta"), P::NumeroColori, 0));
+	TestFalse(TEXT("un simbolo che non c'e'"), P::FaiSigillo(S, TEXT("Marta"), 0, P::NumeroSimboli));
+	TestTrue(TEXT("Marta si fa il sigillo"), P::FaiSigillo(S, TEXT("Marta"), 1, 1));
+	TestTrue(TEXT("e lo si trova anche in minuscolo"), P::SigilloDi(S, TEXT("marta")) != nullptr);
+	P::Scrivi(S, TEXT("Marta"), TEXT("Elsa"), TEXT("con il sigillo"), T, IdS);
+	P::Leggi(S, IdS, TEXT("Elsa"), Dopo, Ls);
+	TestEqual(TEXT("la lettera porta il suo sigillo"), Ls.Sigillo, FString(TEXT("cera verde, con la spiga e il nome di Marta")));
+	const FValdorsoPostaVista Vm = P::Vista(S, TEXT("Marta"), Dopo);
+	TestTrue(TEXT("nella vista il sigillo e il prezzo per cambiarlo"), Vm.bHaSigillo && Vm.MioColore == 1 && Vm.MioSimbolo == 1 && Vm.PrezzoSigillo != TEXT("gratis"));
+	TestEqual(TEXT("per Elsa farselo e' gratis"), P::Vista(S, TEXT("Elsa"), Dopo).PrezzoSigillo, FString(TEXT("gratis")));
+	const FValdorsoPostaRegistro Sr = P::RegistroDaJson(P::RegistroInJson(S));
+	const FValdorsoSigillo* SigilloRiletto = P::SigilloDi(Sr, TEXT("Marta"));
+	TestTrue(TEXT("i sigilli si salvano"), SigilloRiletto && SigilloRiletto->Colore == 1 && SigilloRiletto->Simbolo == 1);
+	TestTrue(TEXT("e anche quello delle lettere"), Sr.Lettere.Num() == 2 && Sr.Lettere[0].Simbolo == P::SenzaSimbolo && Sr.Lettere[1].Colore == 1);
 	return true;
 }
 

@@ -14,7 +14,11 @@
 //   non se ne spediscono altre).
 // - Il registro della posta e' un file del server: Saved/<Server|Solo|Prova>/Posta.json (come le camere e le botteghe),
 //   cosi' le lettere aspettano anche chi non e' nel gioco.
-// Dopo (le altre voci della 0.2.10): i sigilli dei giocatori e quelli falsi, aprire di nascosto, le lettere al futuro,
+// (28/12, voce «I sigilli di ceralacca») Ogni colono puo' farsi un sigillo suo da Gemma: il colore della cera e un
+// simbolo (l'orso, la spiga, la torre...). La prima volta e' gratis, poi un anello nuovo costa PrezzoSigillo. Le
+// lettere partono con il sigillo di chi le scrive, e chi le riceve vede com'e' fatto («cera verde, con la spiga e il
+// nome di Marta»). Senza un sigillo suo, la lettera porta solo il nome, nella cera rossa di Gemma.
+// Dopo (le altre voci della 0.2.10): i sigilli falsi, aprire di nascosto, le lettere al futuro,
 // contratti e prestiti, lo scrivano e il corriere come mestieri.
 
 #pragma once
@@ -45,6 +49,10 @@ struct FValdorsoLetteraVista
 	/** Vero se il sigillo e' gia' rotto. */
 	UPROPERTY()
 	bool bAperta = false;
+
+	/** (28/12) Com'e' fatto il sigillo ("cera verde, con la spiga e il nome di Marta"). */
+	UPROPERTY()
+	FString Sigillo;
 };
 
 /** La posta di un colono. */
@@ -75,6 +83,20 @@ struct FValdorsoPostaVista
 	/** Vero se questa vista risponde a una lettera appena spedita (il foglio si svuota). */
 	UPROPERTY()
 	bool bSpedita = false;
+
+	/** (28/12) Il sigillo del colono: se ce l'ha, il colore e il simbolo (ValdorsoPosta::ColoriCera, Simboli). */
+	UPROPERTY()
+	bool bHaSigillo = false;
+
+	UPROPERTY()
+	uint8 MioColore = 0;
+
+	UPROPERTY()
+	uint8 MioSimbolo = 0;
+
+	/** Quanto costa farsi un sigillo adesso ("gratis" la prima volta). */
+	UPROPERTY()
+	FString PrezzoSigillo;
 };
 
 /** Una lettera da leggere (viaggia dal server al PC di chi la riceve). */
@@ -102,6 +124,10 @@ struct FValdorsoLetteraAperta
 	/** Vero se il sigillo l'ha rotto adesso, aprendola (la prima volta). */
 	UPROPERTY()
 	bool bSigilloRottoAdesso = false;
+
+	/** (28/12) Com'e' fatto il sigillo. */
+	UPROPERTY()
+	FString Sigillo;
 };
 
 /** Una lettera nel registro del server. */
@@ -114,12 +140,24 @@ struct FValdorsoLettera
 	int64 ScrittaUtc = 0;
 	int64 ArrivaUtc = 0;
 	bool bAperta = false;
+	/** (28/12) Il sigillo con cui e' partita: colore della cera e simbolo (SenzaSimbolo = solo il nome). */
+	uint8 Colore = 0;
+	uint8 Simbolo = 255;
+};
+
+/** (28/12) Il sigillo di un colono. */
+struct FValdorsoSigillo
+{
+	uint8 Colore = 0;
+	uint8 Simbolo = 0;
 };
 
 /** Il registro della posta del server. */
 struct FValdorsoPostaRegistro
 {
 	TArray<FValdorsoLettera> Lettere;
+	/** (28/12) I sigilli dei coloni, per nome (il nome in minuscolo). */
+	TMap<FString, FValdorsoSigillo> Sigilli;
 };
 
 namespace ValdorsoPosta
@@ -141,6 +179,24 @@ namespace ValdorsoPosta
 	inline const TCHAR* DialogoPosta = TEXT("Ostessa");
 	inline const TCHAR* EventoPosta = TEXT("Posta");
 
+	/** (28/12) I colori della cera e i simboli dei sigilli (nell'ordine dei numeri che viaggiano). */
+	inline constexpr int32 NumeroColori = 6;
+	inline constexpr int32 NumeroSimboli = 10;
+	inline constexpr uint8 SenzaSimbolo = 255;
+	/** Un anello nuovo dall'incisore (la prima volta e' gratis). */
+	inline constexpr int32 PrezzoSigillo = 20;
+	VALDORSO_API FString NomeColore(uint8 Colore);      // "rossa", "verde"...
+	VALDORSO_API FString NomeSimbolo(uint8 Simbolo);    // "l'orso", "la spiga"...
+
+	/** Il sigillo di Nome (nullptr se non se n'e' fatto uno). */
+	VALDORSO_API const FValdorsoSigillo* SigilloDi(const FValdorsoPostaRegistro& Registro, const FString& Nome);
+
+	/** Si fa (o rifa') il sigillo. Falso se colore o simbolo non esistono. */
+	VALDORSO_API bool FaiSigillo(FValdorsoPostaRegistro& Registro, const FString& Nome, uint8 Colore, uint8 Simbolo);
+
+	/** "cera verde, con la spiga e il nome di Marta" (SenzaSimbolo: "cera rossa, con il nome di Marta"). */
+	VALDORSO_API FString DescriviSigillo(uint8 Colore, uint8 Simbolo, const FString& Nome);
+
 	/** Il testo come lo si spedisce: a capo normali, niente caratteri strani, al massimo RigheMassime righe e
 	 *  LunghezzaMassima lettere, senza spazi in cima e in fondo. */
 	VALDORSO_API FString Pulisci(const FString& Testo);
@@ -150,7 +206,8 @@ namespace ValdorsoPosta
 	VALDORSO_API FText PercheNo(const FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo,
 		bool bDestinatarioEsiste, int64 Adesso);
 
-	/** Spedisce (senza controlli: prima PercheNo). Il testo viene pulito. OutId: il numero della lettera. */
+	/** Spedisce (senza controlli: prima PercheNo). Il testo viene pulito. OutId: il numero della lettera. La lettera
+	 *  parte con il sigillo di Da, se se n'e' fatto uno. */
 	VALDORSO_API bool Scrivi(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso,
 		FString& OutId);
 

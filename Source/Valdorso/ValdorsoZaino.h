@@ -201,7 +201,8 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientPosta(const FValdorsoPostaVista& Vista, bool bApri);
 
-	/** (17/12) Alla posta: 0 spedisce (A, Testo), 1 apre e legge la lettera Id, 2 la butta. Il server controlla tutto
+	/** (17/12) Alla posta: 0 spedisce (A, Testo), 1 apre e legge la lettera Id, 2 la butta, 3 (28/12) fa il sigillo
+	 *  (A = colore della cera, Testo = simbolo, come numeri). Il server controlla tutto
 	 *  (vicino a Gemma, il nome di chi la riceve, le monete, le regole di ValdorsoPosta.h). */
 	UFUNCTION(Server, Reliable)
 	void ServerPosta(uint8 Azione, const FString& Id, const FString& A, const FString& Testo);

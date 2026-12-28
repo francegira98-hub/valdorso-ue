@@ -33,6 +33,7 @@ namespace
 	constexpr uint8 PostaScrivi = 0;
 	constexpr uint8 PostaLeggi = 1;
 	constexpr uint8 PostaButta = 2;
+	constexpr uint8 PostaSigillo = 3;
 }
 
 void SValdorsoPosta::Construct(const FArguments& InArgs)
@@ -83,6 +84,13 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 					SAssignNew(Elenco, SVerticalBox)
 				]
 			]
+		]
+		// (28/12) il sigillo del colono
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 12.f, 0.f, 0.f))
+		[
+			SAssignNew(PannelloSigillo, SVerticalBox)
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
@@ -191,8 +199,8 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 			Scritta(TAttribute<FText>::CreateLambda([this]()
 			{
 				return Aperta.bSigilloRottoAdesso
-					? FText::Format(LOCTEXT("SigilloRotto", "(Rompi il sigillo di ceralacca: c'e' impresso il nome di {0}.)"), FText::FromString(Aperta.Da))
-					: LOCTEXT("SigilloGia", "(Il sigillo e' gia' rotto: l'avevi aperta tu.)");
+					? FText::Format(LOCTEXT("SigilloRotto2", "(Rompi il sigillo: {0}.)"), FText::FromString(Aperta.Sigillo))
+					: FText::Format(LOCTEXT("SigilloGia2", "(Il sigillo, {0}, e' gia' rotto: l'avevi aperta tu.)"), FText::FromString(Aperta.Sigillo));
 			}), 15.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
 		]
 		+ SVerticalBox::Slot()
@@ -252,7 +260,7 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox)
 				.WidthOverride(720.f)
-				.HeightOverride(700.f)
+				.HeightOverride(780.f)
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot()
@@ -276,7 +284,7 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 					.FillHeight(1.f)
 					[
 						SAssignNew(Pagine, SWidgetSwitcher)
-						+ SWidgetSwitcher::Slot()[PaginaPosta]
+						+ SWidgetSwitcher::Slot()[SNew(SScrollBox) + SScrollBox::Slot()[PaginaPosta]]
 						+ SWidgetSwitcher::Slot()[PaginaLettera]
 					]
 					+ SVerticalBox::Slot()
@@ -291,6 +299,7 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 		]
 	];
 	RifaiElenco();
+	RifaiSigillo();
 }
 
 TSharedRef<SWidget> SValdorsoPosta::Pulsante(const TAttribute<FText>& Testo, TFunction<void()> Azione, TAttribute<bool> Abilitato)
@@ -351,8 +360,8 @@ TSharedRef<SWidget> SValdorsoPosta::RigaLettera(const FValdorsoLetteraVista& Let
 			.VAlign(VAlign_Center)
 			[
 				SNew(STextBlock)
-				.Text(FText::Format(Lettera.bAperta ? LOCTEXT("RigaAperta", "Da {0}, arrivata {1}. (aperta)") : LOCTEXT("RigaChiusa", "Da {0}, arrivata {1}. Il sigillo e' intero."),
-					FText::FromString(Lettera.Da), FText::FromString(Lettera.Quando)))
+				.Text(FText::Format(Lettera.bAperta ? LOCTEXT("RigaAperta", "Da {0}, arrivata {1}. (aperta)") : LOCTEXT("RigaChiusa2", "Da {0}, arrivata {1}. Sigillo intero: {2}."),
+					FText::FromString(Lettera.Da), FText::FromString(Lettera.Quando), FText::FromString(Lettera.Sigillo)))
 				.Font(Caratteri->Testo(15.f, Lettera.bAperta ? TEXT("Regular") : TEXT("SemiBold")))
 				.ColorAndOpacity(Lettera.bAperta ? ValdorsoTema::InchiostroTenue() : ValdorsoTema::Inchiostro())
 				.AutoWrapText(true)
@@ -458,6 +467,95 @@ void SValdorsoPosta::Aggiorna(const FValdorsoPostaVista& Nuova)
 	}
 	SpeditaFino = 0.0;
 	RifaiElenco();
+	RifaiSigillo();
+}
+
+void SValdorsoPosta::RifaiSigillo()
+{
+	if (!PannelloSigillo.IsValid())
+	{
+		return;
+	}
+	PannelloSigillo->ClearChildren();
+	auto Riga = [this](const FText& Testo, float Dimensione, FName Stile, const FLinearColor& Colore)
+	{
+		return SNew(STextBlock).Text(Testo).Font(Caratteri->Testo(Dimensione, Stile)).ColorAndOpacity(Colore).AutoWrapText(true);
+	};
+	const FText Mio = Vista.bHaSigillo
+		? FText::Format(LOCTEXT("MioSigillo", "Il tuo sigillo: {0}."), FText::FromString(ValdorsoPosta::DescriviSigillo(Vista.MioColore, Vista.MioSimbolo, Vista.Nome)))
+		: LOCTEXT("NessunSigillo", "Non hai un sigillo tuo: le tue lettere partono nella cera rossa di Gemma, con il tuo nome.");
+	PannelloSigillo->AddSlot().AutoHeight()
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Riga(Mio, 15.f, TEXT("Regular"), ValdorsoTema::Inchiostro())]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.f, 0.f, 0.f, 0.f))
+		[
+			Pulsante(bSceltaSigillo ? LOCTEXT("SigilloChiudi", "Lascia stare")
+				: (Vista.bHaSigillo ? LOCTEXT("SigilloCambia", "Cambia sigillo") : LOCTEXT("SigilloFai", "Fatti un sigillo")), [this]()
+			{
+				bSceltaSigillo = !bSceltaSigillo;
+				if (bSceltaSigillo && Vista.bHaSigillo)
+				{
+					SceltoColore = Vista.MioColore;
+					SceltoSimbolo = Vista.MioSimbolo;
+				}
+				RifaiSigillo();
+			})
+		]
+	];
+	if (!bSceltaSigillo)
+	{
+		return;
+	}
+	// i colori della cera e i simboli: quello scelto ha le parentesi quadre
+	auto Fila = [this](int32 Quanti, int32 Da, int32 A, bool bColori)
+	{
+		TSharedRef<SHorizontalBox> Bottoni = SNew(SHorizontalBox);
+		for (int32 i = Da; i < FMath::Min(A, Quanti); ++i)
+		{
+			const uint8 Numero = static_cast<uint8>(i);
+			const FString Nome = bColori ? ValdorsoPosta::NomeColore(Numero) : ValdorsoPosta::NomeSimbolo(Numero);
+			const bool bScelto = bColori ? SceltoColore == Numero : SceltoSimbolo == Numero;
+			Bottoni->AddSlot().AutoWidth().Padding(FMargin(0.f, 0.f, 4.f, 0.f))
+			[
+				Pulsante(FText::FromString(bScelto ? TEXT("[") + Nome + TEXT("]") : Nome), [this, Numero, bColori]()
+				{
+					if (bColori)
+					{
+						SceltoColore = Numero;
+					}
+					else
+					{
+						SceltoSimbolo = Numero;
+					}
+					RifaiSigillo();
+				})
+			];
+		}
+		return Bottoni;
+	};
+	PannelloSigillo->AddSlot().AutoHeight().Padding(FMargin(0.f, 6.f, 0.f, 2.f))[Riga(LOCTEXT("Cera", "La cera:"), 14.f, TEXT("SemiBold"), ValdorsoTema::InchiostroTenue())];
+	PannelloSigillo->AddSlot().AutoHeight()[Fila(ValdorsoPosta::NumeroColori, 0, ValdorsoPosta::NumeroColori, true)];
+	PannelloSigillo->AddSlot().AutoHeight().Padding(FMargin(0.f, 6.f, 0.f, 2.f))[Riga(LOCTEXT("Segno", "Il segno sull'anello:"), 14.f, TEXT("SemiBold"), ValdorsoTema::InchiostroTenue())];
+	PannelloSigillo->AddSlot().AutoHeight()[Fila(ValdorsoPosta::NumeroSimboli, 0, 5, false)];
+	PannelloSigillo->AddSlot().AutoHeight().Padding(FMargin(0.f, 3.f, 0.f, 0.f))[Fila(ValdorsoPosta::NumeroSimboli, 5, 10, false)];
+	PannelloSigillo->AddSlot().AutoHeight().Padding(FMargin(0.f, 6.f, 0.f, 0.f))
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+		[
+			Riga(FText::FromString(ValdorsoPosta::DescriviSigillo(SceltoColore, SceltoSimbolo, Vista.Nome)), 15.f, TEXT("Italic"), ValdorsoTema::OroScuro())
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.f, 0.f, 0.f, 0.f))
+		[
+			Pulsante(FText::Format(LOCTEXT("Incidi", "Incidi l'anello ({0})"), FText::FromString(Vista.PrezzoSigillo)), [this]()
+			{
+				bSceltaSigillo = false;
+				Chiedi(PostaSigillo, FString(), FString::FromInt(SceltoColore), FString::FromInt(SceltoSimbolo));
+				RifaiSigillo();
+			})
+		]
+	];
 }
 
 void SValdorsoPosta::MostraLettera(const FValdorsoLetteraAperta& Lettera)

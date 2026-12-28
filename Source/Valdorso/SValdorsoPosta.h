@@ -48,6 +48,8 @@ public:
 private:
 	/** Rifa' le righe delle lettere arrivate. */
 	void RifaiElenco();
+	/** (28/12) Rifa' il pezzo del sigillo (com'e', e la scelta di colore e simbolo). */
+	void RifaiSigillo();
 	TSharedRef<SWidget> RigaLettera(const FValdorsoLetteraVista& Lettera);
 	TSharedRef<SWidget> Pulsante(const TAttribute<FText>& Testo, TFunction<void()> Azione, TAttribute<bool> Abilitato = true);
 	void Chiedi(uint8 Azione, const FString& Id, const FString& A = FString(), const FString& Testo = FString());
@@ -66,6 +68,10 @@ private:
 	FSlateBrush Foglio;
 	TSharedPtr<SWidgetSwitcher> Pagine;
 	TSharedPtr<SVerticalBox> Elenco;
+	TSharedPtr<SVerticalBox> PannelloSigillo;
+	bool bSceltaSigillo = false;
+	uint8 SceltoColore = 0;
+	uint8 SceltoSimbolo = 0;
 	TSharedPtr<SEditableTextBox> CasellaA;
 	TSharedPtr<SMultiLineEditableTextBox> CasellaTesto;
 	/** Il testo che si sta scrivendo (per contare le lettere). */

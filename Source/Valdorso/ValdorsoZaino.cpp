@@ -854,7 +854,7 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
 	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
 	UWorld* Mondo = GetWorld();
-	if (!Corpo || !Mondo || Azione > 2 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
+	if (!Corpo || !Mondo || Azione > 3 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
 	{
 		return;
 	}
@@ -928,9 +928,46 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 			ClientLettera(Lettera);
 		}
 	}
-	else if (ValdorsoPosta::Butta(Registro, Id, Io, Ora))
+	else if (Azione == 2)
 	{
-		ValdorsoPosta::Salva(Mondo);
+		if (ValdorsoPosta::Butta(Registro, Id, Io, Ora))
+		{
+			ValdorsoPosta::Salva(Mondo);
+		}
+	}
+	else
+	{
+		// (28/12, voce «I sigilli di ceralacca») farsi il sigillo: A = il colore della cera, Testo = il simbolo
+		int32 Colore = -1, Simbolo = -1;
+		LexFromString(Colore, *A);
+		LexFromString(Simbolo, *Testo);
+		if (Colore < 0 || Colore >= ValdorsoPosta::NumeroColori || Simbolo < 0 || Simbolo >= ValdorsoPosta::NumeroSimboli)
+		{
+			return;
+		}
+		const FValdorsoSigillo* Prima = ValdorsoPosta::SigilloDi(Registro, Io);
+		if (Prima && Prima->Colore == Colore && Prima->Simbolo == Simbolo)
+		{
+			Avvisa(LOCTEXT("SigilloUguale", "Il tuo sigillo e' gia' cosi'."), 2.5f);
+		}
+		else if (Prima && !ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, 0, ValdorsoPosta::PrezzoSigillo))
+		{
+			Avvisa(FText::Format(LOCTEXT("SigilloCosta", "Un anello nuovo dall'incisore costa {0}: non ti bastano."),
+				FText::FromString(ValdorsoMonete::Testo(0, ValdorsoPosta::PrezzoSigillo))), 4.f);
+		}
+		else if (ValdorsoPosta::FaiSigillo(Registro, Io, static_cast<uint8>(Colore), static_cast<uint8>(Simbolo)))
+		{
+			if (Prima)
+			{
+				ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, 0, ValdorsoPosta::PrezzoSigillo);
+				Cambiato();
+			}
+			ValdorsoPosta::Salva(Mondo);
+			ValdorsoRegistroEventi::Annota(TEXT("Sigillo"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("%s: cera %s, %s"), *Io, *ValdorsoPosta::NomeColore(static_cast<uint8>(Colore)), *ValdorsoPosta::NomeSimbolo(static_cast<uint8>(Simbolo))));
+			Avvisa(FText::Format(LOCTEXT("SigilloFatto", "Il tuo sigillo: {0}. Le tue lettere partiranno cosi'."),
+				FText::FromString(ValdorsoPosta::DescriviSigillo(static_cast<uint8>(Colore), static_cast<uint8>(Simbolo), Io))), 5.f);
+		}
 	}
 	FValdorsoPostaVista Vista = ValdorsoPosta::Vista(Registro, Io, Ora);
 	Vista.bSpedita = bSpedita;
