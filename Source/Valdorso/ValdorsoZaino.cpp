@@ -299,6 +299,8 @@ void UValdorsoZainoComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		if (Adesso >= ProssimaPosta)
 		{
 			ProssimaPosta = Adesso + 20.0;
+			// (29/12, v0.2.11) le case dei coloni: affitti finiti e case pignorate (ValdorsoCaseColono.cpp)
+			GiroCase();
 			// (29/12) le lettere rimaste troppo nella sacca dei corrieri partono col corriere di Gemma
 			if (ValdorsoPosta::RiportaScadute(ValdorsoPosta::Registro(Mondo), FDateTime::UtcNow().ToUnixTimestamp()) > 0)
 			{

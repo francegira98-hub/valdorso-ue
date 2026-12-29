@@ -5695,6 +5695,71 @@ def fai_materiale_valle():
     scrivi("materiale della valle rifatto ed erba ricalcolata. Se il prato diventa a scacchi (materiale rotto): in "
            "crea_materiale_valle.py ROCCIA_AUTO = False e rilanciare")
 
+def fai_case():
+    """(29/12, v0.2.11 voce 1) «Mura: 26»: le case dei coloni (ValdorsoCase.h). Ogni porta "Casa_<...> porta" del
+    villaggio (non la Casa_Milizia) diventa la porta di una casa che si compra o si affitta: Casa = il nome della casa,
+    i prezzi dalla grandezza (pianta del villaggio: 10 Lucio al metro quadro, arrotondati a 50; l'affitto di una
+    settimana e' un ventesimo), chiusa a chiave, e PuntoDentro 2,5 m dentro la casa (da dentro si esce sempre).
+    Si puo' rilanciare: rimette tutto uguale."""
+    import json as _json
+    pianta = {}
+    try:
+        with open("V:/Texture/valdorso/villaggio/Pianta_3000.json", "r", encoding="utf-8") as g:
+            for x in _json.load(g):
+                if x.get("nome") and x.get("punti"):
+                    pianta[x["nome"]] = x["punti"]
+        with open("V:/Texture/valdorso/villaggio/Villaggio_3000.json", "r", encoding="utf-8") as g:
+            porte_json = {c["nome"]: c["pos"] for c in _json.load(g)["cose"] if c.get("tipo") == "porta" and c.get("nome")}
+    except Exception as e:  # noqa: BLE001
+        avviso("non riesco a leggere la pianta o il villaggio: %s" % e)
+        return
+    classe = getattr(unreal, "ValdorsoPorta", None)
+    if classe is None:
+        avviso("manca ValdorsoPorta: compila il C++ e riapri Unreal")
+        return
+    fatte, senza_pianta, prezzi = 0, [], []
+    for a in attori.get_all_level_actors():
+        if not a or not isinstance(a, classe):
+            continue
+        etichetta = a.get_actor_label()
+        if not etichetta.startswith("Casa_") or not etichetta.endswith(" porta") or etichetta.startswith("Casa_Milizia"):
+            continue
+        casa = etichetta[:-len(" porta")].replace(" (fase 3)", "").replace(" (fase 2)", "").strip()
+        punti = pianta.get(casa)
+        if not punti:
+            senza_pianta.append(etichetta)
+            continue
+        n = len(punti)
+        area = abs(sum(punti[i][0] * punti[(i + 1) % n][1] - punti[(i + 1) % n][0] * punti[i][1] for i in range(n))) / 2.0 / 1e4
+        prezzo = int(max(400, min(1500, round(area * 10.0 / 50.0) * 50)))
+        affitto = int(max(10, round(prezzo / 20.0)))
+        try:
+            a.set_editor_property("casa", casa)
+            a.set_editor_property("prezzo_casa", prezzo)
+            a.set_editor_property("affitto_casa", affitto)
+            a.set_editor_property("chiusa_a_chiave", True)
+        except Exception as e:  # noqa: BLE001
+            avviso("%s: il C++ non ha ancora Casa/PrezzoCasa (compila e riapri Unreal): %s" % (etichetta, e))
+            return
+        # dentro: dalla porta verso il centro della casa (la pianta ha gli assi del mondo, spostati dall'angolo)
+        cx = sum(p[0] for p in punti) / n
+        cy = sum(p[1] for p in punti) / n
+        pj = porte_json.get(etichetta)
+        loc = a.get_actor_location()
+        if pj:
+            dx, dy = cx - pj[0], cy - pj[1]
+            lungo = (dx * dx + dy * dy) ** 0.5
+            if lungo > 1.0:
+                a.set_editor_property("punto_dentro", unreal.Vector(loc.x + dx / lungo * 250.0, loc.y + dy / lungo * 250.0, loc.z + 90.0))
+        else:
+            avviso("%s: non la trovo nel villaggio: niente PuntoDentro (da dentro servirebbe la chiave)" % etichetta)
+        fatte += 1
+        prezzi.append(prezzo)
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, False)
+    scrivi("case dei coloni: %d porte (prezzi da %s a %s Lucio)" % (fatte, min(prezzi) if prezzi else "-", max(prezzi) if prezzi else "-"))
+    if senza_pianta:
+        avviso("senza pianta (non vendute): %s" % ", ".join(senza_pianta))
+
 
 try:
     if MODO == "assi":
@@ -5758,6 +5823,8 @@ try:
         fai_rocce(via=True)
     elif MODO == "materiale_valle":
         fai_materiale_valle()
+    elif MODO == "case":
+        fai_case()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

@@ -22,6 +22,8 @@
 #include "ValdorsoArti.h"
 #include "ValdorsoLoggia.h"
 #include "ValdorsoPosta.h"
+#include "ValdorsoCase.h"
+#include "ValdorsoMonete.h"
 #include "ValdorsoControlli.h"
 #include "ValdorsoBotteghe.h"
 #include "ValdorsoQualita.h"
@@ -1125,6 +1127,65 @@ bool FValdorsoTestPosta::RunTest(const FString& Parameters)
 	ValdorsoArti::AggiungiOpera(Zo, EValdorsoArte::Corrieri, 3);
 	TestEqual(TEXT("le opere dei corrieri si contano"), ValdorsoArti::Opere(Zo, EValdorsoArte::Corrieri), 3);
 	TestEqual(TEXT("e non quelle degli scrivani"), ValdorsoArti::Opere(Zo, EValdorsoArte::Scrivani), 0);
+	return true;
+}
+
+// (29/12, v0.2.11 voce 1) Casa mia: comprare e affittare, una casa sola, la tassa e l'affitto, gli ospiti, lasciarla,
+// le scadenze e il registro (ValdorsoCase.h)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestCase, "Valdorso.Case.Regole", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestCase::RunTest(const FString& Parameters)
+{
+	namespace C = ValdorsoCase;
+	const int64 T = 1798000000;
+	const int64 W = C::SecondiSettimana;
+	TestEqual(TEXT("il nome bello"), C::NomeBello(TEXT("Casa_Ponte_O2")), FString(TEXT("la casa al ponte, sulla riva ovest, la seconda")));
+	TestEqual(TEXT("il nome bello dell'anello"), C::NomeBello(TEXT("Casa_Anello_12")), FString(TEXT("la casa sull'anello, numero 12")));
+	TestEqual(TEXT("la casa dalla porta"), C::CasaDaEtichetta(TEXT("Casa_Ponte_E1 (fase 3) porta")), FString(TEXT("Casa_Ponte_E1")));
+	TestEqual(TEXT("la tassa e' il due per cento"), C::Tassa(600), 12);
+	FValdorsoCaseRegistro R;
+	TestTrue(TEXT("Marta compra"), C::Compra(R, TEXT("Casa_Sud_1"), TEXT("Marta"), 600, 30, T));
+	TestFalse(TEXT("Bruno non compra la stessa"), C::PercheNoPrendi(R, TEXT("Casa_Sud_1"), TEXT("Bruno")).IsEmpty());
+	TestFalse(TEXT("Marta non ne prende un'altra"), C::Affitta(R, TEXT("Casa_Sud_2"), TEXT("marta"), 600, 30, 1, T));
+	TestFalse(TEXT("affitto di cinque settimane no"), C::Affitta(R, TEXT("Casa_Sud_2"), TEXT("Bruno"), 600, 30, 5, T));
+	TestTrue(TEXT("Bruno affitta per due settimane"), C::Affitta(R, TEXT("Casa_Sud_2"), TEXT("Bruno"), 600, 30, 2, T));
+	FValdorsoCasa* M = C::CasaDi(R, TEXT("Marta"));
+	TestTrue(TEXT("la prima settimana di tassa e' compresa"), M && C::Arretrate(*M, T + W - 10) == 0 && C::Arretrate(*M, T + W + 10) == 1);
+	TestEqual(TEXT("Marta puo' pagare ancora tre settimane"), M ? C::PuoPagare(*M, T) : -1, 3);
+	TestFalse(TEXT("ma non quattro"), M && C::Paga(*M, 4, T));
+	TestTrue(TEXT("tre si'"), M && C::Paga(*M, 3, T));
+	TestEqual(TEXT("e poi basta"), M ? C::PuoPagare(*M, T) : -1, 0);
+	TestEqual(TEXT("una settimana per Bruno costa l'affitto"), C::PerSettimana(*C::CasaDi(R, TEXT("Bruno"))), 30);
+	TestTrue(TEXT("Elsa ospite di Marta"), M && C::AggiungiOspite(*M, TEXT("Elsa")));
+	TestFalse(TEXT("due volte no"), M && C::AggiungiOspite(*M, TEXT("elsa")));
+	TestTrue(TEXT("Elsa entra"), C::PuoEntrare(R, TEXT("Casa_Sud_1"), TEXT("ELSA")));
+	TestFalse(TEXT("Bruno no"), C::PuoEntrare(R, TEXT("Casa_Sud_1"), TEXT("Bruno")));
+	for (const TCHAR* Nome : { TEXT("Ugo"), TEXT("Tito"), TEXT("Lia") })
+	{
+		C::AggiungiOspite(*M, Nome);
+	}
+	TestFalse(TEXT("al massimo quattro ospiti"), C::PercheNoOspite(*M, TEXT("Agnese")).IsEmpty());
+	TestTrue(TEXT("Tito tolto"), C::TogliOspite(*M, TEXT("tito")) && !C::PuoEntrare(R, TEXT("Casa_Sud_1"), TEXT("Tito")));
+	const FValdorsoCaseRegistro R2 = C::RegistroDaJson(C::RegistroInJson(R));
+	const FValdorsoCasa* M2 = C::CasaDi(R2, TEXT("Marta"));
+	TestTrue(TEXT("il registro si salva"), R2.Case.Num() == 2 && M2 && M2->bComprata && M2->Ospiti.Num() == 3 && M2->PagataFinoUtc == T + 4 * W);
+	// le scadenze: l'affitto di Bruno finisce dopo due settimane e un giorno; Marta e' pignorata dopo quattro di arretrati
+	TArray<FValdorsoCasaFinita> Finite;
+	TestEqual(TEXT("prima del tempo niente"), C::Scadute(R, T + 2 * W + 60, Finite), 0);
+	TestEqual(TEXT("l'affitto finisce"), C::Scadute(R, T + 2 * W + C::SecondiGrazia + 60, Finite), 1);
+	TestTrue(TEXT("Bruno non ha piu' casa"), !C::CasaDi(R, TEXT("Bruno")) && Finite.Num() == 1 && !Finite[0].bPignorata);
+	Finite.Reset();
+	TestEqual(TEXT("Marta in regola fino a otto settimane dopo"), C::Scadute(R, T + 8 * W - 60, Finite), 0);
+	TestEqual(TEXT("poi la pignorano"), C::Scadute(R, T + 8 * W + 60, Finite), 1);
+	TestTrue(TEXT("con meta' del prezzo"), Finite.Num() == 1 && Finite[0].bPignorata && Finite[0].Rimborso == 300);
+	// lasciarla
+	C::Compra(R, TEXT("Casa_Est_1"), TEXT("Ugo"), 800, 40, T);
+	C::Affitta(R, TEXT("Casa_Est_2"), TEXT("Lia"), 800, 40, 1, T);
+	TestEqual(TEXT("comprata: il Balivo rende meta'"), C::Lascia(R, TEXT("Ugo")), 400);
+	TestEqual(TEXT("affittata: niente"), C::Lascia(R, TEXT("Lia")), 0);
+	TestEqual(TEXT("chi non ha casa"), C::Lascia(R, TEXT("Lia")), -1);
+	TestTrue(TEXT("le case sono di nuovo libere"), R.Case.Num() == 0);
+	const FValdorsoCasaVista V = C::VistaLibera(TEXT("Casa_Est_1"), 800, 40);
+	TestTrue(TEXT("la targa"), V.bLibera && !V.bMia && V.Tassa == ValdorsoMonete::Testo(16, 0));
 	return true;
 }
 

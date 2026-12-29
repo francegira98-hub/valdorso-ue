@@ -29,6 +29,7 @@
 #include "ValdorsoTessera.h"
 #include "ValdorsoLoggia.h"
 #include "ValdorsoPosta.h"
+#include "ValdorsoCase.h"
 #include "ValdorsoZaino.generated.h"
 
 class APlayerController;
@@ -39,6 +40,8 @@ class SValdorsoBottega;
 class SValdorsoBaule;
 class SValdorsoLibroArti;
 class SValdorsoPosta;
+class SValdorsoCasa;
+class AValdorsoPorta;
 struct FValdorsoRegistro;
 
 UCLASS(ClassGroup = (Valdorso))
@@ -232,6 +235,26 @@ public:
 	/** (17/12) La posta aperta (solo sul PC del giocatore, SValdorsoPosta.h). */
 	TSharedPtr<SValdorsoPosta> SchermataPosta;
 
+	/** (29/12, v0.2.11 voce 1) Server: la targa della porta di una casa libera (ValdorsoCase.h): apre la pergamena della
+	 *  casa con i prezzi di quella porta. La chiama AValdorsoPorta. */
+	void ApriTargaCasa(AValdorsoPorta* Porta);
+
+	/** (29/12) Server: la pergamena della propria casa (/casa). */
+	void ApriCasa();
+
+	/** (29/12) La casa su questo PC: bApri la apre, se no la rifa' solo se e' aperta. */
+	UFUNCTION(Client, Reliable)
+	void ClientCasa(const FValdorsoCasaVista& Vista, bool bApri);
+
+	/** (29/12) La casa: 0 compra Casa, 1 la affitta per Numero settimane, 2 paga Numero settimane della propria, 3
+	 *  aggiunge l'ospite Nome, 4 lo toglie, 5 lascia la casa. Il server controlla tutto (vicino alla porta per prenderla,
+	 *  le monete, le regole di ValdorsoCase.h). */
+	UFUNCTION(Server, Reliable)
+	void ServerCasa(uint8 Azione, const FString& Casa, const FString& Nome, int32 Numero);
+
+	/** (29/12) La pergamena della casa aperta (solo sul PC del giocatore, SValdorsoCasa.h). */
+	TSharedPtr<SValdorsoCasa> SchermataCasa;
+
 	/** (10/12) Il Libro delle Arti aperto (solo sul PC del giocatore). */
 	TSharedPtr<SValdorsoLibroArti> SchermataLibro;
 
@@ -287,6 +310,9 @@ private:
 	void RitiraCassa();
 	/** Server: (29/12) il corriere consegna le lettere che porta a chi ha vicino. */
 	void ConsegneDelCorriere();
+	/** Server: (29/12, v0.2.11) le case scadute tornano libere; e la prima volta avvisa il colono della sua casa. */
+	void GiroCase();
+	bool bCasaAvvisata = false;
 	/** PC: (17/12) prova ad aprire la posta arrivata; se c'e' ancora il dialogo con Gemma riprova fra un attimo. */
 	void ProvaAdAprireLaPosta();
 	/** Server: un avviso breve in alto sullo schermo del giocatore. */

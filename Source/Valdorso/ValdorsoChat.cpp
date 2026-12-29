@@ -2,6 +2,7 @@
 
 #include "ValdorsoChat.h"
 #include "ValdorsoDuelli.h"
+#include "ValdorsoZaino.h"
 #include "ValdorsoInterfaccia.h"
 #include "ValdorsoGilda.h"
 #include "SValdorsoChat.h"
@@ -357,6 +358,16 @@ void UValdorsoChatComponent::ServerDici_Implementation(const FString& Testo)
 	if (Pulito.StartsWith(TEXT("/")))
 	{
 		FString Risposta;
+		// (29/12, v0.2.11 voce 1) /casa: la pergamena della propria casa (ValdorsoCase.h)
+		if (Pulito.Equals(TEXT("/casa"), ESearchCase::IgnoreCase))
+		{
+			UltimaAccettata = Adesso;
+			if (UValdorsoZainoComponent* Zaino = UValdorsoZainoComponent::Di(Controllore))
+			{
+				Zaino->ApriCasa();
+			}
+			return;
+		}
 		// (08/12, v0.2.9 voce 3) i duelli: /sfida, /accetto, /rifiuto, /torneo (ValdorsoDuelli.h)
 		if (UValdorsoDuelliSubsystem* Duelli = UValdorsoDuelliSubsystem::Di(this); Duelli && Duelli->Comando(Controllore, Pulito, Risposta))
 		{

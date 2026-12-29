@@ -111,6 +111,26 @@ public:
 	/** Vero se quel colono e' dentro la stanza (dalla stessa parte della porta in cui sta PuntoDentro). */
 	bool DaDentro(const APawn* Chi) const;
 
+	/** (29/12, v0.2.11 voce 1) La casa dei coloni che questa porta chiude (Casa_Sud_1; vuoto = non e' una casa da
+	 *  comprare). La aprono il padrone e i suoi ospiti; libera, E legge la targa del Balivo (ValdorsoCase.h). Lo mette
+	 *  crea_mura.py ("Mura: 26"), con i prezzi. */
+	UPROPERTY(EditAnywhere, Category = "Casa")
+	FString Casa;
+
+	/** (29/12) Quanto costa comprarla, e l'affitto di una settimana (Lucio). */
+	UPROPERTY(EditAnywhere, Category = "Casa", meta = (ClampMin = "1"))
+	int32 PrezzoCasa = 600;
+
+	UPROPERTY(EditAnywhere, Category = "Casa", meta = (ClampMin = "1"))
+	int32 AffittoCasa = 30;
+
+	/** (29/12) Di chi e' adesso, e i suoi ospiti (li mette il server dal registro: servono per le scritte). */
+	UPROPERTY(Replicated, VisibleAnywhere, Category = "Casa")
+	FString CasaPadrone;
+
+	UPROPERTY(Replicated, VisibleAnywhere, Category = "Casa")
+	TArray<FString> CasaOspiti;
+
 	/** 0 = si apre dalla parte opposta a chi spinge; 1 o -1 = sempre dalla stessa parte (le imposte, verso fuori). */
 	UPROPERTY(EditAnywhere, Category = "Porta", meta = (ClampMin = "-1", ClampMax = "1"))
 	int32 VersoFisso = 0;

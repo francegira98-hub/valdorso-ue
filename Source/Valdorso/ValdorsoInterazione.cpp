@@ -13,6 +13,8 @@
 #include "ValdorsoStaff.h"
 #include "ValdorsoZaino.h"
 #include "ValdorsoPermessi.h"
+#include "ValdorsoCase.h"
+#include "GameFramework/PlayerState.h"
 #include "Sound/SoundBase.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
@@ -222,6 +224,8 @@ void AValdorsoPorta::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AValdorsoPorta, Verso);
 	DOREPLIFETIME(AValdorsoPorta, bChiusaAChiave);
+	DOREPLIFETIME(AValdorsoPorta, CasaPadrone);
+	DOREPLIFETIME(AValdorsoPorta, CasaOspiti);
 }
 
 FText AValdorsoPorta::TestoApri() const { return LOCTEXT("Apri", "Apri la porta"); }
@@ -243,6 +247,28 @@ FText AValdorsoPorta::TestoInterazione(const APawn* Chi) const
 	if (DaDentro(Chi))
 	{
 		return TestoApri();
+	}
+	// (29/12, v0.2.11) una casa dei coloni: libera, la targa del Balivo; se no di chi e'
+	if (!Casa.IsEmpty())
+	{
+		if (CasaPadrone.IsEmpty())
+		{
+			return LOCTEXT("CasaLibera", "Leggi la targa: si vende, si affitta");
+		}
+		const APlayerState* Stato = Chi ? Chi->GetPlayerState() : nullptr;
+		const FString Io = Stato ? Stato->GetPlayerName() : FString();
+		if (!Io.IsEmpty() && Io.Equals(CasaPadrone, ESearchCase::IgnoreCase))
+		{
+			return LOCTEXT("CasaTua", "Apri casa tua");
+		}
+		for (const FString& Ospite : CasaOspiti)
+		{
+			if (!Io.IsEmpty() && Io.Equals(Ospite, ESearchCase::IgnoreCase))
+			{
+				return FText::Format(LOCTEXT("CasaOspite", "Apri la casa di {0}"), FText::FromString(CasaPadrone));
+			}
+		}
+		return FText::Format(LOCTEXT("CasaDi", "La casa di {0}: chiusa a chiave"), FText::FromString(CasaPadrone));
 	}
 	// (16/11) chi ha la chiave giusta nello zaino lo legge subito
 	return ValdorsoChiavi::Ha(Chi, Chiave) ? TestoConChiave() : TestoAChiave();
@@ -275,10 +301,27 @@ void AValdorsoPorta::Interagisci(APawn* Chi)
 	{
 		return;
 	}
+	// (29/12, v0.2.11 voce 1) le case dei coloni: il padrone e gli ospiti aprono; libera, si legge la targa
+	bool bCasaSua = false;
+	if (Verso == 0 && bChiusaAChiave && !Casa.IsEmpty() && !DaDentro(Chi))
+	{
+		UValdorsoZainoComponent* Suo = UValdorsoZainoComponent::Di(Cast<APlayerController>(Chi->GetController()));
+		const FString Nome = Suo ? Suo->NomeSullaTessera() : FString();
+		const FValdorsoCaseRegistro& Registro = ValdorsoCase::Registro(GetWorld());
+		if (!ValdorsoCase::DiCasa(Registro, Casa))
+		{
+			if (Suo)
+			{
+				Suo->ApriTargaCasa(this);
+			}
+			return;
+		}
+		bCasaSua = !Nome.IsEmpty() && ValdorsoCase::PuoEntrare(Registro, Casa, Nome);
+	}
 	if (Verso == 0 && bChiusaAChiave)
 	{
 		// (16/11, v0.2.6) con la chiave giusta (o per lo staff) si apre: la serratura scatta e poi la porta gira
-		if (!ValdorsoChiavi::PuoAprire(Chi, Chiave) && !DaDentro(Chi))
+		if (!bCasaSua && !ValdorsoChiavi::PuoAprire(Chi, Chiave) && !DaDentro(Chi))
 		{
 			ValdorsoRegistroEventi::Annota(TEXT("PortaChiusa"), Chi, this, GetActorLocation(), TEXT("ha provato ad aprire"));
 			MulticastAChiave();
