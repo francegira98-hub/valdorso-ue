@@ -1065,6 +1065,66 @@ bool FValdorsoTestPosta::RunTest(const FString& Parameters)
 	TestTrue(TEXT("ma col corriere si' "), P::PercheNo(Fu, TEXT("Marta"), TEXT("Elsa"), TEXT("subito"), true, T, 0).IsEmpty());
 	const FValdorsoPostaRegistro Fr = P::RegistroDaJson(P::RegistroInJson(Fu));
 	TestTrue(TEXT("si salva che e' al futuro"), Fr.Lettere.Num() == 3 && Fr.Lettere[0].bFuturo && Fr.Lettere[2].ArrivaUtc == T + 365 * 86400);
+
+	// (29/12) la sacca dei corrieri: a mano, la paga, le scadute, la cera rifatta; e le opere degli scrivani
+	FValdorsoPostaRegistro Sa;
+	FString IdSacca;
+	P::Scrivi(Sa, TEXT("Marta"), TEXT("Elsa"), TEXT("A mano, Elsa."), T, IdSacca);
+	TestTrue(TEXT("va nella sacca"), P::MettiInSacca(Sa, IdSacca, P::PagaCorriereLucio, T));
+	TestEqual(TEXT("nella sacca non arriva da sola"), P::Arrivate(Sa, TEXT("Elsa"), T + 3000).Num(), 0);
+	TestEqual(TEXT("c'e' una lettera da portare"), P::DaPortare(Sa).Num(), 1);
+	TestFalse(TEXT("Marta non porta la sua"), P::PercheNoPrendi(Sa, IdSacca, TEXT("Marta")).IsEmpty());
+	TestFalse(TEXT("Elsa non porta la sua"), P::PercheNoPrendi(Sa, IdSacca, TEXT("Elsa")).IsEmpty());
+	const FValdorsoPostaVista Vt = P::Vista(Sa, TEXT("Tito"), T);
+	TestTrue(TEXT("Tito la vede nella sacca"), Vt.Sacca.Num() == 1 && !Vt.Sacca[0].bMia && Vt.Sacca[0].A == TEXT("Elsa"));
+	TestTrue(TEXT("Tito la prende"), P::PrendiDallaSacca(Sa, IdSacca, TEXT("Tito"), T + 60));
+	TestEqual(TEXT("e non e' piu' da portare"), P::DaPortare(Sa).Num(), 0);
+	TestEqual(TEXT("ce l'ha Tito"), P::InManoDi(Sa, TEXT("Tito")).Num(), 1);
+	TestEqual(TEXT("Bruno non la consegna"), P::Consegna(Sa, IdSacca, TEXT("Bruno"), T + 120), -1);
+	FValdorsoLetteraAperta Sbirciata;
+	TestTrue(TEXT("Tito la apre di nascosto"), P::ApriDiNascosto(Sa, IdSacca, TEXT("Tito"), Sbirciata) && Sbirciata.bDiNascosto && Sbirciata.Testo == TEXT("A mano, Elsa."));
+	TestEqual(TEXT("Tito la consegna e prende la paga"), P::Consegna(Sa, IdSacca, TEXT("Tito"), T + 120), P::PagaCorriereLucio);
+	FValdorsoLetteraAperta Ricevuta;
+	TestTrue(TEXT("Elsa la legge subito"), P::Leggi(Sa, IdSacca, TEXT("Elsa"), T + 121, Ricevuta) && Ricevuta.AMano == TEXT("Tito"));
+	FValdorsoLetteraAperta ConOcchio;
+	TestTrue(TEXT("uno scrivano maestro nota sempre la cera rifatta"), P::Leggi(Sa, IdSacca, TEXT("Elsa"), T + 122, ConOcchio, 100) && ConOcchio.bCeraRifatta);
+	// scadute: nessuno la prende, la manda Gemma e rende la paga
+	FString IdV;
+	P::Scrivi(Sa, TEXT("Marta"), TEXT("Elsa"), TEXT("Nessuno la porta."), T, IdV);
+	P::MettiInSacca(Sa, IdV, P::PagaCorriereLucio, T);
+	TestEqual(TEXT("prima del tempo resta nella sacca"), P::RiportaScadute(Sa, T + 60), 0);
+	TestEqual(TEXT("dopo due ore la manda Gemma"), P::RiportaScadute(Sa, T + P::SecondiAttesaSacca), 1);
+	TestEqual(TEXT("e la paga torna a Marta"), Sa.Cassa.FindRef(TEXT("marta")), P::PagaCorriereLucio);
+	TestEqual(TEXT("e arriva col corriere di sempre"), P::Arrivate(Sa, TEXT("Elsa"), T + P::SecondiAttesaSacca + P::SecondiViaggio).Num(), 2);
+	// al massimo tre in mano
+	for (int32 k = 0; k < 4; ++k)
+	{
+		FString IdK;
+		P::Scrivi(Sa, TEXT("Marta"), TEXT("Elsa"), FString::Printf(TEXT("n%d"), k), T, IdK);
+		P::MettiInSacca(Sa, IdK, 2, T);
+		P::PrendiDallaSacca(Sa, IdK, TEXT("Tito"), T);
+	}
+	TestEqual(TEXT("Tito ne porta al massimo tre"), P::InManoDi(Sa, TEXT("Tito")).Num(), P::InManoMassime);
+	FValdorsoPostaRegistro SaccaRiletta = P::RegistroDaJson(P::RegistroInJson(Sa));
+	const FValdorsoLettera* LetteraSacca = P::LetteraPerId(SaccaRiletta, IdSacca);
+	TestTrue(TEXT("la sacca si salva"), LetteraSacca && LetteraSacca->ConsegnataDa == TEXT("Tito") && LetteraSacca->bRisigillata && P::InManoDi(SaccaRiletta, TEXT("Tito")).Num() == 3);
+	// scrivani: la bella grafia, il notaio e le opere
+	FValdorsoPostaRegistro Sc;
+	FString IdG;
+	P::Scrivi(Sc, TEXT("Ugo"), TEXT("Elsa"), TEXT("Bella grafia."), T, IdG);
+	P::LetteraPerId(Sc, IdG)->Scrivano = TEXT("Ugo");
+	TestTrue(TEXT("la grafia si vede"), P::Vista(Sc, TEXT("Elsa"), T + P::SecondiViaggio + 1).Lettere[0].Grafia.Contains(TEXT("Ugo")));
+	const FString Acc = P::Proponi(Sc, P::FoglioAccordo, TEXT("Ugo"), TEXT("Elsa"), 0, 0, TEXT("Ti scrivo le lettere."), T);
+	P::FoglioDi(Sc, Acc, TEXT("Ugo"))->Notaio = TEXT("Ugo");
+	TestTrue(TEXT("Elsa firma l'accordo registrato"), P::Accetta(Sc, Acc, TEXT("Elsa"), T));
+	FValdorsoPostaRegistro Sco = P::RegistroDaJson(P::RegistroInJson(Sc));
+	TestEqual(TEXT("un'opera aspetta Ugo (anche salvata)"), P::RitiraOpere(Sco, TEXT("ugo")), 1);
+	TestEqual(TEXT("Ugo la ritira"), P::RitiraOpere(Sc, TEXT("Ugo")), 1);
+	TestEqual(TEXT("e si ritira una volta sola"), P::RitiraOpere(Sc, TEXT("Ugo")), 0);
+	FValdorsoZaino Zo;
+	ValdorsoArti::AggiungiOpera(Zo, EValdorsoArte::Corrieri, 3);
+	TestEqual(TEXT("le opere dei corrieri si contano"), ValdorsoArti::Opere(Zo, EValdorsoArte::Corrieri), 3);
+	TestEqual(TEXT("e non quelle degli scrivani"), ValdorsoArti::Opere(Zo, EValdorsoArte::Scrivani), 0);
 	return true;
 }
 

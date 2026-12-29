@@ -91,18 +91,199 @@ namespace ValdorsoPosta
 		return Lettera.Firma.IsEmpty() ? Lettera.Da : Lettera.Firma;
 	}
 
-	bool SiNota(const FValdorsoLettera& Lettera)
+	namespace
 	{
-		if (Lettera.Firma.IsEmpty())
+		/** Un numero da 0 a 99 che dipende solo dalla lettera e dal "sale" (mescolato: Id vicini non danno numeri vicini). */
+		int32 PostaCento(const FString& Id, uint32 Sale)
+		{
+			uint32 H = GetTypeHash(Id) ^ Sale;
+			H ^= H >> 13;
+			H *= 0x5bd1e995u;
+			H ^= H >> 15;
+			return static_cast<int32>(H % 100u);
+		}
+	}
+
+	bool SiNota(const FValdorsoLettera& Lettera, int32 Occhio)
+	{
+		return !Lettera.Firma.IsEmpty() && PostaCento(Lettera.Id, 0u) < FMath::Max(SospettoPercento, Occhio);
+	}
+
+	bool NotaCera(const FValdorsoLettera& Lettera, int32 Occhio)
+	{
+		return Lettera.bRisigillata && PostaCento(Lettera.Id, 0x9e3779b9u) < FMath::Max(CeraPercento, Occhio);
+	}
+
+	FValdorsoLettera* LetteraPerId(FValdorsoPostaRegistro& Registro, const FString& Id)
+	{
+		for (FValdorsoLettera& L : Registro.Lettere)
+		{
+			if (L.Id == Id)
+			{
+				return &L;
+			}
+		}
+		return nullptr;
+	}
+
+	FString Grafia(const FValdorsoLettera& Lettera)
+	{
+		return Lettera.Scrivano.IsEmpty() ? FString() : FString::Printf(TEXT("in bella grafia, dalla mano di %s"), *Lettera.Scrivano);
+	}
+
+	bool MettiInSacca(FValdorsoPostaRegistro& Registro, const FString& Id, int32 Paga, int64 Adesso)
+	{
+		FValdorsoLettera* L = LetteraPerId(Registro, Id);
+		if (!L || L->bFuturo)
 		{
 			return false;
 		}
-		// un numero da 0 a 99 che dipende solo dalla lettera (mescolato: gli Id vicini non danno numeri vicini)
-		uint32 H = GetTypeHash(Lettera.Id);
-		H ^= H >> 13;
-		H *= 0x5bd1e995u;
-		H ^= H >> 15;
-		return static_cast<int32>(H % 100u) < SospettoPercento;
+		L->bASacca = true;
+		L->Corriere.Reset();
+		L->PagaCorriere = FMath::Max(0, Paga);
+		// finche' sta nella sacca non arriva da sola (RiportaScadute la manda, se nessuno la porta)
+		L->ArrivaUtc = Adesso + SecondiAttesaSacca + SecondiConsegna + 1;
+		return true;
+	}
+
+	TArray<int32> DaPortare(const FValdorsoPostaRegistro& Registro)
+	{
+		TArray<int32> Fuori;
+		for (int32 i = 0; i < Registro.Lettere.Num(); ++i)
+		{
+			if (Registro.Lettere[i].bASacca && Registro.Lettere[i].Corriere.IsEmpty())
+			{
+				Fuori.Add(i);
+			}
+		}
+		return Fuori;
+	}
+
+	TArray<int32> InManoDi(const FValdorsoPostaRegistro& Registro, const FString& Nome)
+	{
+		TArray<int32> Fuori;
+		for (int32 i = 0; i < Registro.Lettere.Num(); ++i)
+		{
+			if (Registro.Lettere[i].bASacca && PostaStessoNome(Registro.Lettere[i].Corriere, Nome))
+			{
+				Fuori.Add(i);
+			}
+		}
+		return Fuori;
+	}
+
+	FText PercheNoPrendi(const FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome)
+	{
+		const FValdorsoLettera* L = nullptr;
+		for (const FValdorsoLettera& Una : Registro.Lettere)
+		{
+			if (Una.Id == Id)
+			{
+				L = &Una;
+				break;
+			}
+		}
+		if (!L || !L->bASacca || !L->Corriere.IsEmpty())
+		{
+			return LOCTEXT("SaccaSparita", "Quella lettera non e' piu' nella sacca.");
+		}
+		if (PostaStessoNome(L->Da, Nome) || PostaStessoNome(L->A, Nome))
+		{
+			return LOCTEXT("SaccaSua", "Le proprie lettere non si portano: e' il lavoro di un altro.");
+		}
+		if (InManoDi(Registro, Nome).Num() >= InManoMassime)
+		{
+			return FText::Format(LOCTEXT("SaccaPiena", "Ne porti gia' {0}: consegnale prima."), FText::AsNumber(InManoMassime));
+		}
+		return FText::GetEmpty();
+	}
+
+	bool PrendiDallaSacca(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso)
+	{
+		if (!PercheNoPrendi(Registro, Id, Nome).IsEmpty())
+		{
+			return false;
+		}
+		FValdorsoLettera* L = LetteraPerId(Registro, Id);
+		L->Corriere = Nome;
+		L->PresaUtc = Adesso;
+		return true;
+	}
+
+	int32 Consegna(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Corriere, int64 Adesso)
+	{
+		FValdorsoLettera* L = LetteraPerId(Registro, Id);
+		if (!L || !L->bASacca || !PostaStessoNome(L->Corriere, Corriere))
+		{
+			return -1;
+		}
+		L->bASacca = false;
+		L->ArrivaUtc = Adesso;
+		L->ConsegnataDa = L->Corriere;
+		const int32 Paga = L->PagaCorriere;
+		L->PagaCorriere = 0;
+		return Paga;
+	}
+
+	int32 RiportaScadute(FValdorsoPostaRegistro& Registro, int64 Adesso)
+	{
+		int32 Quante = 0;
+		for (FValdorsoLettera& L : Registro.Lettere)
+		{
+			if (!L.bASacca)
+			{
+				continue;
+			}
+			const bool bScaduta = L.Corriere.IsEmpty() ? Adesso >= L.ScrittaUtc + SecondiAttesaSacca : Adesso >= L.PresaUtc + SecondiConsegna;
+			if (!bScaduta)
+			{
+				continue;
+			}
+			L.bASacca = false;
+			L.Corriere.Reset();
+			L.ArrivaUtc = Adesso + SecondiViaggio;
+			InCassa(Registro, L.Da, L.PagaCorriere);
+			L.PagaCorriere = 0;
+			++Quante;
+		}
+		return Quante;
+	}
+
+	bool ApriDiNascosto(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Corriere, FValdorsoLetteraAperta& Out)
+	{
+		FValdorsoLettera* L = LetteraPerId(Registro, Id);
+		if (!L || !L->bASacca || !PostaStessoNome(L->Corriere, Corriere))
+		{
+			return false;
+		}
+		Out = FValdorsoLetteraAperta();
+		Out.Id = L->Id;
+		Out.Da = NomeVisto(*L);
+		Out.A = L->A;
+		Out.Testo = L->Testo;
+		Out.Quando = TEXT("da poco");
+		Out.Sigillo = DescriviSigillo(L->Colore, L->Simbolo, NomeVisto(*L));
+		Out.Grafia = Grafia(*L);
+		Out.bSigilloRottoAdesso = !L->bRisigillata;
+		Out.bDiNascosto = true;
+		L->bRisigillata = true;
+		return true;
+	}
+
+	void OperaDaDare(FValdorsoPostaRegistro& Registro, const FString& Nome)
+	{
+		const FString Chiave = Nome.TrimStartAndEnd().ToLower();
+		if (!Chiave.IsEmpty())
+		{
+			Registro.OpereDaDare.FindOrAdd(Chiave) += 1;
+		}
+	}
+
+	int32 RitiraOpere(FValdorsoPostaRegistro& Registro, const FString& Nome)
+	{
+		int32 Quante = 0;
+		Registro.OpereDaDare.RemoveAndCopyValue(Nome.TrimStartAndEnd().ToLower(), Quante);
+		return FMath::Max(0, Quante);
 	}
 
 	bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso, FString& OutId,
@@ -204,6 +385,11 @@ namespace ValdorsoPosta
 			return false;
 		}
 		F->Stato = FoglioAttivo;
+		// (29/12) un accordo registrato da uno scrivano, firmato: un'opera per lo scrivano
+		if (!F->Notaio.IsEmpty())
+		{
+			OperaDaDare(Registro, F->Notaio);
+		}
 		if (F->Tipo == FoglioPrestito)
 		{
 			// la scadenza parte da quando si accetta
@@ -517,7 +703,7 @@ namespace ValdorsoPosta
 		return nullptr;
 	}
 
-	bool Leggi(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso, FValdorsoLetteraAperta& Out)
+	bool Leggi(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso, FValdorsoLetteraAperta& Out, int32 Occhio)
 	{
 		FValdorsoLettera* L = Sua(Registro, Id, Nome, Adesso);
 		if (!L)
@@ -532,7 +718,10 @@ namespace ValdorsoPosta
 		Out.Quando = Quando(L->ScrittaUtc, Adesso);
 		Out.bSigilloRottoAdesso = !L->bAperta;
 		Out.Sigillo = DescriviSigillo(L->Colore, L->Simbolo, NomeVisto(*L));
-		Out.bSospetta = SiNota(*L);
+		Out.bSospetta = SiNota(*L, Occhio);
+		Out.Grafia = Grafia(*L);
+		Out.AMano = L->ConsegnataDa;
+		Out.bCeraRifatta = NotaCera(*L, Occhio);
 		L->bAperta = true;
 		return true;
 	}
@@ -568,6 +757,8 @@ namespace ValdorsoPosta
 			Riga.Quando = Quando(L.ArrivaUtc, Adesso);
 			Riga.bAperta = L.bAperta;
 			Riga.Sigillo = DescriviSigillo(L.Colore, L.Simbolo, NomeVisto(L));
+			Riga.Grafia = Grafia(L);
+			Riga.AMano = L.ConsegnataDa;
 		}
 		Fuori.InViaggioPerTe = InViaggioPer(Registro, Nome, Adesso);
 		Fuori.InViaggioTue = InViaggioDa(Registro, Nome, Adesso);
@@ -586,6 +777,32 @@ namespace ValdorsoPosta
 		}
 		Fuori.AnelloFalso = AnelloFalsoDi(Registro, Nome);
 		Fuori.PrezzoFalso = ValdorsoMonete::Testo(PrezzoFalsoLucio, 0);
+		// (29/12) la sacca dei corrieri: prima le sue, poi quelle da portare (al massimo 8 righe)
+		Fuori.PagaCorriere = ValdorsoMonete::Testo(PagaCorriereLucio, 0);
+		for (const int32 i : InManoDi(Registro, Nome))
+		{
+			const FValdorsoLettera& L = Registro.Lettere[i];
+			FValdorsoSaccaVista& V = Fuori.Sacca.AddDefaulted_GetRef();
+			V.Id = L.Id;
+			V.A = L.A;
+			V.Sigillo = DescriviSigillo(L.Colore, L.Simbolo, NomeVisto(L));
+			V.bMia = true;
+			V.bAperta = L.bRisigillata;
+			const int64 Resto = FMath::Max<int64>(0, L.PresaUtc + SecondiConsegna - Adesso);
+			V.Scade = Resto < 3600 ? FString::Printf(TEXT("fra %lld minuti"), Resto / 60) : FString::Printf(TEXT("fra %lld ore"), Resto / 3600);
+		}
+		for (const int32 i : DaPortare(Registro))
+		{
+			const FValdorsoLettera& L = Registro.Lettere[i];
+			if (Fuori.Sacca.Num() >= 8 || PostaStessoNome(L.Da, Nome) || PostaStessoNome(L.A, Nome))
+			{
+				continue;
+			}
+			FValdorsoSaccaVista& V = Fuori.Sacca.AddDefaulted_GetRef();
+			V.Id = L.Id;
+			V.A = L.A;
+			V.Sigillo = DescriviSigillo(L.Colore, L.Simbolo, NomeVisto(L));
+		}
 		for (int32 i = Registro.Fogli.Num() - 1; i >= 0; --i)
 		{
 			const FValdorsoFoglio& F = Registro.Fogli[i];
@@ -617,6 +834,7 @@ namespace ValdorsoPosta
 			const FValdorsoSigillo* SA = SigilloDi(Registro, F.A);
 			V.SigilloDa = DescriviSigillo(SDa ? SDa->Colore : 0, SDa ? SDa->Simbolo : SenzaSimbolo, F.Da);
 			V.SigilloA = DescriviSigillo(SA ? SA->Colore : 0, SA ? SA->Simbolo : SenzaSimbolo, F.A);
+			V.Notaio = F.Notaio;
 		}
 		return Fuori;
 	}
@@ -671,6 +889,19 @@ namespace ValdorsoPosta
 			{
 				Oggetto->SetBoolField(TEXT("futuro"), true);
 			}
+			if (!L.Scrivano.IsEmpty())
+			{
+				Oggetto->SetStringField(TEXT("scrivano"), L.Scrivano);
+			}
+			if (L.bASacca || !L.ConsegnataDa.IsEmpty() || L.bRisigillata)
+			{
+				Oggetto->SetBoolField(TEXT("sacca"), L.bASacca);
+				Oggetto->SetStringField(TEXT("corriere"), L.Corriere);
+				Oggetto->SetStringField(TEXT("presa"), LexToString(L.PresaUtc));
+				Oggetto->SetNumberField(TEXT("paga"), L.PagaCorriere);
+				Oggetto->SetBoolField(TEXT("risigillata"), L.bRisigillata);
+				Oggetto->SetStringField(TEXT("consegnata"), L.ConsegnataDa);
+			}
 			Righe.Add(MakeShared<FJsonValueObject>(Oggetto));
 		}
 		TArray<TSharedPtr<FJsonValue>> Sigilli;
@@ -711,6 +942,10 @@ namespace ValdorsoPosta
 			Oggetto->SetStringField(TEXT("testo"), F.Testo);
 			Oggetto->SetBoolField(TEXT("buttato_da"), F.bButtatoDa);
 			Oggetto->SetBoolField(TEXT("buttato_a"), F.bButtatoA);
+			if (!F.Notaio.IsEmpty())
+			{
+				Oggetto->SetStringField(TEXT("notaio"), F.Notaio);
+			}
 			Fogli.Add(MakeShared<FJsonValueObject>(Oggetto));
 		}
 		Tutto->SetArrayField(TEXT("fogli"), Fogli);
@@ -720,6 +955,12 @@ namespace ValdorsoPosta
 			Cassa->SetNumberField(C.Key, C.Value);
 		}
 		Tutto->SetObjectField(TEXT("cassa"), Cassa);
+		TSharedRef<FJsonObject> Opere = MakeShared<FJsonObject>();
+		for (const TPair<FString, int32>& O : Registro.OpereDaDare)
+		{
+			Opere->SetNumberField(O.Key, O.Value);
+		}
+		Tutto->SetObjectField(TEXT("opere"), Opere);
 		FString Testo;
 		const TSharedRef<TJsonWriter<>> Scrittore = TJsonWriterFactory<>::Create(&Testo);
 		FJsonSerializer::Serialize(Tutto, Scrittore);
@@ -799,6 +1040,7 @@ namespace ValdorsoPosta
 				(*Oggetto)->TryGetStringField(TEXT("testo"), F.Testo);
 				(*Oggetto)->TryGetBoolField(TEXT("buttato_da"), F.bButtatoDa);
 				(*Oggetto)->TryGetBoolField(TEXT("buttato_a"), F.bButtatoA);
+				(*Oggetto)->TryGetStringField(TEXT("notaio"), F.Notaio);
 				LexFromString(F.ScrittoUtc, *Scritto);
 				LexFromString(F.ScadenzaUtc, *Scadenza);
 				F.Tipo = Tipo == FoglioAccordo ? FoglioAccordo : FoglioPrestito;
@@ -810,6 +1052,18 @@ namespace ValdorsoPosta
 					continue;
 				}
 				Registro.Fogli.Add(MoveTemp(F));
+			}
+		}
+		const TSharedPtr<FJsonObject>* Opere = nullptr;
+		if (Tutto->TryGetObjectField(TEXT("opere"), Opere) && Opere && Opere->IsValid())
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& O : (*Opere)->Values)
+			{
+				double Quante = 0.0;
+				if (O.Value.IsValid() && O.Value->TryGetNumber(Quante) && Quante >= 1.0)
+				{
+					Registro.OpereDaDare.FindOrAdd(O.Key.ToLower()) += FMath::Min(static_cast<int32>(Quante), 1000);
+				}
 			}
 		}
 		const TSharedPtr<FJsonObject>* Cassa = nullptr;
@@ -852,6 +1106,16 @@ namespace ValdorsoPosta
 			L.Simbolo = (Simbolo >= 0 && Simbolo < NumeroSimboli) ? static_cast<uint8>(Simbolo) : SenzaSimbolo;
 			(*Oggetto)->TryGetStringField(TEXT("firma"), L.Firma);
 			(*Oggetto)->TryGetBoolField(TEXT("futuro"), L.bFuturo);
+			(*Oggetto)->TryGetStringField(TEXT("scrivano"), L.Scrivano);
+			FString Presa;
+			(*Oggetto)->TryGetBoolField(TEXT("sacca"), L.bASacca);
+			(*Oggetto)->TryGetStringField(TEXT("corriere"), L.Corriere);
+			(*Oggetto)->TryGetStringField(TEXT("presa"), Presa);
+			(*Oggetto)->TryGetNumberField(TEXT("paga"), L.PagaCorriere);
+			(*Oggetto)->TryGetBoolField(TEXT("risigillata"), L.bRisigillata);
+			(*Oggetto)->TryGetStringField(TEXT("consegnata"), L.ConsegnataDa);
+			LexFromString(L.PresaUtc, *Presa);
+			L.PagaCorriere = FMath::Clamp(L.PagaCorriere, 0, 1000);
 			LexFromString(L.ScrittaUtc, *Scritta);
 			LexFromString(L.ArrivaUtc, *Arriva);
 			// le stesse regole di quando si scrive: niente righe storte

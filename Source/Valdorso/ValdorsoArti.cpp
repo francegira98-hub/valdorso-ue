@@ -32,6 +32,8 @@ namespace ValdorsoArti
 		case EValdorsoArte::Falegnami: return TEXT("falegnami");
 		case EValdorsoArte::Conciatori: return TEXT("conciatori");
 		case EValdorsoArte::Cuochi: return TEXT("cuochi");
+		case EValdorsoArte::Scrivani: return TEXT("scrivani");
+		case EValdorsoArte::Corrieri: return TEXT("corrieri");
 		default: return TEXT("erboristi");
 		}
 	}
@@ -49,7 +51,43 @@ namespace ValdorsoArti
 
 	bool Aperta(EValdorsoArte Arte)
 	{
-		return Arte == EValdorsoArte::Fabbri || Arte == EValdorsoArte::Armaioli || Arte == EValdorsoArte::Falegnami;
+		return Arte == EValdorsoArte::Fabbri || Arte == EValdorsoArte::Armaioli || Arte == EValdorsoArte::Falegnami
+			|| Arte == EValdorsoArte::Scrivani || Arte == EValdorsoArte::Corrieri;
+	}
+
+	bool ConOpere(EValdorsoArte Arte)
+	{
+		return Arte == EValdorsoArte::Scrivani || Arte == EValdorsoArte::Corrieri;
+	}
+
+	int32 OperePer(EValdorsoGradoArte Grado)
+	{
+		return Grado == EValdorsoGradoArte::Maestro ? OpereMaestro : (Grado == EValdorsoGradoArte::Lavorante ? OpereLavorante : 0);
+	}
+
+	int32 Opere(const FValdorsoZaino& Zaino, EValdorsoArte Arte)
+	{
+		const int32 Indice = static_cast<int32>(Arte);
+		return Zaino.OpereArti.IsValidIndex(Indice) ? FMath::Max(0, Zaino.OpereArti[Indice]) : 0;
+	}
+
+	void AggiungiOpera(FValdorsoZaino& Zaino, EValdorsoArte Arte, int32 Quante)
+	{
+		const int32 Indice = static_cast<int32>(Arte);
+		if (Indice < 0 || Indice >= NumeroArti || Quante <= 0)
+		{
+			return;
+		}
+		if (Zaino.OpereArti.Num() < NumeroArti)
+		{
+			Zaino.OpereArti.SetNumZeroed(NumeroArti);
+		}
+		Zaino.OpereArti[Indice] = FMath::Min(Zaino.OpereArti[Indice] + Quante, 100000);
+	}
+
+	const TCHAR* NomeOpere(EValdorsoArte Arte)
+	{
+		return Arte == EValdorsoArte::Corrieri ? TEXT("lettere consegnate a mano") : TEXT("lettere in bella grafia e accordi registrati");
 	}
 
 	FName Abilita(EValdorsoArte Arte)
@@ -58,6 +96,8 @@ namespace ValdorsoArti
 		{
 		case EValdorsoArte::Cuochi: return FName(TEXT("Cucina"));
 		case EValdorsoArte::Erboristi: return FName(TEXT("Raccolta"));
+		case EValdorsoArte::Scrivani: return FName(TEXT("Studio"));
+		case EValdorsoArte::Corrieri: return FName(TEXT("Atletica"));
 		default: return FName(TEXT("Bottega"));
 		}
 	}
@@ -167,6 +207,16 @@ namespace ValdorsoArti
 		{
 			return LOCTEXT("TroppiMaestri", "Si e' Maestro di un'Arte sola: per diventarlo qui devi lasciare l'altra.");
 		}
+		// (29/12) scrivani e corrieri: al posto del capolavoro, le opere
+		if (ConOpere(Arte))
+		{
+			if (Opere(Zaino, Arte) < OperePer(Dopo))
+			{
+				return FText::Format(LOCTEXT("PocheOpere", "Per diventare {0} servono {1} {2} (ne hai {3})."),
+					FText::FromString(NomeGrado(Dopo)), FText::AsNumber(OperePer(Dopo)), FText::FromString(NomeOpere(Arte)), FText::AsNumber(Opere(Zaino, Arte)));
+			}
+			return FText::GetEmpty();
+		}
 		const uint8 Serve = CapolavoroPer(Dopo);
 		if (Serve > ValdorsoQualita::Comune && Capolavoro < static_cast<int32>(Serve))
 		{
@@ -197,6 +247,10 @@ namespace ValdorsoArti
 			return false;
 		}
 		Zaino.GradiArti[static_cast<int32>(Arte)] = 0;
+		if (Zaino.OpereArti.IsValidIndex(static_cast<int32>(Arte)))
+		{
+			Zaino.OpereArti[static_cast<int32>(Arte)] = 0;
+		}
 		return true;
 	}
 

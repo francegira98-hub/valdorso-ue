@@ -213,7 +213,8 @@ public:
 
 	/** (17/12) Alla posta: 0 spedisce (A, Testo), 1 apre e legge la lettera Id, 2 la butta, 3 (28/12) fa il sigillo
 	 *  (A = colore della cera, Testo = simbolo, come numeri), 4 (28/12 notte) l'anello falso (A = di chi); spedendo,
-	 *  Id = "falso" usa l'anello falso. Il server controlla tutto
+	 *  Id = "falso" usa l'anello falso. (29/12) 5 prende dalla sacca dei corrieri la lettera Id, 6 la apre di nascosto;
+	 *  spedendo, Id "mano" la manda a mano con un corriere. Il server controlla tutto
 	 *  (vicino a Gemma, il nome di chi la riceve, le monete, le regole di ValdorsoPosta.h). */
 	UFUNCTION(Server, Reliable)
 	void ServerPosta(uint8 Azione, const FString& Id, const FString& A, const FString& Testo);
@@ -284,6 +285,8 @@ private:
 	FString DestinatarioVero(const FString& A, bool& bEsiste);
 	/** Server: (28/12 notte) i soldi che aspettano nella cassa di Gemma passano nello zaino. */
 	void RitiraCassa();
+	/** Server: (29/12) il corriere consegna le lettere che porta a chi ha vicino. */
+	void ConsegneDelCorriere();
 	/** PC: (17/12) prova ad aprire la posta arrivata; se c'e' ancora il dialogo con Gemma riprova fra un attimo. */
 	void ProvaAdAprireLaPosta();
 	/** Server: un avviso breve in alto sullo schermo del giocatore. */
@@ -317,6 +320,10 @@ private:
 	double ProssimaPosta = 0.0;
 	/** Server: (29/12) quando guardare di nuovo se una guardia lo chiama, di notte. */
 	double ProssimaNotte = 0.0;
+	/** Server: (29/12) le consegne del corriere, e le opere da scrivano di oggi (al massimo OpereScrivanoGiorno). */
+	double ProssimaConsegna = 0.0;
+	int64 GiornoOpereScrivano = -1;
+	int32 OpereScrivanoOggi = 0;
 	int32 PostaSigillate = -1;
 	/** Server: (28/12 notte) quanti fogli da firmare e quanti soldi in cassa c'erano l'ultima volta. */
 	int32 PostaFogli = -1;

@@ -279,6 +279,13 @@ void UValdorsoZainoComponent::TickComponent(float DeltaTime, ELevelTick TickType
 			// (09/11) le armi in mano anche sul colono nuovo (dopo la rinascita, o appena entrato)
 			ArmiInMano();
 		}
+		// (29/12, v0.2.10 voce 7) il corriere: le lettere che porta si consegnano da sole quando arriva vicino a chi le
+		// deve ricevere
+		if (Adesso >= ProssimaConsegna)
+		{
+			ProssimaConsegna = Adesso + 2.0;
+			ConsegneDelCorriere();
+		}
 		// (29/12, v0.2.10 voce 6) di notte le guardie della Corona chiedono la tessera (ValdorsoControlli.h)
 		if (Adesso >= ProssimaNotte)
 		{
@@ -292,6 +299,11 @@ void UValdorsoZainoComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		if (Adesso >= ProssimaPosta)
 		{
 			ProssimaPosta = Adesso + 20.0;
+			// (29/12) le lettere rimaste troppo nella sacca dei corrieri partono col corriere di Gemma
+			if (ValdorsoPosta::RiportaScadute(ValdorsoPosta::Registro(Mondo), FDateTime::UtcNow().ToUnixTimestamp()) > 0)
+			{
+				ValdorsoPosta::Salva(Mondo);
+			}
 			if (!Tessera.Nome.IsEmpty())
 			{
 				const int64 Ora = FDateTime::UtcNow().ToUnixTimestamp();
@@ -678,6 +690,60 @@ void UValdorsoZainoComponent::OffriContratto(FValdorsoContrattoVista Vista, AAct
 	ClientContratto(Vista);
 }
 
+void UValdorsoZainoComponent::ConsegneDelCorriere()
+{
+	UWorld* Mondo = GetWorld();
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	if (!Mondo || !Corpo || Tessera.Nome.IsEmpty())
+	{
+		return;
+	}
+	FValdorsoPostaRegistro& Registro = ValdorsoPosta::Registro(Mondo);
+	const TArray<int32> Mie = ValdorsoPosta::InManoDi(Registro, Tessera.Nome);
+	if (Mie.Num() == 0)
+	{
+		return;
+	}
+	const int64 Ora = FDateTime::UtcNow().ToUnixTimestamp();
+	TArray<FString> Ids;
+	for (const int32 i : Mie)
+	{
+		Ids.Add(Registro.Lettere[i].Id);
+	}
+	for (const FString& Id : Ids)
+	{
+		const FValdorsoLettera* L = ValdorsoPosta::LetteraPerId(Registro, Id);
+		UValdorsoZainoComponent* Lui = L ? ColonoDiNome(L->A) : nullptr;
+		APlayerController* SuoControllore = Lui ? Cast<APlayerController>(Lui->GetOwner()) : nullptr;
+		const APawn* SuoCorpo = SuoControllore ? SuoControllore->GetPawn() : nullptr;
+		if (!SuoCorpo || FVector::Dist(SuoCorpo->GetActorLocation(), Corpo->GetActorLocation()) > ValdorsoPosta::RaggioConsegna)
+		{
+			continue;
+		}
+		const FString Per = L->A;
+		const int32 Paga = ValdorsoPosta::Consegna(Registro, Id, Tessera.Nome, Ora);
+		if (Paga < 0)
+		{
+			continue;
+		}
+		ValdorsoMonete::Aggiungi(Zaino.Monete, Zaino.Ghiande, Paga, 0);
+		ValdorsoArti::AggiungiOpera(Zaino, EValdorsoArte::Corrieri);
+		Cambiato();
+		ValdorsoPosta::Salva(Mondo);
+		ValdorsoRegistroEventi::Annota(TEXT("CorriereConsegna"), Corpo, SuoCorpo, Corpo->GetActorLocation(),
+			FString::Printf(TEXT("%s consegna a mano a %s la lettera %s"), *Tessera.Nome, *Per, *Id));
+		Avvisa(FText::Format(LOCTEXT("Consegnata", "Consegni la lettera a {0} e prendi la paga: {1}."), FText::FromString(Per),
+			FText::FromString(ValdorsoMonete::Testo(Paga, 0))), 4.f);
+		if (AValdorsoPlayerController* Suo = Cast<AValdorsoPlayerController>(SuoControllore))
+		{
+			Suo->ClientAvviso(FText::Format(LOCTEXT("TiConsegna", "{0}, corriere, ti mette in mano una lettera."), FText::FromString(Tessera.Nome)), 4.f, 0.f);
+		}
+		// gli si apre la posta, per leggerla subito (una lettera a mano si legge dove si e')
+		Lui->ClientPosta(ValdorsoPosta::Vista(Registro, Per, Ora), true);
+	}
+}
+
 const FValdorsoTessera& UValdorsoZainoComponent::TesseraVera()
 {
 	TesseraDiProva();
@@ -821,6 +887,15 @@ void UValdorsoZainoComponent::RitiraCassa()
 	{
 		return;
 	}
+	// (29/12) le opere da scrivano (accordi registrati firmati quando non c'era)
+	const int32 Opere = ValdorsoPosta::RitiraOpere(ValdorsoPosta::Registro(Mondo), Tessera.Nome);
+	if (Opere > 0)
+	{
+		ValdorsoArti::AggiungiOpera(Zaino, EValdorsoArte::Scrivani, Opere);
+		Cambiato();
+		ValdorsoPosta::Salva(Mondo);
+		Avvisa(FText::Format(LOCTEXT("OpereScrivano", "Gli accordi che hai registrato sono stati firmati: {0} opere in piu' da scrivano."), FText::AsNumber(Opere)), 4.f);
+	}
 	const int32 Quanto = ValdorsoPosta::Ritira(ValdorsoPosta::Registro(Mondo), Tessera.Nome);
 	if (Quanto <= 0)
 	{
@@ -886,6 +961,14 @@ void UValdorsoZainoComponent::ServerFoglio_Implementation(uint8 Azione, const FS
 			}
 			const FString NuovoId = ValdorsoPosta::Proponi(Registro, Tipo, Io, Vero, Numero, Giorni, Pulito, Ora);
 			bCambiato = true;
+			// (29/12) un accordo scritto da uno scrivano Lavorante (o Maestro) e' registrato, come da un notaio
+			if (Tipo == ValdorsoPosta::FoglioAccordo && ValdorsoArti::Grado(Zaino, EValdorsoArte::Scrivani) >= EValdorsoGradoArte::Lavorante)
+			{
+				if (FValdorsoFoglio* Nuovo = ValdorsoPosta::FoglioDi(Registro, NuovoId, Io))
+				{
+					Nuovo->Notaio = Io;
+				}
+			}
 			ValdorsoRegistroEventi::Annota(Tipo == ValdorsoPosta::FoglioPrestito ? TEXT("PrestitoProposto") : TEXT("AccordoProposto"), Corpo, nullptr,
 				Corpo->GetActorLocation(), FString::Printf(TEXT("%s a %s, %d Lucio, %d giorni (%s)"), *Io, *Vero, Numero, Giorni, *NuovoId));
 			Avvisa(Tipo == ValdorsoPosta::FoglioPrestito
@@ -1034,19 +1117,13 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
 	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
 	UWorld* Mondo = GetWorld();
-	if (!Corpo || !Mondo || Azione > 4 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
+	if (!Corpo || !Mondo || Azione > 6 || Id.Len() > 64 || A.Len() > 80 || Testo.Len() > ValdorsoPosta::LunghezzaMassima * 2 || TroppeRichieste())
 	{
 		return;
 	}
 	const UValdorsoPericoliComponent* Pericoli = UValdorsoPericoliComponent::Di(Corpo);
 	if (Pericoli && Pericoli->Caduto())
 	{
-		return;
-	}
-	// il server non si fida: il colono deve essere davvero da Gemma
-	if (!ValdorsoPosta::AllaPosta(Corpo))
-	{
-		Avvisa(LOCTEXT("LontanoPosta", "Sei troppo lontano da Gemma e dalla posta."), 2.5f);
 		return;
 	}
 	TesseraDiProva();
@@ -1057,6 +1134,23 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 	}
 	const int64 Ora = FDateTime::UtcNow().ToUnixTimestamp();
 	FValdorsoPostaRegistro& Registro = ValdorsoPosta::Registro(Mondo);
+	// il server non si fida: il colono deve essere davvero da Gemma. (29/12) Una lettera consegnata a mano da un
+	// corriere si legge dove si e'.
+	if (!ValdorsoPosta::AllaPosta(Corpo))
+	{
+		// (e il corriere apre di nascosto quelle che porta dove vuole)
+		const FValdorsoLettera* AMano = (Azione == 1 || Azione == 6) ? ValdorsoPosta::LetteraPerId(Registro, Id) : nullptr;
+		const bool bLaRiceve = AMano && Azione == 1 && !AMano->ConsegnataDa.IsEmpty() && AMano->A.Equals(Io, ESearchCase::IgnoreCase);
+		const bool bLaPorta = AMano && Azione == 6 && AMano->bASacca && AMano->Corriere.Equals(Io, ESearchCase::IgnoreCase);
+		if (!bLaRiceve && !bLaPorta)
+		{
+			Avvisa(LOCTEXT("LontanoPosta", "Sei troppo lontano da Gemma e dalla posta."), 2.5f);
+			return;
+		}
+	}
+	// (29/12) lo scrivano: da Garzone la bella grafia; l'occhio per i sigilli falsi e la cera rifatta
+	const EValdorsoGradoArte GradoScrivano = ValdorsoArti::Grado(Zaino, EValdorsoArte::Scrivani);
+	const int32 Occhio = GradoScrivano >= EValdorsoGradoArte::Lavorante ? 100 : (GradoScrivano == EValdorsoGradoArte::Garzone ? 60 : 0);
 	bool bSpedita = false;
 	if (Azione == 0)
 	{
@@ -1067,6 +1161,7 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		TArray<FString> Modi;
 		Id.ParseIntoArray(Modi, TEXT(";"), true);
 		const bool bFalsa = Modi.Contains(TEXT("falso"));
+		const bool bAMano = Modi.Contains(TEXT("mano"));
 		int32 Giorni = 0;
 		for (const FString& Modo : Modi)
 		{
@@ -1075,17 +1170,22 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 				LexFromString(Giorni, *Modo.Mid(2));
 			}
 		}
-		const FText Perche = ValdorsoPosta::PercheNo(Registro, Io, Vero, Pulito, bEsiste, Ora, Giorni);
+		FText Perche = ValdorsoPosta::PercheNo(Registro, Io, Vero, Pulito, bEsiste, Ora, Giorni);
+		if (Perche.IsEmpty() && bAMano && Giorni > 0)
+		{
+			Perche = LOCTEXT("ManoFuturo", "Una lettera a mano parte adesso: per il futuro la tiene Gemma.");
+		}
 		if (!Perche.IsEmpty())
 		{
 			Avvisa(Perche, 4.f);
 			ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
 			return;
 		}
-		if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, 0, ValdorsoPosta::PrezzoGhiande))
+		const int32 PagaMano = bAMano ? ValdorsoPosta::PagaCorriereLucio : 0;
+		if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, PagaMano, ValdorsoPosta::PrezzoGhiande))
 		{
-			Avvisa(FText::Format(LOCTEXT("PostaCosta", "Carta, ceralacca e corriere costano {0}: non ti bastano."),
-				FText::FromString(ValdorsoMonete::Testo(0, ValdorsoPosta::PrezzoGhiande))), 4.f);
+			Avvisa(FText::Format(LOCTEXT("PostaCosta2", "Carta, ceralacca e corriere costano {0}: non ti bastano."),
+				FText::FromString(ValdorsoMonete::Testo(PagaMano, ValdorsoPosta::PrezzoGhiande))), 4.f);
 			ClientPosta(ValdorsoPosta::Vista(Registro, Io, Ora), false);
 			return;
 		}
@@ -1102,15 +1202,44 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		{
 			return;
 		}
-		ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, 0, ValdorsoPosta::PrezzoGhiande);
+		ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, PagaMano, ValdorsoPosta::PrezzoGhiande);
 		Cambiato();
+		if (bAMano)
+		{
+			ValdorsoPosta::MettiInSacca(Registro, NuovoId, PagaMano, Ora);
+		}
+		// (29/12) lo scrivano scrive in bella grafia; mandata a un altro e' un'opera (al massimo qualcuna al giorno)
+		if (GradoScrivano >= EValdorsoGradoArte::Garzone)
+		{
+			if (FValdorsoLettera* Scritta = ValdorsoPosta::LetteraPerId(Registro, NuovoId))
+			{
+				Scritta->Scrivano = Io;
+			}
+			const int64 GiornoOggi = Ora / ValdorsoMilizia::SecondiPerGiorno;
+			if (GiornoOpereScrivano != GiornoOggi)
+			{
+				GiornoOpereScrivano = GiornoOggi;
+				OpereScrivanoOggi = 0;
+			}
+			if (!Vero.Equals(Io, ESearchCase::IgnoreCase) && OpereScrivanoOggi < ValdorsoPosta::OpereScrivanoGiorno)
+			{
+				++OpereScrivanoOggi;
+				ValdorsoArti::AggiungiOpera(Zaino, EValdorsoArte::Scrivani);
+			}
+		}
+		if (UValdorsoCrescitaComponent* Crescita = UValdorsoCrescitaComponent::Di(Controllore))
+		{
+			Crescita->Usa(FName(TEXT("Studio")), 1.f);
+		}
 		ValdorsoPosta::Salva(Mondo);
 		// per lo staff: chi scrive a chi (il testo resta nel registro della posta)
 		ValdorsoRegistroEventi::Annota(bFalsa ? TEXT("LetteraFalsa") : TEXT("Lettera"), Corpo, nullptr, Corpo->GetActorLocation(),
 			(bFalsa ? FString::Printf(TEXT("%s a %s FIRMATA %s (anello falso), %d lettere (%s)"), *Io, *Vero, *Vittima, Pulito.Len(), *NuovoId)
 				: FString::Printf(TEXT("%s a %s, %d lettere (%s)"), *Io, *Vero, Pulito.Len(), *NuovoId))
 				+ (Giorni > 0 ? FString::Printf(TEXT(", al futuro fra %d giorni"), Giorni) : FString()));
-		Avvisa(Giorni > 0
+		Avvisa(bAMano
+			? FText::Format(LOCTEXT("SpeditaMano", "Gemma mette la lettera per {0} nella sacca dei corrieri: la portera' a mano il primo che la prende."), FText::FromString(Vero))
+			: Giorni > 0
 			? FText::Format(LOCTEXT("SpeditaFuturo", "Gemma chiude la lettera in fondo alla cassetta: la dara' a {0} fra {1} giorni, non un giorno prima."),
 				FText::FromString(Vero), FText::AsNumber(Giorni))
 			: FText::Format(LOCTEXT("Spedita", "Gemma sigilla la lettera con il tuo nome e la mette nella sacca del corriere: arriva a {0} fra una decina di minuti."),
@@ -1120,7 +1249,7 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 	else if (Azione == 1)
 	{
 		FValdorsoLetteraAperta Lettera;
-		if (!ValdorsoPosta::Leggi(Registro, Id, Io, Ora, Lettera))
+		if (!ValdorsoPosta::Leggi(Registro, Id, Io, Ora, Lettera, Occhio))
 		{
 			Avvisa(LOCTEXT("LetteraSparita", "Quella lettera non c'e' piu'."), 2.5f);
 		}
@@ -1138,6 +1267,36 @@ void UValdorsoZainoComponent::ServerPosta_Implementation(uint8 Azione, const FSt
 		if (ValdorsoPosta::Butta(Registro, Id, Io, Ora))
 		{
 			ValdorsoPosta::Salva(Mondo);
+		}
+	}
+	else if (Azione == 5)
+	{
+		// (29/12) il corriere prende una lettera dalla sacca
+		const FText Perche = ValdorsoPosta::PercheNoPrendi(Registro, Id, Io);
+		if (!Perche.IsEmpty())
+		{
+			Avvisa(Perche, 3.f);
+		}
+		else if (ValdorsoPosta::PrendiDallaSacca(Registro, Id, Io, Ora))
+		{
+			ValdorsoPosta::Salva(Mondo);
+			const FValdorsoLettera* Presa = ValdorsoPosta::LetteraPerId(Registro, Id);
+			ValdorsoRegistroEventi::Annota(TEXT("CorrierePrende"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("%s prende la lettera %s per %s"), *Io, *Id, Presa ? *Presa->A : TEXT("?")));
+			Avvisa(FText::Format(LOCTEXT("Presa", "Metti nella borsa la lettera per {0}: hai due ore. Quando le arrivi vicino, gliela consegni."),
+				FText::FromString(Presa ? Presa->A : FString())), 5.f);
+		}
+	}
+	else if (Azione == 6)
+	{
+		// (29/12) il corriere la apre di nascosto (e la risigilla: chi la riceve potrebbe accorgersene)
+		FValdorsoLetteraAperta Lettera;
+		if (ValdorsoPosta::ApriDiNascosto(Registro, Id, Io, Lettera))
+		{
+			ValdorsoPosta::Salva(Mondo);
+			ValdorsoRegistroEventi::Annota(TEXT("ApertaDiNascosto"), Corpo, nullptr, Corpo->GetActorLocation(),
+				FString::Printf(TEXT("%s apre di nascosto la lettera %s di %s per %s"), *Io, *Id, *Lettera.Da, *Lettera.A));
+			ClientLettera(Lettera);
 		}
 	}
 	else if (Azione == 4)

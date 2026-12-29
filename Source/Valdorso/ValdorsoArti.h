@@ -17,6 +17,10 @@
 // affinamenti della "mano" spingono un poco.
 // Dove stanno: nello zaino del colono (FValdorsoZaino::GradiArti, un numero per Arte: si salva con il personaggio).
 // Qui solo le regole (le prova il test Valdorso.Zaino.Arti). Il Libro delle Arti, alla Loggia, arrivera' con l'edificio.
+// (29/12, v0.2.10 voce 7) Due Arti nuove, quelle della posta: gli SCRIVANI (l'abilita' Studio) e i CORRIERI (Atletica).
+// Non fanno cose con un grado di qualita': al posto del capolavoro contano le OPERE (FValdorsoZaino::OpereArti): per gli
+// scrivani le lettere in bella grafia mandate ad altri e gli accordi registrati e firmati, per i corrieri le lettere
+// consegnate a mano. Lavorante: OperePer(Lavorante); Maestro: OperePer(Maestro). Chi lascia l'Arte perde le opere.
 
 #pragma once
 
@@ -33,6 +37,8 @@ enum class EValdorsoArte : uint8
 	Conciatori,
 	Cuochi,
 	Erboristi,
+	Scrivani,      // (29/12, v0.2.10 voce 7)
+	Corrieri,
 };
 
 enum class EValdorsoGradoArte : uint8
@@ -45,7 +51,7 @@ enum class EValdorsoGradoArte : uint8
 
 namespace ValdorsoArti
 {
-	inline constexpr int32 NumeroArti = 6;
+	inline constexpr int32 NumeroArti = 8;
 	/** In quante Arti si puo' essere Maestro, e in quante Lavorante o piu' (i Maestri contano). */
 	inline constexpr int32 MaestriMassimi = 1;
 	inline constexpr int32 LavorantiMassimi = 2;
@@ -70,6 +76,18 @@ namespace ValdorsoArti
 	/** I punti d'abilita' che servono per un grado (0, 25, 50, 75) e il grado minimo del capolavoro (0 = non serve). */
 	VALDORSO_API float PuntiPer(EValdorsoGradoArte Grado);
 	VALDORSO_API uint8 CapolavoroPer(EValdorsoGradoArte Grado);
+
+	/** (29/12) Le Arti senza capolavoro, che salgono con le opere (scrivani, corrieri), e quante opere servono per un grado
+	 *  (Garzone 0, Lavorante OpereLavorante, Maestro OpereMaestro). */
+	inline constexpr int32 OpereLavorante = 10;
+	inline constexpr int32 OpereMaestro = 40;
+	VALDORSO_API bool ConOpere(EValdorsoArte Arte);
+	VALDORSO_API int32 OperePer(EValdorsoGradoArte Grado);
+	/** Le opere del colono in un'Arte, e una in piu'. */
+	VALDORSO_API int32 Opere(const FValdorsoZaino& Zaino, EValdorsoArte Arte);
+	VALDORSO_API void AggiungiOpera(FValdorsoZaino& Zaino, EValdorsoArte Arte, int32 Quante = 1);
+	/** "lettere scritte in bella grafia per altri" / "lettere consegnate a mano". */
+	VALDORSO_API const TCHAR* NomeOpere(EValdorsoArte Arte);
 
 	/** Il grado del colono in un'Arte. */
 	VALDORSO_API EValdorsoGradoArte Grado(const FValdorsoZaino& Zaino, EValdorsoArte Arte);

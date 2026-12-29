@@ -36,6 +36,8 @@ namespace
 	constexpr uint8 PostaButta = 2;
 	constexpr uint8 PostaSigillo = 3;
 	constexpr uint8 PostaFalso = 4;
+	constexpr uint8 PostaPrendi = 5;
+	constexpr uint8 PostaDiNascosto = 6;
 }
 
 void SValdorsoPosta::Construct(const FArguments& InArgs)
@@ -114,6 +116,13 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 		.Padding(FMargin(0.f, 12.f, 0.f, 0.f))
 		[
 			SAssignNew(PannelloSigillo, SVerticalBox)
+		]
+		// (29/12) la sacca dei corrieri
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 10.f, 0.f, 0.f))
+		[
+			SAssignNew(ElencoSacca, SVerticalBox)
 		]
 		+ SVerticalBox::Slot()
 		.AutoHeight()
@@ -203,6 +212,18 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 					return Quando[FMath::Clamp(SceltaFuturo, 0, ValdorsoPosta::NumeroGiorniFuturo - 1)];
 				}), [this]() { SceltaFuturo = (SceltaFuturo + 1) % ValdorsoPosta::NumeroGiorniFuturo; })
 			]
+			// (29/12) a mano, con un corriere?
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(FMargin(0.f, 0.f, 8.f, 0.f))
+			[
+				Pulsante(TAttribute<FText>::CreateLambda([this]()
+				{
+					return FText::Format(bAMano ? LOCTEXT("AManoSi", "A mano, con un corriere (+{0}): si'") : LOCTEXT("AManoNo", "A mano, con un corriere (+{0}): no"),
+						FText::FromString(Vista.PagaCorriere));
+				}), [this]() { bAMano = !bAMano; })
+			]
 			// (28/12 notte) con l'anello falso? (solo se se n'e' fatto fare uno)
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
@@ -256,6 +277,35 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 					: FText::Format(LOCTEXT("SigilloGia3", "(Il sigillo, {0}, e' gia' rotto: l'avevi aperta tu.{1})"), FText::FromString(Aperta.Sigillo),
 						Aperta.bSospetta ? LOCTEXT("Sospetta", " Guardandolo bene, il segno e' inciso male: forse non e' il suo anello.") : FText::GetEmpty());
 			}), 15.f, TEXT("Italic"), ValdorsoTema::InchiostroTenue())
+		]
+		// (29/12) bella grafia, portata a mano, cera rifatta; o il corriere che la apre di nascosto
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(FMargin(0.f, 0.f, 0.f, 6.f))
+		[
+			Scritta(TAttribute<FText>::CreateLambda([this]()
+			{
+				TArray<FString> Righe;
+				if (Aperta.bDiNascosto)
+				{
+					Righe.Add(Aperta.bSigilloRottoAdesso
+						? FString(TEXT("Scaldi la cera piano sopra la lanterna, la sollevi con la lama e leggi. Poi la richiudi: chi la riceve, forse, se ne accorgera'."))
+						: FString(TEXT("L'avevi gia' aperta e risigillata una volta.")));
+				}
+				if (!Aperta.Grafia.IsEmpty())
+				{
+					Righe.Add(FString::Printf(TEXT("Scritta %s."), *Aperta.Grafia));
+				}
+				if (!Aperta.AMano.IsEmpty())
+				{
+					Righe.Add(FString::Printf(TEXT("Portata a mano da %s, corriere."), *Aperta.AMano));
+				}
+				if (Aperta.bCeraRifatta)
+				{
+					Righe.Add(TEXT("Ma la cera ha un orlo doppio, come scaldata due volte: qualcuno l'ha aperta prima di te."));
+				}
+				return FText::FromString(FString::Join(Righe, TEXT(" ")));
+			}), 15.f, TEXT("Italic"), ValdorsoTema::Rubrica())
 		]
 		+ SVerticalBox::Slot()
 		.FillHeight(1.f)
@@ -525,6 +575,7 @@ void SValdorsoPosta::Construct(const FArguments& InArgs)
 	RifaiElenco();
 	RifaiSigillo();
 	RifaiFogli();
+	RifaiSacca();
 }
 
 void SValdorsoPosta::ChiediFoglio(uint8 Azione, const FString& Id, const FString& A, int32 Numero, int32 Giorni, const FString& Testo)
@@ -587,6 +638,11 @@ void SValdorsoPosta::RifaiFogli()
 		default:
 			Riga = FText::Format(bPrestito ? LOCTEXT("PAnnullato", "Prestito di {0} fra {1} e {2}: annullato.") : LOCTEXT("AAnnullato", "Accordo fra {1} e {2}: annullato."), Soldi, Da, A);
 			break;
+		}
+		// (29/12) registrato da uno scrivano
+		if (!F.Notaio.IsEmpty())
+		{
+			Riga = FText::Format(LOCTEXT("ConNotaio", "{0} Registrato da {1}, scrivano."), Riga, FText::FromString(F.Notaio));
 		}
 		TSharedRef<SHorizontalBox> Bottoni = SNew(SHorizontalBox);
 		auto Bottone = [this, &Bottoni](const FText& Testo, TFunction<void()> Azione)
@@ -713,6 +769,10 @@ void SValdorsoPosta::Spedisci()
 	{
 		Modo += FString::Printf(TEXT(";g=%d"), Giorni);
 	}
+	if (bAMano)
+	{
+		Modo += TEXT(";mano");
+	}
 	Chiedi(PostaScrivi, Modo, A, Testo);
 }
 
@@ -737,8 +797,10 @@ TSharedRef<SWidget> SValdorsoPosta::RigaLettera(const FValdorsoLetteraVista& Let
 			.VAlign(VAlign_Center)
 			[
 				SNew(STextBlock)
-				.Text(FText::Format(Lettera.bAperta ? LOCTEXT("RigaAperta", "Da {0}, arrivata {1}. (aperta)") : LOCTEXT("RigaChiusa2", "Da {0}, arrivata {1}. Sigillo intero: {2}."),
-					FText::FromString(Lettera.Da), FText::FromString(Lettera.Quando), FText::FromString(Lettera.Sigillo)))
+				.Text(FText::Format(LOCTEXT("RigaConMano", "{0}{1}"),
+					FText::Format(Lettera.bAperta ? LOCTEXT("RigaAperta", "Da {0}, arrivata {1}. (aperta)") : LOCTEXT("RigaChiusa2", "Da {0}, arrivata {1}. Sigillo intero: {2}."),
+						FText::FromString(Lettera.Da), FText::FromString(Lettera.Quando), FText::FromString(Lettera.Sigillo)),
+					Lettera.AMano.IsEmpty() ? FText::GetEmpty() : FText::Format(LOCTEXT("RigaAMano", " Portata a mano da {0}."), FText::FromString(Lettera.AMano))))
 				.Font(Caratteri->Testo(15.f, Lettera.bAperta ? TEXT("Regular") : TEXT("SemiBold")))
 				.ColorAndOpacity(Lettera.bAperta ? ValdorsoTema::InchiostroTenue() : ValdorsoTema::Inchiostro())
 				.AutoWrapText(true)
@@ -842,6 +904,7 @@ void SValdorsoPosta::Aggiorna(const FValdorsoPostaVista& Nuova)
 	{
 		bUsaFalso = false;
 		SceltaFuturo = 0;
+		bAMano = false;
 		// la lettera e' partita: il foglio torna bianco (il nome resta, per scrivergli ancora)
 		Scritto.Reset();
 		if (CasellaTesto.IsValid())
@@ -853,6 +916,69 @@ void SValdorsoPosta::Aggiorna(const FValdorsoPostaVista& Nuova)
 	RifaiElenco();
 	RifaiSigillo();
 	RifaiFogli();
+	RifaiSacca();
+}
+
+void SValdorsoPosta::RifaiSacca()
+{
+	if (!ElencoSacca.IsValid())
+	{
+		return;
+	}
+	ElencoSacca->ClearChildren();
+	if (Vista.Sacca.Num() == 0)
+	{
+		return;
+	}
+	ElencoSacca->AddSlot().AutoHeight().Padding(FMargin(0.f, 0.f, 0.f, 4.f))
+	[
+		SNew(STextBlock)
+		.Text(FText::Format(LOCTEXT("SaccaTitolo", "La sacca dei corrieri (paga {0} a consegna)"), FText::FromString(Vista.PagaCorriere)))
+		.Font(Caratteri->Titolo(15.f, TEXT("Bold")))
+		.ColorAndOpacity(ValdorsoTema::Rubrica())
+	];
+	for (const FValdorsoSaccaVista& Una : Vista.Sacca)
+	{
+		const FString Id = Una.Id;
+		const FText Riga = Una.bMia
+			? FText::Format(LOCTEXT("SaccaMia", "La porti tu: per {0}, {1}, da consegnare {2}.{3}"), FText::FromString(Una.A), FText::FromString(Una.Sigillo),
+				FText::FromString(Una.Scade), Una.bAperta ? LOCTEXT("SaccaAperta", " (l'hai aperta e risigillata)") : FText::GetEmpty())
+			: FText::Format(LOCTEXT("SaccaDaPortare", "Per {0}: {1}."), FText::FromString(Una.A), FText::FromString(Una.Sigillo));
+		TSharedRef<SHorizontalBox> Fila = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(Riga)
+				.Font(Caratteri->Testo(14.f, Una.bMia ? TEXT("SemiBold") : TEXT("Regular")))
+				.ColorAndOpacity(ValdorsoTema::Inchiostro())
+				.AutoWrapText(true)
+			];
+		if (!Una.bMia)
+		{
+			Fila->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.f, 0.f, 0.f, 0.f))
+			[
+				Pulsante(LOCTEXT("SaccaPrendi", "Prendi"), [this, Id]() { Chiedi(PostaPrendi, Id); })
+			];
+		}
+		else if (!Una.bAperta)
+		{
+			Fila->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(FMargin(8.f, 0.f, 0.f, 0.f))
+			[
+				Pulsante(LOCTEXT("SaccaNascosto", "Apri di nascosto"), [this, Id]() { Chiedi(PostaDiNascosto, Id); })
+			];
+		}
+		ElencoSacca->AddSlot().AutoHeight().Padding(FMargin(0.f, 2.f))
+		[
+			SNew(SBorder)
+			.BorderImage(&Riquadro)
+			.Padding(FMargin(12.f, 5.f))
+			[
+				Fila
+			]
+		];
+	}
 }
 
 void SValdorsoPosta::RifaiSigillo()

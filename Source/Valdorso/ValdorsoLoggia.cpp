@@ -62,6 +62,8 @@ namespace ValdorsoLoggia
 		// (17/12, v0.2.9 voce 10)
 		Righe.Add(TEXT("Un Maestro prende a bottega fino a tre allievi della sua Arte: si fa al Libro, tutti e due li' davanti, e l'allievo deve accettare. A bottega si cresce piu' in fretta, il doppio lavorando vicino al maestro; da lavorante si ha imparato. Ogni allievo che sale da' fama al maestro."));
 		Righe.Add(TEXT("Accolgono gia': i fabbri (la fucina di Marta), gli armaioli (il banco di Ansaldo) e i falegnami. I conciatori, i cuochi e gli erboristi aspettano i loro capolavori."));
+		// (29/12, v0.2.10 voce 7)
+		Righe.Add(TEXT("Scrivani e corrieri, alla posta di Gemma: al posto del capolavoro contano le opere. Lavorante: 10 opere; Maestro: 40. Per gli scrivani le lettere in bella grafia mandate ad altri e gli accordi registrati; per i corrieri le lettere consegnate a mano."));
 		Righe.Add(TEXT("Per ora sulla bacheca non c'e' nessuna ordinazione appesa."));
 		return Righe;
 	}

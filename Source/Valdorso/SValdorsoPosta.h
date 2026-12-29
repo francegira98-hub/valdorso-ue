@@ -52,6 +52,8 @@ private:
 	void RifaiSigillo();
 	/** (28/12 notte) Rifa' l'elenco dei prestiti e degli accordi; e chiede al server (ServerFoglio). */
 	void RifaiFogli();
+	/** (29/12) Rifa' la sacca dei corrieri (quelle da portare, e quelle che porta lui). */
+	void RifaiSacca();
 	void ChiediFoglio(uint8 Azione, const FString& Id, const FString& A, int32 Numero, int32 Giorni, const FString& Testo);
 	TSharedRef<SWidget> RigaLettera(const FValdorsoLetteraVista& Lettera);
 	TSharedRef<SWidget> Pulsante(const TAttribute<FText>& Testo, TFunction<void()> Azione, TAttribute<bool> Abilitato = true);
@@ -77,6 +79,9 @@ private:
 	bool bUsaFalso = false;
 	/** (29/12) quando consegnarla: indice in ValdorsoPosta::GiorniFuturo (0 = col corriere) */
 	int32 SceltaFuturo = 0;
+	/** (29/12) a mano, con un corriere; e la sacca dei corrieri */
+	bool bAMano = false;
+	TSharedPtr<SVerticalBox> ElencoSacca;
 	/** (28/12 notte) la pagina dei prestiti e degli accordi */
 	TSharedPtr<SVerticalBox> ElencoFogli;
 	TSharedPtr<SEditableTextBox> CasellaFoglioA;

@@ -32,6 +32,17 @@
 // (29/12, voce «Lettere al futuro») Una lettera puo' partire per il futuro: Gemma la tiene chiusa nella cassetta e la
 // consegna fra un giorno, una settimana, un mese o un anno. Chi la riceve non sa che sta arrivando (il corriere non
 // la conta); chi la scrive ne puo' avere al massimo FuturoMassime in attesa.
+// (29/12, voce «Scrivano e corriere») Due Arti della Loggia (ValdorsoArti.h):
+// - SCRIVANI (abilita' Studio): da Garzone scrivono in bella grafia (chi riceve lo legge), da Lavorante registrano gli
+//   accordi come un notaio; aprendo una lettera riconoscono meglio i sigilli falsi e la cera rifatta (Occhio). Opere: le
+//   lettere in bella grafia mandate ad altri (al massimo OpereScrivanoGiorno al giorno) e gli accordi registrati firmati.
+// - CORRIERI (abilita' Atletica): chi scrive puo' mandare la lettera "a mano" (PagaCorriereLucio in piu'): resta nella
+//   sacca di Gemma finche' un corriere la prende (al massimo InManoMassime alla volta) e la porta: si consegna da sola
+//   quando il corriere arriva vicino a chi la deve ricevere (RaggioConsegna), che la puo' leggere subito, dove si trova.
+//   Il corriere prende la paga alla consegna (opera dei corrieri). Se nessuno la prende in SecondiAttesaSacca, o il
+//   corriere non la consegna in SecondiConsegna, Gemma la manda col corriere di sempre e rende la paga.
+//   Il corriere puo' APRIRLA DI NASCOSTO e risigillarla: chi la riceve, a volte (CeraPercento, di piu' se scrivano), si
+//   accorge della cera rifatta. Lo staff lo vede nel registro eventi.
 // Dopo (le altre voci della 0.2.10): aprire di nascosto, le lettere al futuro,
 // contratti e prestiti, lo scrivano e il corriere come mestieri.
 
@@ -67,6 +78,41 @@ struct FValdorsoLetteraVista
 	/** (28/12) Com'e' fatto il sigillo ("cera verde, con la spiga e il nome di Marta"). */
 	UPROPERTY()
 	FString Sigillo;
+
+	/** (29/12) "in bella grafia, dalla mano di Marta" (vuoto se no), e chi l'ha portata a mano (vuoto se Gemma). */
+	UPROPERTY()
+	FString Grafia;
+
+	UPROPERTY()
+	FString AMano;
+};
+
+/** (29/12) Una lettera della sacca dei corrieri, come la vede un colono alla posta. */
+USTRUCT()
+struct FValdorsoSaccaVista
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString Id;
+
+	/** A chi va, e com'e' il sigillo. */
+	UPROPERTY()
+	FString A;
+
+	UPROPERTY()
+	FString Sigillo;
+
+	/** Vero se ce l'ha lui (l'ha presa), e se l'ha gia' aperta di nascosto. */
+	UPROPERTY()
+	bool bMia = false;
+
+	UPROPERTY()
+	bool bAperta = false;
+
+	/** Entro quando consegnarla ("fra 2 ore"), solo per le sue. */
+	UPROPERTY()
+	FString Scade;
 };
 
 /** (28/12 notte) Un foglio (prestito o accordo) come lo vede un colono. */
@@ -119,6 +165,10 @@ struct FValdorsoFoglioVista
 
 	UPROPERTY()
 	FString SigilloA;
+
+	/** (29/12) Lo scrivano che l'ha registrato (vuoto se no). */
+	UPROPERTY()
+	FString Notaio;
 };
 
 /** La posta di un colono. */
@@ -178,6 +228,13 @@ struct FValdorsoPostaVista
 	/** (28/12 notte) I fogli (prestiti e accordi) del colono, dal piu' nuovo. */
 	UPROPERTY()
 	TArray<FValdorsoFoglioVista> Fogli;
+
+	/** (29/12) La sacca dei corrieri: quelle da portare e quelle che ha in mano lui; e la paga di una consegna. */
+	UPROPERTY()
+	TArray<FValdorsoSaccaVista> Sacca;
+
+	UPROPERTY()
+	FString PagaCorriere;
 };
 
 /** Una lettera da leggere (viaggia dal server al PC di chi la riceve). */
@@ -213,6 +270,20 @@ struct FValdorsoLetteraAperta
 	/** (28/12 notte) Vero se aprendola si e' notato che il sigillo e' falso. */
 	UPROPERTY()
 	bool bSospetta = false;
+
+	/** (29/12) La bella grafia e chi l'ha portata a mano (come nella vista), e se si e' notata la cera rifatta. */
+	UPROPERTY()
+	FString Grafia;
+
+	UPROPERTY()
+	FString AMano;
+
+	UPROPERTY()
+	bool bCeraRifatta = false;
+
+	/** (29/12) Vero se e' il corriere che la apre di nascosto. */
+	UPROPERTY()
+	bool bDiNascosto = false;
 };
 
 /** Una lettera nel registro del server. */
@@ -232,6 +303,16 @@ struct FValdorsoLettera
 	bool bFuturo = false;
 	/** (28/12 notte) Sigillata con un anello falso: chi riceve la vede firmata da Firma (Da resta chi l'ha scritta). */
 	FString Firma;
+	/** (29/12) Lo scrivano che l'ha scritta in bella grafia (vuoto se no). */
+	FString Scrivano;
+	/** (29/12) La sacca dei corrieri: in sacca (a mano), chi la porta e da quando, la paga tenuta da Gemma, se il
+	 *  corriere l'ha aperta di nascosto, e chi l'ha consegnata. */
+	bool bASacca = false;
+	FString Corriere;
+	int64 PresaUtc = 0;
+	int32 PagaCorriere = 0;
+	bool bRisigillata = false;
+	FString ConsegnataDa;
 };
 
 /** (28/12 notte) Un foglio nel registro. */
@@ -250,6 +331,8 @@ struct FValdorsoFoglio
 	/** Chi ha buttato la sua copia (quando l'hanno buttata tutti e due, il foglio sparisce). */
 	bool bButtatoDa = false;
 	bool bButtatoA = false;
+	/** (29/12) Lo scrivano che l'ha registrato (vuoto se no). */
+	FString Notaio;
 };
 
 /** (28/12) Il sigillo di un colono. */
@@ -270,6 +353,8 @@ struct FValdorsoPostaRegistro
 	/** (28/12 notte) I prestiti e gli accordi, e la cassa di Gemma (nome in minuscolo -> Lucio da ritirare). */
 	TArray<FValdorsoFoglio> Fogli;
 	TMap<FString, int32> Cassa;
+	/** (29/12) Le opere degli scrivani che aspettano di essere date (accordi registrati firmati quando lui non c'era). */
+	TMap<FString, int32> OpereDaDare;
 };
 
 namespace ValdorsoPosta
@@ -319,7 +404,7 @@ namespace ValdorsoPosta
 	/** Il nome con cui chi riceve vede la lettera (la Firma, se e' falsa). */
 	VALDORSO_API const FString& NomeVisto(const FValdorsoLettera& Lettera);
 	/** Se questa lettera falsa si fa notare (sempre la stessa risposta per la stessa lettera). */
-	VALDORSO_API bool SiNota(const FValdorsoLettera& Lettera);
+	VALDORSO_API bool SiNota(const FValdorsoLettera& Lettera, int32 Occhio = 0);
 	/** Spedisce con l'anello falso di Da (senza controlli: prima PercheNo). Falso se Da non ha un anello falso. */
 	VALDORSO_API bool ScriviFalsa(FValdorsoPostaRegistro& Registro, const FString& Da, const FString& A, const FString& Testo, int64 Adesso,
 		FString& OutId, int32 Giorni = 0);
@@ -393,7 +478,41 @@ namespace ValdorsoPosta
 	VALDORSO_API FValdorsoLettera* Sua(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso);
 
 	/** Apre la lettera (rompe il sigillo la prima volta) e la da' da leggere. Falso se non e' sua. */
-	VALDORSO_API bool Leggi(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso, FValdorsoLetteraAperta& Out);
+	VALDORSO_API bool Leggi(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso, FValdorsoLetteraAperta& Out,
+		int32 Occhio = 0);
+
+	/** (29/12) Scrivani e corrieri: le regole (vedi in cima). */
+	inline constexpr int32 PagaCorriereLucio = 2;
+	inline constexpr int64 SecondiAttesaSacca = 7200;
+	inline constexpr int64 SecondiConsegna = 7200;
+	inline constexpr int32 InManoMassime = 3;
+	inline constexpr float RaggioConsegna = 400.f;
+	inline constexpr int32 OpereScrivanoGiorno = 5;
+	inline constexpr int32 CeraPercento = 50;
+	/** La lettera Id (nullptr se non c'e'). */
+	VALDORSO_API FValdorsoLettera* LetteraPerId(FValdorsoPostaRegistro& Registro, const FString& Id);
+	/** "in bella grafia, dalla mano di Marta". */
+	VALDORSO_API FString Grafia(const FValdorsoLettera& Lettera);
+	/** Mette nella sacca dei corrieri la lettera appena scritta (Paga: tenuta da Gemma). */
+	VALDORSO_API bool MettiInSacca(FValdorsoPostaRegistro& Registro, const FString& Id, int32 Paga, int64 Adesso);
+	/** Le lettere della sacca che nessuno ha preso, e quelle che ha in mano Nome (indici). */
+	VALDORSO_API TArray<int32> DaPortare(const FValdorsoPostaRegistro& Registro);
+	VALDORSO_API TArray<int32> InManoDi(const FValdorsoPostaRegistro& Registro, const FString& Nome);
+	/** Perche' Nome non puo' prendere la lettera Id (vuoto se puo'). */
+	VALDORSO_API FText PercheNoPrendi(const FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome);
+	VALDORSO_API bool PrendiDallaSacca(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso);
+	/** Il corriere consegna: la lettera arriva adesso. Torna la paga, o -1 se non era sua da consegnare. */
+	VALDORSO_API int32 Consegna(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Corriere, int64 Adesso);
+	/** Quelle rimaste troppo nella sacca (o in mano a un corriere) partono col corriere di Gemma; la paga torna a chi ha
+	 *  scritto (nella cassa). Torna quante. */
+	VALDORSO_API int32 RiportaScadute(FValdorsoPostaRegistro& Registro, int64 Adesso);
+	/** Il corriere la apre di nascosto (e la risigilla). Falso se non ce l'ha lui. */
+	VALDORSO_API bool ApriDiNascosto(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Corriere, FValdorsoLetteraAperta& Out);
+	/** Se chi la apre si accorge della cera rifatta (sempre uguale per la stessa lettera e lo stesso occhio). */
+	VALDORSO_API bool NotaCera(const FValdorsoLettera& Lettera, int32 Occhio = 0);
+	/** Le opere da dare a uno scrivano: aggiungere, e ritirarle tutte. */
+	VALDORSO_API void OperaDaDare(FValdorsoPostaRegistro& Registro, const FString& Nome);
+	VALDORSO_API int32 RitiraOpere(FValdorsoPostaRegistro& Registro, const FString& Nome);
 
 	/** Butta una lettera arrivata. Falso se non e' sua. */
 	VALDORSO_API bool Butta(FValdorsoPostaRegistro& Registro, const FString& Id, const FString& Nome, int64 Adesso);
