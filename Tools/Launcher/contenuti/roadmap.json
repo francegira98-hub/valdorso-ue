@@ -1,6 +1,6 @@
 {
  "gioco": "Valdorso",
- "aggiornato": "2026-12-17",
+ "aggiornato": "2026-12-29",
  "_come": "Le tappe, dalla prima. stato: fatta, in_corso, prossima, futura. data (per le fatte) AAAA-MM-GG; se è vuota, prepara_aggiornamento.py ci mette il giorno in cui pubblichi quella versione.",
  "intro": "La strada di Valdorso, tappa per tappa, dalla prima pietra alla 1.0: sei alpha, quattro beta e il regno. Ogni tappa è una versione che si può giocare.",
  "tappe": [
@@ -536,14 +536,15 @@
   {
    "versione": "0.2.10",
    "nome": "Lettere e sigilli",
-   "stato": "prossima",
+   "stato": "fatta",
    "voci": [
     "Le lettere e la posta",
     "I sigilli di ceralacca",
     "Contratti, debiti e prestiti",
     "Le lettere al futuro",
     "La tessera: le guardie la chiedono al passo e di notte",
-    "I mestieri dello scrivano e del corriere"
+    "I mestieri dello scrivano e del corriere",
+    "Roccia vera sui monti e neve sulle cime"
    ],
    "nome_en": "Letters and seals",
    "voci_en": [
@@ -552,13 +553,15 @@
     "Contracts, debts and loans",
     "Letters to the future",
     "The card: the guards ask for it at the pass and at night",
-    "The crafts of the scribe and the courier"
-   ]
+    "The crafts of the scribe and the courier",
+    "Real rock on the mountains and snow on the peaks"
+   ],
+   "data": ""
   },
   {
    "versione": "0.2.11",
    "nome": "Casa mia",
-   "stato": "futura",
+   "stato": "prossima",
    "voci": [
     "Comprare o affittare una casa",
     "L'arredatore: gli interni di ogni casa",

@@ -1,8 +1,39 @@
 {
  "gioco": "Valdorso",
- "aggiornato": "2026-12-17",
+ "aggiornato": "2026-12-29",
  "_come": "Le note delle patch, dalla versione più nuova. data AAAA-MM-GG (se è vuota, prepara_aggiornamento.py ci mette la data del giorno in cui pubblichi quella versione). gruppi: titolo e voci; i gruppi che cominciano con 'Sistem' sono d'oro, gli altri di brace.",
  "versioni": [
+  {
+   "versione": "0.2.10",
+   "nome": "Lettere e sigilli",
+   "data": "",
+   "sommario": "Da Gemma, all'osteria di posta, si scrivono lettere: con il proprio sigillo di ceralacca, a mano con un corriere o per il futuro, fra un giorno o fra un anno. Si firmano prestiti e accordi, e di nascosto si può farsi fare l'anello di un altro. Le guardie della Corona chiedono la tessera al passo e di notte, e arrivano due Arti nuove: gli scrivani e i corrieri. Fuori, i monti hanno roccia vera e neve sulle cime.",
+   "gruppi": [
+    {
+     "titolo": "Novità",
+     "voci": [
+      "La posta: da Gemma, all'osteria, si scrive a qualunque colono con il nome della sua tessera. La lettera parte sigillata e arriva in una decina di minuti; chi la riceve la trova da Gemma e la apre rompendo il sigillo.",
+      "I sigilli di ceralacca: sei colori di cera e dieci simboli, con il proprio nome. Il primo anello è gratis, cambiarlo costa 20 ghiande. Chi riceve la lettera vede com'è fatto il sigillo.",
+      "L'anello falso: un incisore di passaggio, per 10 Lucio, copia di nascosto il sigillo di un altro. Le lettere partono firmate col suo nome, ma chi guarda bene, a volte, si accorge che il segno è inciso male.",
+      "Prestiti e accordi: un foglio da firmare in due. Il prestito arriva fino a 2000 Lucio, da restituire entro un mese al massimo; i soldi li tiene Gemma e si ritirano alla cassa. Un accordo è un testo scritto, con i sigilli di tutti e due.",
+      "Le lettere al futuro: Gemma ne tiene in fondo alla cassetta fino a tre per colono, e le consegna fra un giorno, una settimana, un mese o un anno. Non un giorno prima.",
+      "La tessera: al passo le guardie della Corona la chiedono e ci mettono il loro timbro. Di notte, dalle nove alle sei, chi è fuori si sente gridare «Alt!» e deve mostrarla.",
+      "Due Arti nuove nella Loggia, gli scrivani e i corrieri. Per loro, al posto del capolavoro, contano le opere: 10 per diventare Lavorante, 40 per Maestro.",
+      "Lo scrivano: da Garzone scrive in bella grafia, da Lavorante registra gli accordi come un notaio, e riconosce meglio dei sigilli falsi e la cera rifatta.",
+      "Il corriere: una lettera si può mandare «a mano» per 2 Lucio in più. Resta nella sacca di Gemma finché un corriere la prende; quando arriva vicino a chi la deve ricevere gliela mette in mano, e prende la paga. Se nessuno la porta, la manda Gemma e i soldi tornano indietro.",
+      "Il corriere può anche aprire una lettera di nascosto e richiuderla. Chi la riceve, a volte, nota che la cera è stata scaldata due volte."
+     ]
+    },
+    {
+     "titolo": "Più bello",
+     "voci": [
+      "I monti della valle hanno roccia vera sui pendii ripidi, con macchie grandi e piccole, e più in alto la neve sulle cime. Da lontano niente più disegni ripetuti.",
+      "All'osteria di posta c'è la cassetta delle lettere davanti a Gemma, e sul bancone lo scrittoio, le lettere e il bollo.",
+      "Gemma, Tebaldo e Fulvio hanno qualcosa da dire sulle novità."
+     ]
+    }
+   ]
+  },
   {
    "versione": "0.2.9",
    "nome": "L'armaiolo e la Loggia",

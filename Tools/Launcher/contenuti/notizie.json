@@ -1,8 +1,16 @@
 {
  "gioco": "Valdorso",
- "aggiornato": "2026-12-17",
+ "aggiornato": "2026-12-29",
  "_come": "Le notizie del launcher, dalla più nuova. data AAAA-MM-GG; etichetta (facoltativa) es. Patch; link: un indirizzo web oppure #patch #roadmap #cronache #opzioni; immagine: un file in immagini/ (jpg o png, al massimo 3 MB). voci: le frasi che girano nel riquadro 'Voci dalla locanda'.",
  "notizie": [
+  {
+   "data": "2026-12-29",
+   "etichetta": "Patch",
+   "titolo": "Lettere e sigilli: v0.2.10",
+   "immagine": "valle.jpg",
+   "link": "#patch",
+   "testo": "Da Gemma si scrivono lettere col proprio sigillo, a mano con un corriere o per il futuro; si firmano prestiti e accordi, e c'è chi si fa fare l'anello di un altro. Le guardie chiedono la tessera al passo e di notte, la Loggia accoglie scrivani e corrieri, e sui monti c'è roccia vera e neve."
+  },
   {
    "data": "2026-12-17",
    "etichetta": "Patch",
@@ -136,6 +144,7 @@
   }
  ],
  "voci": [
+  "Dicono che un corriere, all'osteria, sappia sempre un po' troppo dei fatti degli altri.",
   "Dicono che nella cella di mezzo, alla caserma, qualcuno abbia inciso un nome sul tavolaccio.",
   "Dicono che di notte le rune delle rovine si accendano da sole.",
   "Un pastore giura di aver visto un'ombra enorme passare davanti alla luna.",
