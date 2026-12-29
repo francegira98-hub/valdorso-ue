@@ -5695,6 +5695,55 @@ def fai_materiale_valle():
     scrivi("materiale della valle rifatto ed erba ricalcolata. Se il prato diventa a scacchi (materiale rotto): in "
            "crea_materiale_valle.py ROCCIA_AUTO = False e rilanciare")
 
+FASI_SPENTE = {}
+
+
+def fasi_case_vere():
+    """(29/12 notte) Le fasi in cui ogni casa c'e' davvero, dai pezzi di costruisci_case.py ("ValdorsoCasaVera <casa>"),
+    contando le case che le mura hanno fatto finire alla fase 2: casa -> (da, fino), fino 0 = per sempre. Le case senza
+    pezzi non ci sono."""
+    fasi = {}
+    for a in attori.get_all_level_actors():
+        try:
+            tags = [str(t) for t in a.get_editor_property("tags")]
+        except Exception:  # noqa: BLE001
+            continue
+        case = [t[len("ValdorsoCasaVera "):] for t in tags if t.startswith("ValdorsoCasaVera ")]
+        if not case:
+            continue
+        if SPENTA in tags or MAI in tags or "ValdorsoCasaVecchiaSpenta" in tags:
+            FASI_SPENTE[case[0]] = FASI_SPENTE.get(case[0], 0) + 1
+            continue
+        for t in tags:
+            if t.startswith("ValdorsoFase "):
+                try:
+                    da, fino = [int(v) for v in t[len("ValdorsoFase "):].split("-")]
+                except ValueError:
+                    continue
+                fasi.setdefault(case[0], []).append((da, fino))
+                break
+        else:
+            fasi.setdefault(case[0], []).append((1, 0))
+    return {c: (min(x[0] for x in f), 0 if any(x[1] == 0 for x in f) else max(x[1] for x in f)) for c, f in fasi.items()}
+
+
+def porta_della_casa_vera(porta, vera):
+    """Vero se la porta si vede in almeno una fase in cui la casa c'e' (vera: (da, fino) da fasi_case_vere)."""
+    da, fino = 1, 0
+    for t in porta.get_editor_property("tags"):
+        t = str(t)
+        if t.startswith("ValdorsoFase "):
+            try:
+                da, fino = [int(v) for v in t[len("ValdorsoFase "):].split("-")]
+            except ValueError:
+                pass
+            break
+    vda, vfino = vera
+    fine_porta = fino if fino else 99
+    fine_casa = vfino if vfino else 99
+    return max(da, vda) <= min(fine_porta, fine_casa)
+
+
 def fai_case():
     """(29/12, v0.2.11 voce 1) «Mura: 26»: le case dei coloni (ValdorsoCase.h). Ogni porta "Casa_<...> porta" del
     villaggio (non la Casa_Milizia) diventa la porta di una casa che si compra o si affitta: Casa = il nome della casa,
@@ -5717,7 +5766,8 @@ def fai_case():
     if classe is None:
         avviso("manca ValdorsoPorta: compila il C++ e riapri Unreal")
         return
-    fatte, senza_pianta, prezzi = 0, [], []
+    fatte, senza_pianta, prezzi, orfane = 0, [], [], []
+    vere = fasi_case_vere()
     for a in attori.get_all_level_actors():
         if not a or not isinstance(a, classe):
             continue
@@ -5728,6 +5778,14 @@ def fai_case():
         punti = pianta.get(casa)
         if not punti:
             senza_pianta.append(etichetta)
+            continue
+        # (29/12 notte, Fra) la porta di una fase in cui la casa non c'e' piu' (le mura l'hanno tolta) non si vende
+        if casa in vere and not porta_della_casa_vera(a, vere[casa]):
+            try:
+                a.set_editor_property("casa", "")
+            except Exception:  # noqa: BLE001
+                pass
+            orfane.append(etichetta)
             continue
         n = len(punti)
         area = abs(sum(punti[i][0] * punti[(i + 1) % n][1] - punti[(i + 1) % n][0] * punti[i][1] for i in range(n))) / 2.0 / 1e4
@@ -5759,6 +5817,211 @@ def fai_case():
     scrivi("case dei coloni: %d porte (prezzi da %s a %s Lucio)" % (fatte, min(prezzi) if prezzi else "-", max(prezzi) if prezzi else "-"))
     if senza_pianta:
         avviso("senza pianta (non vendute): %s" % ", ".join(senza_pianta))
+    if orfane:
+        scrivi("porte di una fase senza la loro casa (non si vendono): %s" % ", ".join(orfane))
+
+CASE_CARTELLA = "V:/Texture/valdorso/case"
+CASE_DEST = "/Game/Valle/Case"
+CASE_DENTRO_TAG = "ValdorsoCasaDentro"
+CASE_DENTRO_LIVELLO = "Valle/CaseDentro"
+
+
+def fai_dentro():
+    """(29/12, v0.2.11 voce 2) «Mura: 27»: dentro le case dei coloni (dopo «Mura: 26»). In ogni casa un pavimento di
+    assi (SM_Casa_Pavimento, 10 x 10 m stirato alla pianta, 20 cm dentro i muri, alla quota della soglia) e i posti dei
+    mobili (AValdorsoPostoArredo, ValdorsoArredi.h): letto e baule dalla parte opposta alla porta, contro il muro di
+    fondo; il camino sul muro di fondo dall'altra parte; tavolo e panca nel mezzo; lo scaffale sul muro di fianco; la
+    dispensa nell'angolo davanti. Prendono la fase della porta (le case dell'anello compaiono con la fase 2). Si puo'
+    rilanciare: toglie quello che aveva messo e lo rimette."""
+    global CARTELLA, PEZZI
+    import json as _json
+    mondo = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    classe_porta = getattr(unreal, "ValdorsoPorta", None)
+    classe_posto = getattr(unreal, "ValdorsoPostoArredo", None)
+    classe_pavimento = getattr(unreal, "ValdorsoPavimentoCasa", None)
+    if classe_porta is None or classe_posto is None or classe_pavimento is None:
+        avviso("manca ValdorsoPostoArredo: compila il C++ e riapri Unreal")
+        return
+    try:
+        with open("V:/Texture/valdorso/villaggio/Pianta_3000.json", "r", encoding="utf-8") as g:
+            pianta = {x["nome"]: x["punti"] for x in _json.load(g) if x.get("nome") and x.get("punti")}
+        with open("V:/Texture/valdorso/villaggio/Villaggio_3000.json", "r", encoding="utf-8") as g:
+            porte_json = {c["nome"]: c["pos"] for c in _json.load(g)["cose"] if c.get("tipo") == "porta" and c.get("nome")}
+    except Exception as e:  # noqa: BLE001
+        avviso("non riesco a leggere la pianta o il villaggio: %s" % e)
+        return
+    # il pavimento
+    materiali_interni()
+    mat = materiali()
+    vecchia_cartella, vecchi_pezzi = CARTELLA, PEZZI
+    CARTELLA, PEZZI = CASE_CARTELLA, CASE_DEST
+    try:
+        pezzi = importa(["SM_Casa_Pavimento"], mat)
+    finally:
+        CARTELLA, PEZZI = vecchia_cartella, vecchi_pezzi
+    pavimento = pezzi.get("SM_Casa_Pavimento")
+    if pavimento is None:
+        avviso("manca SM_Casa_Pavimento: niente pavimenti (i posti si mettono lo stesso)")
+    # via quello di prima
+    tolti = 0
+    for a in list(attori.get_all_level_actors()):
+        try:
+            if a and a.actor_has_tag(unreal.Name(CASE_DENTRO_TAG)):
+                attori.destroy_actor(a)
+                tolti += 1
+        except Exception:  # noqa: BLE001
+            pass
+    if tolti:
+        scrivi("dentro le case: tolte %d cose messe prima" % tolti)
+    # una porta per casa: quella senza "(fase N)" se c'e'; le fasi di tutte le sue porte (29/12 sera, Fra: con una porta
+    # per la fase 2 e una per la fase 3, il dentro deve esserci in tutte e due)
+    porte = {}
+    fasi_casa = {}
+    vere = fasi_case_vere()
+    orfane = []
+    for a in attori.get_all_level_actors():
+        if not a or not isinstance(a, classe_porta):
+            continue
+        try:
+            casa = str(a.get_editor_property("casa"))
+        except Exception:  # noqa: BLE001
+            avviso("le porte non hanno Casa: compila il C++, riapri Unreal e lancia prima «Mura: 26»")
+            return
+        if not casa:
+            continue
+        if casa in vere and not porta_della_casa_vera(a, vere[casa]):
+            a.set_editor_property("casa", "")
+            orfane.append(a.get_actor_label())
+            continue
+        principale = "(fase" not in a.get_actor_label()
+        if casa not in porte or principale:
+            porte[casa] = a
+        for t in a.get_editor_property("tags"):
+            t = str(t)
+            if t.startswith("ValdorsoFase "):
+                try:
+                    da, fino = [int(v) for v in t[len("ValdorsoFase "):].split("-")]
+                    fasi_casa.setdefault(casa, []).append((da, fino))
+                except ValueError:
+                    pass
+    if not porte:
+        avviso("nessuna porta con la Casa: lancia prima «Mura: 26»")
+        return
+
+    def mia(a, nome, casa, fasi):
+        a.set_actor_label(nome)
+        a.set_folder_path("%s/%s" % (CASE_DENTRO_LIVELLO, casa))
+        a.set_editor_property("tags", [unreal.Name(CASE_DENTRO_TAG)] + [unreal.Name(t) for t in fasi])
+        return a
+
+    case_fatte, posti_messi, terra_sopra, saltate = 0, 0, [], []
+    for casa, porta in sorted(porte.items()):
+        punti = pianta.get(casa)
+        etichetta = porta.get_actor_label()
+        pj = porte_json.get(etichetta)
+        if not punti or not pj or len(punti) < 3:
+            saltate.append(casa)
+            continue
+        dw = porta.get_actor_location()
+        # dal villaggio.json al mondo: stessi assi, spostati (la porta e' lo stesso punto nei due)
+        ox, oy = dw.x - pj[0], dw.y - pj[1]
+        n = len(punti)
+        cx = sum(p[0] for p in punti) / n
+        cy = sum(p[1] for p in punti) / n
+        # il muro della porta: il lato della pianta piu' vicino alla porta
+        migliore = None
+        for i in range(n):
+            ax, ay = punti[i]
+            bx, by = punti[(i + 1) % n]
+            lx, ly = bx - ax, by - ay
+            l2 = lx * lx + ly * ly
+            if l2 < 1.0:
+                continue
+            t = max(0.0, min(1.0, ((pj[0] - ax) * lx + (pj[1] - ay) * ly) / l2))
+            d = math.hypot(ax + lx * t - pj[0], ay + ly * t - pj[1])
+            if migliore is None or d < migliore[0]:
+                migliore = (d, ax, ay, bx, by)
+        _, ax, ay, bx, by = migliore
+        largo = math.hypot(bx - ax, by - ay)
+        ex, ey = (bx - ax) / largo, (by - ay) / largo
+        nx, ny = -ey, ex
+        if (cx - ax) * nx + (cy - ay) * ny < 0:
+            nx, ny = -nx, -ny
+        fondo = max((p[0] - ax) * nx + (p[1] - ay) * ny for p in punti)
+        mx, my = (ax + bx) / 2.0, (ay + by) / 2.0
+        porta_u = (pj[0] - mx) * ex + (pj[1] - my) * ey
+        W, D = largo - 40.0, fondo - 40.0          # 20 cm dentro i muri
+        z = dw.z
+        # la fase del dentro: dalla prima fase di una sua porta all'ultima (0 = per sempre)
+        # (29/12 notte, Fra) le fasi della casa vera (i suoi muri), se no quelle delle sue porte
+        if casa in vere:
+            fasi = ["ValdorsoFase %d-%d" % vere[casa]]
+            da_dove = "muri"
+        else:
+            # (29/12 notte) senza muri trovati: la fase della porta principale sola (come la prima volta, che andava)
+            fasi = [str(t) for t in porta.get_editor_property("tags") if str(t).startswith("ValdorsoFase ")]
+            da_dove = "porta"
+        scrivi("  %s: %s (da %s; porte %s)" % (casa, fasi[0] if fasi else "sempre", da_dove,
+                                              ", ".join("%d-%d" % x for x in fasi_casa.get(casa, [])) or "-"))
+
+        def al(u, v):
+            # u lungo il muro della porta (dal suo mezzo), v verso il fondo (dal muro della porta, 20 cm dentro)
+            return unreal.Vector(ox + mx + ex * u + nx * (v + 20.0), oy + my + ey * u + ny * (v + 20.0), z)
+
+        def yaw_di(fu, fv):
+            return math.degrees(math.atan2(ey * fu + ny * fv, ex * fu + nx * fv))
+
+        yaw_muro = math.degrees(math.atan2(ey, ex))
+        if pavimento is not None:
+            # (29/12 sera) un AValdorsoPavimentoCasa: in gioco toglie l'erba del prato sotto le assi
+            p = attori.spawn_actor_from_class(classe_pavimento, al(0.0, D / 2.0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_muro))
+            if p:
+                p.get_component_by_class(unreal.StaticMeshComponent).set_static_mesh(pavimento)
+                p.set_editor_property("casa", casa)
+                p.set_actor_scale3d(unreal.Vector(W / 1000.0, D / 1000.0, 1.0))
+                mia(p, "%s pavimento" % casa, casa, fasi)
+        # i posti: letto e baule dalla parte opposta alla porta
+        lato = -1.0 if porta_u > 0 else 1.0
+        posti = [
+            ("Letto", lato * (W / 2 - 70.0), D - 115.0, (0.0, -1.0), (110.0, 210.0, 110.0)),
+            ("Baule", lato * (W / 2 - 70.0), D - 270.0, (0.0, -1.0), (100.0, 60.0, 70.0)),
+            ("Camino", -lato * (W / 2 - 130.0), D - 35.0, (0.0, -1.0), (170.0, 70.0, 200.0)),
+            ("Tavolo", -lato * W * 0.10, D * 0.46, (0.0, -1.0), (170.0, 90.0, 80.0)),
+            ("Panca", -lato * W * 0.10, D * 0.46 - 95.0, (0.0, 1.0), (150.0, 45.0, 50.0)),
+            ("Scaffale", -lato * (W / 2 - 30.0), D * 0.28, (lato, 0.0), (130.0, 45.0, 200.0)),
+            ("Dispensa", lato * (W / 2 - 50.0), 60.0, (0.0, 1.0), (90.0, 70.0, 110.0)),
+        ]
+        for ruolo, u, v, (fu, fv), spazio in posti:
+            if abs(u) > W / 2 or v < 0 or v > D:
+                continue
+            a = attori.spawn_actor_from_class(classe_posto, al(u, v), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw_di(fu, fv)))
+            if not a:
+                continue
+            a.set_editor_property("casa", casa)
+            a.set_editor_property("ruolo", unreal.Name(ruolo))
+            a.set_editor_property("spazio", unreal.Vector(*spazio))
+            mia(a, "%s posto %s" % (casa, ruolo), casa, fasi)
+            posti_messi += 1
+        # il prato dentro casa non deve stare sopra il pavimento
+        piu_alto = None
+        for u, v in ((0.0, D / 2), (-W / 2 + 50, 50.0), (W / 2 - 50, 50.0), (-W / 2 + 50, D - 50), (W / 2 - 50, D - 50)):
+            q = al(u, v)
+            t = terreno(mondo, q.x, q.y, z)
+            if t is not None and (piu_alto is None or t > piu_alto):
+                piu_alto = t
+        if piu_alto is not None and piu_alto > z + 3.0:
+            terra_sopra.append("%s (+%.0f cm)" % (casa, piu_alto - z))
+        case_fatte += 1
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, False)
+    scrivi("dentro le case: %d case, %d posti dei mobili" % (case_fatte, posti_messi))
+    if terra_sopra:
+        avviso("in queste case il prato sale sopra il pavimento (si vede dentro): %s" % ", ".join(terra_sopra))
+    if saltate:
+        avviso("senza pianta o senza porta nel villaggio (saltate): %s" % ", ".join(saltate))
+    if orfane:
+        scrivi("porte di una fase senza la loro casa (tolte dalla vendita): %s" % ", ".join(orfane))
+    if FASI_SPENTE:
+        scrivi("pezzi di case spenti (non contati): %s" % ", ".join("%s %d" % kv for kv in sorted(FASI_SPENTE.items())))
 
 
 try:
@@ -5825,6 +6088,8 @@ try:
         fai_materiale_valle()
     elif MODO == "case":
         fai_case()
+    elif MODO == "dentro":
+        fai_dentro()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

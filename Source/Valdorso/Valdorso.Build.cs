@@ -31,6 +31,9 @@ public class Valdorso : ModuleRules
         // Archivista degli account (v0.1.2): file JSON e OpenSSL per le impronte delle password.
         PrivateDependencyModuleNames.AddRange(new string[] { "Json", "JsonUtilities", "NetCore", "ApplicationCore" });
 
+        // (29/12, v0.2.11 voce 2) i pavimenti delle case tolgono l'erba del paesaggio sotto di se' (ALandscapeProxy::AddExclusionBox).
+        PrivateDependencyModuleNames.Add("Landscape");
+
         // (28/10) I capelli dei MetaHuman (GroomComponent), per il ritratto del Registro.
         PrivateDependencyModuleNames.Add("HairStrandsCore");
 
