@@ -17,10 +17,12 @@
 #include "ValdorsoOggetti.h"
 #include "ValdorsoRegistro.h"
 #include "ValdorsoTessera.h"
+#include "ValdorsoMilizia.h"
 #include "ValdorsoZainoDati.h"
 #include "ValdorsoArti.h"
 #include "ValdorsoLoggia.h"
 #include "ValdorsoPosta.h"
+#include "ValdorsoControlli.h"
 #include "ValdorsoBotteghe.h"
 #include "ValdorsoQualita.h"
 #include "JsonObjectConverter.h"
@@ -844,6 +846,37 @@ bool FValdorsoTestBottegaMaestro::RunTest(const FString& Parameters)
 	TestFalse(TEXT("e scade"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 150.0, Chi, ArteProposta));
 	ValdorsoLoggia::TogliProposta(TEXT("Elsa"));
 	TestFalse(TEXT("tolta"), ValdorsoLoggia::PropostaPer(TEXT("Elsa"), 50.0, Chi, ArteProposta));
+	return true;
+}
+
+// (29/12, v0.2.10 voce 6) La tessera controllata: la notte, i timbri delle guardie (ValdorsoControlli.h)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValdorsoTestControlli, "Valdorso.Tessera.Controlli", ValdorsoTestZaino::Bandiere)
+bool FValdorsoTestControlli::RunTest(const FString& Parameters)
+{
+	namespace C = ValdorsoControlli;
+	TestTrue(TEXT("alle 23 e' notte"), C::Notte(23.f));
+	TestTrue(TEXT("alle 3 e' notte"), C::Notte(3.f));
+	TestFalse(TEXT("alle 12 no"), C::Notte(12.f));
+	TestFalse(TEXT("alle 6 e' gia' mattina"), C::Notte(6.f));
+	TestEqual(TEXT("il giorno della valle"), C::GiornoValle(ValdorsoMilizia::SecondiPerGiorno * 5 + 10), static_cast<int64>(5));
+	FValdorsoTessera Tessera = ValdorsoTessera::Nuova(TEXT("prova"));
+	TestFalse(TEXT("all'inizio nessun timbro di guardia"), C::GiaTimbrata(Tessera, 5, false));
+	C::AggiungiTimbro(Tessera, C::Timbro(TEXT("Tebaldo"), 5, false));
+	TestTrue(TEXT("timbrata di giorno"), C::GiaTimbrata(Tessera, 5, false));
+	TestFalse(TEXT("ma non di notte"), C::GiaTimbrata(Tessera, 5, true));
+	TestFalse(TEXT("ne' il giorno dopo"), C::GiaTimbrata(Tessera, 6, false));
+	TestFalse(TEXT("il giorno 15 non e' il 5"), C::GiaTimbrata(Tessera, 15, false));
+	C::AggiungiTimbro(Tessera, C::Timbro(TEXT("Fulvio"), 5, true));
+	TestTrue(TEXT("timbrata di notte"), C::GiaTimbrata(Tessera, 5, true));
+	for (int32 i = 0; i < 30; ++i)
+	{
+		C::AggiungiTimbro(Tessera, C::Timbro(TEXT("Tebaldo"), 100 + i, false));
+	}
+	TestEqual(TEXT("mai piu' dei timbri massimi"), Tessera.Timbri.Num(), ValdorsoTessera::MassimoTimbri);
+	TestEqual(TEXT("il primo (la capitana) resta"), Tessera.Timbri[0], FString(TEXT("Visto al passo: L. Serra, capitana")));
+	TestTrue(TEXT("l'ultimo e' il piu' nuovo"), C::GiaTimbrata(Tessera, 129, false));
+	TestEqual(TEXT("le guardie della Corona"), C::NomeGuardia(TEXT("GuardiaCorrado")), FString(TEXT("Tebaldo")));
+	TestTrue(TEXT("Gemma non e' una guardia"), C::NomeGuardia(TEXT("Ostessa")).IsEmpty());
 	return true;
 }
 

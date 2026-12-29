@@ -13,6 +13,7 @@
 #include "ValdorsoSerata.h"
 #include "ValdorsoDuelli.h"
 #include "ValdorsoPosta.h"
+#include "ValdorsoControlli.h"
 #include "ValdorsoContratto.h"
 #include "ValdorsoBattito.h"
 #include "ValdorsoStatoColono.h"
@@ -657,6 +658,11 @@ void AValdorsoPNG::Scegli(APlayerController* Chi, int32 Passo, int32 Scelta)
 	}
 	// (17/11, v0.2.7) la milizia: arruolarsi da Livia, le chiavi del grado, lasciare (ValdorsoMilizia.h)
 	// (18/11) "Fammi leggere il contratto": il dialogo si chiude e al giocatore si apre la pergamena da firmare
+	// (29/12, v0.2.10 voce 6) "(Mostra la tessera.)" alle guardie della Corona: il timbro (ValdorsoControlli.h)
+	if (ValdorsoControlli::EventoDialogo(Evento, Chi, this, Prossimo))
+	{
+		Evento = NAME_None;
+	}
 	UValdorsoZainoComponent* Contratto = nullptr;
 	if (ValdorsoMilizia::EventoDialogo(Evento, Chi, this, Prossimo))
 	{

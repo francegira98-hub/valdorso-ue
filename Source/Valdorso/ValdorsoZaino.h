@@ -115,6 +115,16 @@ public:
 	/** (19/11) Server: il nome e cognome scritti sulla tessera (per le firme sui registri). */
 	FString NomeSullaTessera();
 
+	/** (29/12, v0.2.10 voce 6) Server: la tessera vera (i timbri), e un timbro nuovo, che resta nel file del personaggio
+	 *  (ValdorsoControlli.h). */
+	const FValdorsoTessera& TesseraVera();
+	void Timbra(const FString& Timbro);
+	/** (29/12) Server: le guardie di notte (ValdorsoControlli::Giro): il giorno della valle in cui l'hanno chiamato
+	 *  (-1: no), dove, e se se n'e' andato senza tessera ed e' gia' stato annotato. */
+	int64 NotteRichiamato = -1;
+	FVector NotteDove = FVector::ZeroVector;
+	bool bNotteAnnotato = false;
+
 	/** (19/11) Server: fa leggere un foglio (il registro della ronda con le firme): la stessa pergamena del contratto,
 	 *  senza firma. Non offre niente: una firma mandata per questo foglio viene rifiutata. */
 	void MostraFoglio(FValdorsoContrattoVista Vista);
@@ -305,6 +315,8 @@ private:
 	FTimerHandle PostaTimer;
 	/** Server: (17/12) quando guardare di nuovo se e' arrivata una lettera, e quante sigillate c'erano (-1: ancora mai). */
 	double ProssimaPosta = 0.0;
+	/** Server: (29/12) quando guardare di nuovo se una guardia lo chiama, di notte. */
+	double ProssimaNotte = 0.0;
 	int32 PostaSigillate = -1;
 	/** Server: (28/12 notte) quanti fogli da firmare e quanti soldi in cassa c'erano l'ultima volta. */
 	int32 PostaFogli = -1;

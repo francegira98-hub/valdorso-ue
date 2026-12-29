@@ -282,7 +282,7 @@ namespace
 			})
 			.Scelta(TEXT("Voglio passare il sigillo."), TEXT("passare"))
 			.Scelta(TEXT("Cos'è quel velo di luce?"), TEXT("sigillo"))
-			.Scelta(TEXT("Chi comanda qui?"), TEXT("comanda"))
+			.Scelta(TEXT("(Mostra la tessera.)"), TEXT("tessera_si"), TEXT("MostraTessera"))
 			.Scelta(TEXT("Niente. Me ne vado."), TEXT("congedo"));
 
 		D.Nodo(TEXT("ritorno"), {
@@ -290,7 +290,7 @@ namespace
 			TEXT("Il passo è chiuso come ieri. Come sarà domani."),
 			})
 			.Scelta(TEXT("Voglio passare il sigillo."), TEXT("passare"))
-			.Scelta(TEXT("Cos'è quel velo di luce?"), TEXT("sigillo"))
+			.Scelta(TEXT("(Mostra la tessera.)"), TEXT("tessera_si"), TEXT("MostraTessera"))
 			.Scelta(TEXT("Chi comanda qui?"), TEXT("comanda"))
 			.Scelta(TEXT("Niente. Me ne vado."), TEXT("congedo"));
 
@@ -298,9 +298,40 @@ namespace
 			TEXT("Altro?"),
 			})
 			.Scelta(TEXT("Voglio passare il sigillo."), TEXT("passare"))
-			.Scelta(TEXT("Cos'è quel velo di luce?"), TEXT("sigillo"))
+			.Scelta(TEXT("(Mostra la tessera.)"), TEXT("tessera_si"), TEXT("MostraTessera"))
 			.Scelta(TEXT("Chi comanda qui?"), TEXT("comanda"))
 			.Scelta(TEXT("No. Me ne vado."), TEXT("congedo"));
+
+		// (29/12, v0.2.10 voce 6) la tessera controllata (ValdorsoControlli.h): l'evento MostraTessera sceglie il nodo
+		D.Nodo(TEXT("tessera_si"), {
+			TEXT("(Tebaldo prende la tessera con due dita. Guarda il foglio, guarda te, guarda di nuovo il foglio.)"),
+			TEXT("(Ci batte sopra il timbro del posto di guardia, forte, come se volesse lasciare il segno anche sul tavolo.)"),
+			TEXT("Visto. Vai."),
+			})
+			.Scelta(TEXT("Altro."), TEXT("altro"))
+			.Scelta(TEXT("Buona guardia."), TEXT("congedo"))
+			// (29/12) ci si arriva solo dall'evento MostraTessera: risposte mai visibili, per il controllo dei dialoghi
+			.Scelta(TEXT("(la tessera: gia' vista)"), TEXT("tessera_gia")).SceltaVisibileSe(TEXT("TesseraMai"))
+			.Scelta(TEXT("(la tessera: colpa)"), TEXT("tessera_no")).SceltaVisibileSe(TEXT("TesseraMai"));
+
+		D.Nodo(TEXT("tessera_gia"), {
+			TEXT("L'ho già vista. Non sei cambiato da allora."),
+			})
+			.Scelta(TEXT("Altro."), TEXT("altro"))
+			.Scelta(TEXT("Me ne vado."), TEXT("congedo"))
+			.Scelta(TEXT("(la tessera: non ce l'ha)"), TEXT("tessera_senza")).SceltaVisibileSe(TEXT("TesseraMai"));
+
+		D.Nodo(TEXT("tessera_no"), {
+			TEXT("(Tebaldo non allunga nemmeno la mano.)"),
+			TEXT("Hai una colpa aperta. Niente timbri finché non hai sistemato con la capitana."),
+			})
+			.Scelta(TEXT("Me ne vado."), TEXT("congedo"));
+
+		D.Nodo(TEXT("tessera_senza"), {
+			TEXT("Quale tessera? Le mani sono vuote."),
+			TEXT("Senza tessera non sei nessuno, colono. Torna quando ce l'hai."),
+			})
+			.Scelta(TEXT("Me ne vado."), TEXT("congedo"));
 
 		D.Nodo(TEXT("passare"), {
 			TEXT("No."),
@@ -399,7 +430,7 @@ namespace
 		D.Nodo(TEXT("ritorno"), {
 			TEXT("Ancora qui? Il passo non si è aperto, se è questo che speravi."),
 			})
-			.Scelta(TEXT("Da dove vieni?"), TEXT("chi"))
+			.Scelta(TEXT("(Mostra la tessera.)"), TEXT("tessera_si"), TEXT("MostraTessera"))
 			.Scelta(TEXT("Perché è chiuso?"), TEXT("perche"))
 			.Scelta(TEXT("(Offri una moneta) Per un amico una moneta si trova sempre, no?"), TEXT("moneta"), TEXT("Corruzione"))
 			.SceltaSegna(TEXT("MonetaOfferta")).SceltaNascostaSe(TEXT("MonetaOfferta"))  // (08/11) una volta sola
@@ -410,7 +441,38 @@ namespace
 			})
 			.Scelta(TEXT("Da dove vieni?"), TEXT("chi"))
 			.Scelta(TEXT("Perché è chiuso?"), TEXT("perche"))
+			.Scelta(TEXT("(Mostra la tessera.)"), TEXT("tessera_si"), TEXT("MostraTessera"))
 			.Scelta(TEXT("No. Me ne vado."), TEXT("congedo"));
+
+		// (29/12, v0.2.10 voce 6) la tessera controllata (ValdorsoControlli.h)
+		D.Nodo(TEXT("tessera_si"), {
+			TEXT("(Fulvio la prende con tutte e due le mani, come gli hanno insegnato. Legge ogni riga, muovendo appena le labbra.)"),
+			TEXT("(Poi prende il timbro dalla cintura, ci soffia sopra e lo preme sul foglio.)"),
+			TEXT("In regola. Grazie, colono."),
+			})
+			.Scelta(TEXT("Altro."), TEXT("altro"))
+			.Scelta(TEXT("Buona guardia, Fulvio."), TEXT("congedo"))
+			// (29/12) ci si arriva solo dall'evento MostraTessera: risposte mai visibili, per il controllo dei dialoghi
+			.Scelta(TEXT("(la tessera: gia' vista)"), TEXT("tessera_gia")).SceltaVisibileSe(TEXT("TesseraMai"))
+			.Scelta(TEXT("(la tessera: colpa)"), TEXT("tessera_no")).SceltaVisibileSe(TEXT("TesseraMai"));
+
+		D.Nodo(TEXT("tessera_gia"), {
+			TEXT("Ce l'ha già il nostro timbro, guarda. Due volte nello stesso giorno Tebaldo dice che è sprecare l'inchiostro."),
+			})
+			.Scelta(TEXT("Altro."), TEXT("altro"))
+			.Scelta(TEXT("Va bene."), TEXT("congedo"))
+			.Scelta(TEXT("(la tessera: non ce l'ha)"), TEXT("tessera_senza")).SceltaVisibileSe(TEXT("TesseraMai"));
+
+		D.Nodo(TEXT("tessera_no"), {
+			TEXT("(Fulvio guarda la tessera e poi guarda altrove, a disagio.)"),
+			TEXT("Mi dispiace. Con una colpa aperta non posso timbrarla. Devi passare dalla capitana Livia."),
+			})
+			.Scelta(TEXT("Capito."), TEXT("congedo"));
+
+		D.Nodo(TEXT("tessera_senza"), {
+			TEXT("Non ce l'hai con te? Senza tessera non posso farci niente, colono. Tienila sempre addosso: di notte la chiediamo a tutti."),
+			})
+			.Scelta(TEXT("Va bene."), TEXT("congedo"));
 
 		D.Nodo(TEXT("chi"), {
 			TEXT("Dalla capitale. Mi hanno mandato su a primavera, con Tebaldo e con la capitana Livia."),

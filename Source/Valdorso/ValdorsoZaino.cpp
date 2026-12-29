@@ -10,6 +10,7 @@
 #include "SValdorsoPosta.h"
 #include "ValdorsoPosta.h"
 #include "ValdorsoArchivista.h"
+#include "ValdorsoControlli.h"
 #include "ValdorsoLoggia.h"
 #include "ValdorsoRegistroEventi.h"
 #include "ValdorsoBotteghe.h"
@@ -277,6 +278,15 @@ void UValdorsoZainoComponent::TickComponent(float DeltaTime, ELevelTick TickType
 			ControllaAcqua();
 			// (09/11) le armi in mano anche sul colono nuovo (dopo la rinascita, o appena entrato)
 			ArmiInMano();
+		}
+		// (29/12, v0.2.10 voce 6) di notte le guardie della Corona chiedono la tessera (ValdorsoControlli.h)
+		if (Adesso >= ProssimaNotte)
+		{
+			ProssimaNotte = Adesso + 3.0;
+			if (APawn* CorpoNotte = Controllore->GetPawn())
+			{
+				ValdorsoControlli::Giro(this, CorpoNotte);
+			}
 		}
 		// (17/12, v0.2.10 voce 1) e' arrivata una lettera? Lo si dice al colono (una volta per lettera, e all'entrata)
 		if (Adesso >= ProssimaPosta)
@@ -666,6 +676,27 @@ void UValdorsoZainoComponent::OffriContratto(FValdorsoContrattoVista Vista, AAct
 	ContrattoDa = DaChi;
 	ContrattoFino = Mondo->GetTimeSeconds() + 300.0;
 	ClientContratto(Vista);
+}
+
+const FValdorsoTessera& UValdorsoZainoComponent::TesseraVera()
+{
+	TesseraDiProva();
+	return Tessera.Tessera;
+}
+
+void UValdorsoZainoComponent::Timbra(const FString& Timbro)
+{
+	TesseraDiProva();
+	ValdorsoControlli::AggiungiTimbro(Tessera.Tessera, Timbro);
+	// anche nel personaggio, cosi' resta nel suo file al prossimo salvataggio
+	if (UValdorsoArchivista* Archivista = UValdorsoArchivista::Di(GetWorld()))
+	{
+		if (FValdorsoPersonaggio* Dati = Archivista->PersonaggioPerNome(Tessera.Nome))
+		{
+			ValdorsoControlli::AggiungiTimbro(Dati->Tessera, Timbro);
+		}
+	}
+	Cambiato();
 }
 
 FString UValdorsoZainoComponent::NomeSullaTessera()
