@@ -14,6 +14,10 @@
 // falegname ne riprende quello vecchio a meta' prezzo. Quale versione c'e' in ogni posto sta nel registro delle case
 // (ValdorsoCase.h); il posto la mostra (Versione, replicata: tutti vedono gli stessi mobili). I modelli guardano +Y,
 // i posti +X: il mobile e' girato di -90 gradi dentro il posto.
+// (30/12, voce 4 "Le finestre accese la sera") Il pavimento ha anche la LUCE della casa (una lampada calda, con le
+// ombre perche' esca solo dalle finestre, a 2,2 m): sui PC si accende la sera (dalle OraSera all'OraSpegne, di serie 19 e 1) nelle case che hanno un
+// padrone (la porta lo sa: CasaPadrone), cosi' da fuori le finestre delle case abitate si vedono accese. Le case libere
+// restano buie. Si guarda ogni 3 secondi; il server non la accende (non serve).
 // Piu' avanti (deciso da Fra il 29/12) l'allestimento libero: i mobili messi dove si vuole. I posti restano come
 // "arredamento di partenza" e come punti sicuri (letto, camino) per le altre cose della casa.
 
@@ -25,6 +29,9 @@
 #include "ValdorsoArredi.generated.h"
 
 class UArrowComponent;
+class UPointLightComponent;
+class AValdorsoCielo;
+class AValdorsoPorta;
 class UStaticMesh;
 
 namespace ValdorsoArredi
@@ -61,6 +68,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Arredo")
 	FString Casa;
 
+	/** (30/12) Da che ora a che ora la casa abitata ha la luce accesa (0..24; se OraSpegne < OraSera passa la mezzanotte). */
+	UPROPERTY(EditAnywhere, Category = "Arredo")
+	float OraSera = 19.f;
+
+	UPROPERTY(EditAnywhere, Category = "Arredo")
+	float OraSpegne = 1.f;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Motivo) override;
@@ -69,11 +83,20 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Arredo")
 	TObjectPtr<UStaticMeshComponent> Pavimento;
 
+	/** (30/12) La luce della casa, la sera. */
+	UPROPERTY(VisibleAnywhere, Category = "Arredo")
+	TObjectPtr<UPointLightComponent> Luce;
+
 private:
 	/** Toglie l'erba sotto il pavimento (se la casa si vede: le case di un'altra fase no). */
 	void TogliErba();
 	FTimerHandle TimerErba;
 	bool bErbaTolta = false;
+	/** (30/12) Accende o spegne la luce (ogni 3 secondi, solo sui PC). */
+	void GuardaLuce();
+	FTimerHandle TimerLuce;
+	TWeakObjectPtr<AValdorsoCielo> Cielo;
+	TWeakObjectPtr<AValdorsoPorta> Porta;
 };
 
 UCLASS()

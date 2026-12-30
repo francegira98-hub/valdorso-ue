@@ -4,6 +4,10 @@
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "EngineUtils.h"
+#include "ValdorsoCielo.h"
+#include "ValdorsoInterazione.h"
 #include "Engine/World.h"
 #include "LandscapeProxy.h"
 #include "TimerManager.h"
@@ -77,6 +81,19 @@ AValdorsoPavimentoCasa::AValdorsoPavimentoCasa()
 	Pavimento = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Pavimento"));
 	SetRootComponent(Pavimento);
 	Pavimento->SetCollisionProfileName(TEXT("BlockAll"));
+	// (30/12) la luce della casa: calda, spenta finche' non e' sera in una casa abitata
+	Luce = CreateDefaultSubobject<UPointLightComponent>(TEXT("Luce"));
+	Luce->SetupAttachment(Pavimento);
+	Luce->SetAbsolute(false, false, true);
+	Luce->SetRelativeLocation(FVector(0.f, 0.f, 220.f));
+	Luce->SetIntensityUnits(ELightUnits::Candelas);
+	Luce->SetIntensity(40.f);
+	Luce->SetLightColor(FLinearColor(1.f, 0.62f, 0.32f));
+	Luce->SetAttenuationRadius(650.f);
+	// con le ombre: senza, la luce passerebbe dai muri e illuminerebbe il prato intorno alla casa; con le ombre esce solo
+	// dalle finestre e dalla porta (e le case accese sono solo quelle abitate)
+	Luce->SetCastShadows(true);
+	Luce->SetVisibility(false);
 }
 
 void AValdorsoPavimentoCasa::BeginPlay()
@@ -86,6 +103,7 @@ void AValdorsoPavimentoCasa::BeginPlay()
 	if (UWorld* Mondo = GetWorld(); Mondo && GetNetMode() != NM_DedicatedServer)
 	{
 		Mondo->GetTimerManager().SetTimer(TimerErba, this, &AValdorsoPavimentoCasa::TogliErba, 2.f, false);
+		Mondo->GetTimerManager().SetTimer(TimerLuce, this, &AValdorsoPavimentoCasa::GuardaLuce, 3.f, true, FMath::FRandRange(1.f, 3.f));
 	}
 }
 
@@ -104,6 +122,47 @@ void AValdorsoPavimentoCasa::TogliErba()
 	bErbaTolta = true;
 }
 
+void AValdorsoPavimentoCasa::GuardaLuce()
+{
+	UWorld* Mondo = GetWorld();
+	if (!Mondo || !Luce)
+	{
+		return;
+	}
+	if (!Cielo.IsValid())
+	{
+		for (TActorIterator<AValdorsoCielo> It(Mondo); It; ++It)
+		{
+			Cielo = *It;
+			break;
+		}
+	}
+	if (!Porta.IsValid() && !Casa.IsEmpty())
+	{
+		for (TActorIterator<AValdorsoPorta> It(Mondo); It; ++It)
+		{
+			if (*It && It->Casa == Casa)
+			{
+				Porta = *It;
+				if (!It->IsHidden())
+				{
+					break;
+				}
+			}
+		}
+	}
+	bool bAccesa = false;
+	if (!IsHidden() && Cielo.IsValid() && Porta.IsValid() && !Porta->CasaPadrone.IsEmpty())
+	{
+		const float Ora = Cielo->Ora();
+		bAccesa = OraSpegne < OraSera ? (Ora >= OraSera || Ora < OraSpegne) : (Ora >= OraSera && Ora < OraSpegne);
+	}
+	if (Luce->IsVisible() != bAccesa)
+	{
+		Luce->SetVisibility(bAccesa);
+	}
+}
+
 void AValdorsoPavimentoCasa::EndPlay(const EEndPlayReason::Type Motivo)
 {
 	if (bErbaTolta)
@@ -114,6 +173,7 @@ void AValdorsoPavimentoCasa::EndPlay(const EEndPlayReason::Type Motivo)
 	if (UWorld* Mondo = GetWorld())
 	{
 		Mondo->GetTimerManager().ClearTimer(TimerErba);
+		Mondo->GetTimerManager().ClearTimer(TimerLuce);
 	}
 	Super::EndPlay(Motivo);
 }
