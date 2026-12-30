@@ -4,10 +4,12 @@
 #include "ValdorsoZaino.h"
 #include "ValdorsoCase.h"
 #include "ValdorsoArredi.h"
+#include "ValdorsoZainoDati.h"
 #include "SValdorsoCasa.h"
 #include "ValdorsoInterazione.h"
 #include "ValdorsoMonete.h"
 #include "ValdorsoPericoli.h"
+#include "ValdorsoPlayerController.h"
 #include "ValdorsoPosta.h"
 #include "ValdorsoRegistroEventi.h"
 #include "Engine/World.h"
@@ -74,7 +76,7 @@ void UValdorsoZainoComponent::ServerCasa_Implementation(uint8 Azione, const FStr
 	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
 	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
 	UWorld* Mondo = GetWorld();
-	if (!Corpo || !Mondo || Azione > 6 || Casa.Len() > 80 || Nome.Len() > 80 || TroppeRichieste())
+	if (!Corpo || !Mondo || Azione > 7 || Casa.Len() > 80 || Nome.Len() > 80 || TroppeRichieste())
 	{
 		return;
 	}
@@ -188,6 +190,29 @@ void UValdorsoZainoComponent::ServerCasa_Implementation(uint8 Azione, const FStr
 				Avvisa(FText::Format(LOCTEXT("OspiteAggiunto", "{0} adesso apre la porta di casa tua."), FText::FromString(Vero)), 3.f);
 			}
 		}
+		else if (Azione == 7)
+		{
+			// (30/12, voce 5) riparare i danni del fuoco
+			const int32 Costo = ValdorsoCase::CostoRiparazione(*Mia);
+			if (Costo <= 0 || Mia->Fuoco > 0)
+			{
+				Avvisa(Mia->Fuoco > 0 ? LOCTEXT("RiparaFuoco", "Prima bisogna spegnere il fuoco!") : LOCTEXT("RiparaNiente", "La casa non ha danni."), 3.f);
+			}
+			else if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, Costo, 0))
+			{
+				Avvisa(FText::Format(LOCTEXT("RiparaCosta", "Muratori e carpentieri vogliono {0}: non ti bastano."), FText::FromString(ValdorsoMonete::Testo(Costo, 0))), 4.f);
+			}
+			else
+			{
+				ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, Costo, 0);
+				ValdorsoCase::Ripara(*Mia);
+				Cambiato();
+				ValdorsoCase::Salva(Mondo);
+				ValdorsoCase::AggiornaPorte(Mondo, LaMia);
+				ValdorsoRegistroEventi::Annota(TEXT("CasaRiparata"), Corpo, nullptr, Corpo->GetActorLocation(), FString::Printf(TEXT("%s: %s, %d Lucio"), *Io, *LaMia, Costo));
+				Avvisa(LOCTEXT("Riparata", "Muratori e carpentieri rifanno travi e intonaco: la casa e' come nuova."), 4.f);
+			}
+		}
 		else if (Azione == 6)
 		{
 			// (30/12, voce 3) un mobile dal falegname: Nome = il ruolo del posto, Numero = la versione (0 = toglierlo).
@@ -271,6 +296,80 @@ void UValdorsoZainoComponent::ServerCasa_Implementation(uint8 Azione, const FStr
 	}
 }
 
+void UValdorsoZainoComponent::ToccaCamino(AValdorsoPostoArredo* Posto)
+{
+	UWorld* Mondo = GetWorld();
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	if (!Mondo || !Posto || !Corpo || FVector::Dist(Corpo->GetActorLocation(), Posto->GetActorLocation()) > 350.f)
+	{
+		return;
+	}
+	TesseraDiProva();
+	FValdorsoCaseRegistro& Registro = ValdorsoCase::Registro(Mondo);
+	FValdorsoCasa* C = ValdorsoCase::DiCasa(Registro, Posto->Casa);
+	if (!C || !ValdorsoCase::PuoEntrare(Registro, Posto->Casa, Tessera.Nome))
+	{
+		Avvisa(LOCTEXT("CaminoNonTuo", "Non e' il tuo camino."), 2.5f);
+		return;
+	}
+	const bool bAccendi = !C->bCaminoAcceso;
+	const FText Perche = bAccendi ? ValdorsoCase::PercheNoCamino(*C) : FText::GetEmpty();
+	if (!Perche.IsEmpty())
+	{
+		Avvisa(Perche, 3.f);
+		return;
+	}
+	ValdorsoCase::Camino(*C, bAccendi, FDateTime::UtcNow().ToUnixTimestamp());
+	ValdorsoCase::Salva(Mondo);
+	ValdorsoCase::AggiornaPorte(Mondo, Posto->Casa);
+	Avvisa(bAccendi ? LOCTEXT("CaminoAcceso", "Il fuoco prende: la stanza si scalda. Non lasciarlo acceso quando esci.")
+		: LOCTEXT("CaminoSpento", "Copri le braci di cenere: il fuoco si spegne."), 3.f);
+}
+
+void UValdorsoZainoComponent::GettaAcqua(AValdorsoPorta* Porta)
+{
+	UWorld* Mondo = GetWorld();
+	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
+	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
+	if (!Mondo || !Porta || Porta->Casa.IsEmpty() || !Corpo || FVector::Dist(Corpo->GetActorLocation(), Porta->GetActorLocation()) > 400.f)
+	{
+		return;
+	}
+	FValdorsoCaseRegistro& Registro = ValdorsoCase::Registro(Mondo);
+	FValdorsoCasa* C = ValdorsoCase::DiCasa(Registro, Porta->Casa);
+	if (!C || C->Fuoco <= 0)
+	{
+		return;
+	}
+	// un secchio pieno qualsiasi (pura, chiara o torbida: per il fuoco va bene tutto)
+	static const TCHAR* const Pieni[] = { TEXT("Secchio_Acqua_Torbida"), TEXT("Secchio_Acqua_Chiara"), TEXT("Secchio_Acqua_Pura") };
+	FName Usato;
+	for (const TCHAR* Id : Pieni)
+	{
+		if (ValdorsoZaino::Conta(Zaino, FName(Id)) > 0)
+		{
+			Usato = FName(Id);
+			break;
+		}
+	}
+	if (Usato.IsNone() || !ValdorsoZaino::TogliOggetto(Zaino, Usato, 1))
+	{
+		Avvisa(LOCTEXT("SenzaSecchio", "Ci vuole un secchio pieno d'acqua: si riempie nel fiume, nel lago o alla cascata."), 3.f);
+		return;
+	}
+	ValdorsoZaino::Aggiungi(Zaino, FName(TEXT("Secchio")), 1);
+	Cambiato();
+	TesseraDiProva();
+	const bool bSpento = ValdorsoCase::Getta(*C);
+	ValdorsoCase::Salva(Mondo);
+	ValdorsoCase::AggiornaPorte(Mondo, Porta->Casa);
+	ValdorsoRegistroEventi::Annota(bSpento ? TEXT("IncendioSpento") : TEXT("Acqua"), Corpo, Porta, Porta->GetActorLocation(),
+		FString::Printf(TEXT("%s getta l'acqua su %s (fuoco %d)"), *Tessera.Nome, *Porta->Casa, C->Fuoco));
+	Avvisa(bSpento ? LOCTEXT("Spento", "L'ultima fiamma sfrigola e muore. Il fuoco e' spento!")
+		: FText::Format(LOCTEXT("AncoraFuoco", "Il fuoco si abbassa, ma brucia ancora ({0} su 100): un altro secchio!"), FText::AsNumber(C->Fuoco)), 3.f);
+}
+
 void UValdorsoZainoComponent::GiroCase()
 {
 	UWorld* Mondo = GetWorld();
@@ -307,6 +406,58 @@ void UValdorsoZainoComponent::GiroCase()
 		}
 		ValdorsoCase::Salva(Mondo);
 		ValdorsoPosta::Salva(Mondo);
+	}
+	// (30/12, voce 5) il giro del fuoco, una volta al minuto per tutto il mondo
+	static TWeakObjectPtr<UWorld> FuocoMondo;
+	static double FuocoProssimo = 0.0;
+	const double Tempo = Mondo->GetTimeSeconds();
+	if (FuocoMondo.Get() != Mondo || Tempo >= FuocoProssimo || Tempo + ValdorsoCase::SecondiGiroFuoco < FuocoProssimo)
+	{
+		FuocoMondo = Mondo;
+		FuocoProssimo = Tempo + ValdorsoCase::SecondiGiroFuoco;
+		TArray<FValdorsoCasaIncendio> Incendi;
+		auto Dentro = [Mondo](const FValdorsoCasa& C)
+		{
+			const AValdorsoPorta* Porta = ValdorsoCase::PortaDi(Mondo, C.Casa);
+			if (!Porta)
+			{
+				return false;
+			}
+			for (FConstPlayerControllerIterator It = Mondo->GetPlayerControllerIterator(); It; ++It)
+			{
+				APlayerController* Pc = It->Get();
+				UValdorsoZainoComponent* Altro = UValdorsoZainoComponent::Di(Pc);
+				const APawn* Suo = Pc ? Pc->GetPawn() : nullptr;
+				if (Altro && Suo && FVector::Dist(Suo->GetActorLocation(), Porta->GetActorLocation()) <= ValdorsoCase::RaggioDentro
+					&& ValdorsoCase::PuoEntrare(ValdorsoCase::Registro(Mondo), C.Casa, Altro->NomeSullaTessera()))
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		auto Caso = []() { return FMath::FRand(); };
+		if (ValdorsoCase::GiroFuoco(Registro, Ora, Dentro, Caso, Incendi))
+		{
+			ValdorsoCase::Salva(Mondo);
+			ValdorsoCase::AggiornaTutteLePorte(Mondo);
+		}
+		for (const FValdorsoCasaIncendio& I : Incendi)
+		{
+			ValdorsoRegistroEventi::Annota(I.bBruciata ? TEXT("CasaBruciata") : TEXT("Incendio"), GetOwner(), nullptr, FVector::ZeroVector,
+				FString::Printf(TEXT("%s di %s"), *I.Casa, *I.Padrone));
+			const FText Testo = I.bBruciata
+				? FText::Format(LOCTEXT("Bruciata", "La casa di {0} e' bruciata. I muri reggono, ma dentro e' tutto annerito."), FText::FromString(I.Padrone))
+				: FText::Format(LOCTEXT("Fuoco", "Al fuoco! Brucia la casa di {0}, {1}: portate secchi d'acqua!"), FText::FromString(I.Padrone),
+					FText::FromString(ValdorsoCase::NomeBello(I.Casa)));
+			for (FConstPlayerControllerIterator It = Mondo->GetPlayerControllerIterator(); It; ++It)
+			{
+				if (AValdorsoPlayerController* Pc = Cast<AValdorsoPlayerController>(It->Get()))
+				{
+					Pc->ClientAvviso(Testo, 8.f, 0.f);
+				}
+			}
+		}
 	}
 	// una volta per partita: com'e' la sua casa (tasse da pagare, affitto che finisce)
 	if (!bCasaAvvisata && !Tessera.Nome.IsEmpty())

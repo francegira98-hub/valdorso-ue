@@ -42,6 +42,7 @@ class SValdorsoLibroArti;
 class SValdorsoPosta;
 class SValdorsoCasa;
 class AValdorsoPorta;
+class AValdorsoPostoArredo;
 struct FValdorsoRegistro;
 
 UCLASS(ClassGroup = (Valdorso))
@@ -242,12 +243,18 @@ public:
 	/** (29/12) Server: la pergamena della propria casa (/casa). */
 	void ApriCasa();
 
+	/** (30/12, voce 5) Server: accende o spegne il camino di quel posto (padrone o ospite), e getta un secchio d'acqua
+	 *  sull'incendio della casa di quella porta (chiunque, con un secchio pieno). */
+	void ToccaCamino(AValdorsoPostoArredo* Posto);
+	void GettaAcqua(AValdorsoPorta* Porta);
+
 	/** (29/12) La casa su questo PC: bApri la apre, se no la rifa' solo se e' aperta. */
 	UFUNCTION(Client, Reliable)
 	void ClientCasa(const FValdorsoCasaVista& Vista, bool bApri);
 
 	/** (29/12) La casa: 0 compra Casa, 1 la affitta per Numero settimane, 2 paga Numero settimane della propria, 3
-	 *  aggiunge l'ospite Nome, 4 lo toglie, 5 lascia la casa. Il server controlla tutto (vicino alla porta per prenderla,
+	 *  aggiunge l'ospite Nome, 4 lo toglie, 5 lascia la casa. (30/12) 6 un mobile (Nome = ruolo, Numero = versione,
+	 *  0 = via), 7 ripara i danni del fuoco. Il server controlla tutto (vicino alla porta per prenderla,
 	 *  le monete, le regole di ValdorsoCase.h). */
 	UFUNCTION(Server, Reliable)
 	void ServerCasa(uint8 Azione, const FString& Casa, const FString& Nome, int32 Numero);

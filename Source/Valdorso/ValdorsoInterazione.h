@@ -131,6 +131,13 @@ public:
 	UPROPERTY(Replicated, VisibleAnywhere, Category = "Casa")
 	TArray<FString> CasaOspiti;
 
+	/** (30/12, voce 5) L'incendio (0..100) e i danni (0..100) della casa: da fuori, con un secchio d'acqua, E lo spegne. */
+	UPROPERTY(Replicated, VisibleAnywhere, Category = "Casa")
+	uint8 CasaFuoco = 0;
+
+	UPROPERTY(Replicated, VisibleAnywhere, Category = "Casa")
+	uint8 CasaDanni = 0;
+
 	/** 0 = si apre dalla parte opposta a chi spinge; 1 o -1 = sempre dalla stessa parte (le imposte, verso fuori). */
 	UPROPERTY(EditAnywhere, Category = "Porta", meta = (ClampMin = "-1", ClampMax = "1"))
 	int32 VersoFisso = 0;

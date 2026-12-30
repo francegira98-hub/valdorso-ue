@@ -8,6 +8,8 @@
 #include "EngineUtils.h"
 #include "ValdorsoCielo.h"
 #include "ValdorsoInterazione.h"
+#include "ValdorsoZaino.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "LandscapeProxy.h"
 #include "TimerManager.h"
@@ -152,11 +154,21 @@ void AValdorsoPavimentoCasa::GuardaLuce()
 		}
 	}
 	bool bAccesa = false;
-	if (!IsHidden() && Cielo.IsValid() && Porta.IsValid() && !Porta->CasaPadrone.IsEmpty())
+	// (30/12, voce 5) un incendio: luce rossa e forte, a ogni ora; la casa bruciata resta buia
+	const bool bIncendio = !IsHidden() && Porta.IsValid() && Porta->CasaFuoco > 0;
+	if (!IsHidden() && Cielo.IsValid() && Porta.IsValid() && !Porta->CasaPadrone.IsEmpty() && Porta->CasaDanni < 50)
 	{
 		const float Ora = Cielo->Ora();
 		bAccesa = OraSpegne < OraSera ? (Ora >= OraSera || Ora < OraSpegne) : (Ora >= OraSera && Ora < OraSpegne);
 	}
+	if (bIncendio != bLuceIncendio)
+	{
+		bLuceIncendio = bIncendio;
+		Luce->SetLightColor(bIncendio ? FLinearColor(1.f, 0.32f, 0.08f) : FLinearColor(1.f, 0.62f, 0.32f));
+		Luce->SetAttenuationRadius(bIncendio ? 1200.f : 650.f);
+	}
+	Luce->SetIntensity(bIncendio ? 120.f + 2.f * Porta->CasaFuoco : 40.f);
+	bAccesa = bAccesa || bIncendio;
 	if (Luce->IsVisible() != bAccesa)
 	{
 		Luce->SetVisibility(bAccesa);
@@ -180,7 +192,9 @@ void AValdorsoPavimentoCasa::EndPlay(const EEndPlayReason::Type Motivo)
 
 AValdorsoPostoArredo::AValdorsoPostoArredo()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.TickInterval = 0.08f;
 	bReplicates = true;
 	Radice = CreateDefaultSubobject<USceneComponent>(TEXT("Radice"));
 	SetRootComponent(Radice);
@@ -211,12 +225,98 @@ void AValdorsoPostoArredo::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AValdorsoPostoArredo, Versione);
+	DOREPLIFETIME(AValdorsoPostoArredo, bAcceso);
+	DOREPLIFETIME(AValdorsoPostoArredo, bBruciata);
 }
 
 void AValdorsoPostoArredo::BeginPlay()
 {
 	Super::BeginPlay();
 	OnRep_Versione();
+	OnRep_Fuoco();
+}
+
+void AValdorsoPostoArredo::MettiFuoco(bool bNuovoAcceso, bool bNuovaBruciata)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	const bool bCambia = bNuovoAcceso != bAcceso || bNuovaBruciata != bBruciata;
+	bAcceso = bNuovoAcceso;
+	bBruciata = bNuovaBruciata;
+	if (bCambia)
+	{
+		ForceNetUpdate();
+		OnRep_Fuoco();
+	}
+}
+
+void AValdorsoPostoArredo::OnRep_Fuoco()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const bool bLuce = bAcceso && Versione > 0;
+	if (bLuce && !Fiamma)
+	{
+		Fiamma = NewObject<UPointLightComponent>(this, TEXT("Fiamma"));
+		Fiamma->SetupAttachment(Radice);
+		Fiamma->SetRelativeLocation(FVector(15.f, 0.f, 45.f));
+		Fiamma->SetIntensityUnits(ELightUnits::Candelas);
+		Fiamma->SetIntensity(30.f);
+		Fiamma->SetLightColor(FLinearColor(1.f, 0.5f, 0.18f));
+		Fiamma->SetAttenuationRadius(500.f);
+		Fiamma->SetCastShadows(true);
+		Fiamma->RegisterComponent();
+	}
+	if (Fiamma)
+	{
+		Fiamma->SetVisibility(bLuce);
+	}
+	// la fiamma trema (solo quando c'e')
+	SetActorTickEnabled(bLuce);
+}
+
+void AValdorsoPostoArredo::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Fiamma && Fiamma->IsVisible())
+	{
+		const double T = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+		Fiamma->SetIntensity(26.f + 6.f * FMath::Sin(T * 7.3) + 3.f * FMath::Sin(T * 17.1 + 1.3));
+	}
+}
+
+FText AValdorsoPostoArredo::TestoInterazione(const APawn* Chi) const
+{
+	if (Ruolo != FName(TEXT("Camino")) || Versione == 0)
+	{
+		return FText::GetEmpty();
+	}
+	if (bBruciata)
+	{
+		return NSLOCTEXT("ValdorsoArredi", "CaminoRotto", "Il camino e' annerito: la casa va riparata");
+	}
+	return bAcceso ? NSLOCTEXT("ValdorsoArredi", "Spegni", "Spegni il fuoco") : NSLOCTEXT("ValdorsoArredi", "Accendi", "Accendi il fuoco");
+}
+
+void AValdorsoPostoArredo::Interagisci(APawn* Chi)
+{
+	if (!HasAuthority() || !Chi || Ruolo != FName(TEXT("Camino")) || Versione == 0)
+	{
+		return;
+	}
+	if (UValdorsoZainoComponent* Suo = UValdorsoZainoComponent::Di(Cast<APlayerController>(Chi->GetController())))
+	{
+		Suo->ToccaCamino(this);
+	}
+}
+
+FVector AValdorsoPostoArredo::PuntoInterazione() const
+{
+	return GetActorLocation() + FVector(0.f, 0.f, 80.f);
 }
 
 void AValdorsoPostoArredo::MettiVersione(uint8 Nuova)

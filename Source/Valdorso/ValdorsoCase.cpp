@@ -277,6 +277,118 @@ namespace ValdorsoCase
 		return Valore / 2;
 	}
 
+	float ProbabilitaIncendio(int32 VersioneCamino)
+	{
+		return VersioneCamino <= 1 ? 0.04f : (VersioneCamino == 2 ? 0.02f : 0.01f);
+	}
+
+	FText PercheNoCamino(const FValdorsoCasa& C)
+	{
+		if (Arredo(C, ValdorsoArredi::IndiceRuolo(TEXT("Camino"))) <= 0)
+		{
+			return LOCTEXT("SenzaCamino", "Non c'e' un camino: lo porta il falegname (/casa).");
+		}
+		if (C.Danni >= DanniBruciata)
+		{
+			return LOCTEXT("CaminoBruciato", "La casa e' bruciata: prima va riparata (/casa).");
+		}
+		if (C.Fuoco > 0)
+		{
+			return LOCTEXT("CaminoIncendio", "La casa sta bruciando!");
+		}
+		return FText::GetEmpty();
+	}
+
+	bool Camino(FValdorsoCasa& C, bool bAccendi, int64 Adesso)
+	{
+		if (!bAccendi)
+		{
+			C.bCaminoAcceso = false;
+			return true;
+		}
+		if (!PercheNoCamino(C).IsEmpty())
+		{
+			return false;
+		}
+		if (!C.bCaminoAcceso)
+		{
+			C.bCaminoAcceso = true;
+			C.CaminoDaUtc = Adesso;
+		}
+		return true;
+	}
+
+	bool GiroFuoco(FValdorsoCaseRegistro& Registro, int64 Adesso, TFunctionRef<bool(const FValdorsoCasa&)> QualcunoDentro,
+		TFunctionRef<float()> Caso, TArray<FValdorsoCasaIncendio>& Out)
+	{
+		bool bCambiato = false;
+		const int32 Camini = ValdorsoArredi::IndiceRuolo(TEXT("Camino"));
+		for (FValdorsoCasa& C : Registro.Case)
+		{
+			if (C.Fuoco > 0)
+			{
+				C.Fuoco = FMath::Min(100, C.Fuoco + FuocoPerGiro);
+				C.Danni = FMath::Min(100, C.Danni + DanniPerGiro);
+				bCambiato = true;
+				if (C.Fuoco >= 100)
+				{
+					// bruciata: il fuoco finisce da solo, i mobili scendono di una versione
+					C.Fuoco = 0;
+					C.Danni = 100;
+					C.bCaminoAcceso = false;
+					for (int32 R = 0; R < ValdorsoArredi::NumeroRuoli; ++R)
+					{
+						MettiArredo(C, R, FMath::Max(0, Arredo(C, R) - 1));
+					}
+					FValdorsoCasaIncendio& I = Out.AddDefaulted_GetRef();
+					I.Casa = C.Casa;
+					I.Padrone = C.Padrone;
+					I.bBruciata = true;
+				}
+				continue;
+			}
+			if (!C.bCaminoAcceso || Adesso - C.CaminoDaUtc < MinutiDaSolo * 60 || QualcunoDentro(C))
+			{
+				continue;
+			}
+			if (Caso() < ProbabilitaIncendio(Arredo(C, Camini)))
+			{
+				C.Fuoco = FuocoPerGiro;
+				bCambiato = true;
+				FValdorsoCasaIncendio& I = Out.AddDefaulted_GetRef();
+				I.Casa = C.Casa;
+				I.Padrone = C.Padrone;
+				I.bScoppiato = true;
+			}
+		}
+		return bCambiato;
+	}
+
+	bool Getta(FValdorsoCasa& C)
+	{
+		if (C.Fuoco <= 0)
+		{
+			return false;
+		}
+		C.Fuoco = FMath::Max(0, C.Fuoco - AcquaPerSecchio);
+		if (C.Fuoco == 0)
+		{
+			C.bCaminoAcceso = false;
+			return true;
+		}
+		return false;
+	}
+
+	int32 CostoRiparazione(const FValdorsoCasa& C)
+	{
+		return C.Danni <= 0 ? 0 : FMath::Max(1, C.Danni * FMath::Max(C.Prezzo, PrezzoDiSerie) / 200);
+	}
+
+	void Ripara(FValdorsoCasa& C)
+	{
+		C.Danni = 0;
+	}
+
 	int32 Lascia(FValdorsoCaseRegistro& Registro, const FString& Nome)
 	{
 		for (int32 i = 0; i < Registro.Case.Num(); ++i)
@@ -361,6 +473,10 @@ namespace ValdorsoCase
 			: FString::Printf(TEXT("pagata fino al %s"), *Giorno(C.PagataFinoUtc));
 		V.Ospiti = C.Ospiti;
 		V.Rimborso = ValdorsoMonete::Testo((C.bComprata ? C.Prezzo / 2 : 0) + RipresaArredi(C), 0);
+		V.bCaminoAcceso = C.bCaminoAcceso;
+		V.Fuoco = C.Fuoco;
+		V.Danni = C.Danni;
+		V.Riparazione = ValdorsoMonete::Testo(CostoRiparazione(C), 0);
 		V.Arredi.SetNumZeroed(ValdorsoArredi::NumeroRuoli);
 		for (int32 R = 0; R < ValdorsoArredi::NumeroRuoli; ++R)
 		{
@@ -408,6 +524,10 @@ namespace ValdorsoCase
 				Mobili.Add(MakeShared<FJsonValueNumber>(Arredo(C, R)));
 			}
 			O->SetArrayField(TEXT("arredi"), Mobili);
+			O->SetBoolField(TEXT("camino"), C.bCaminoAcceso);
+			O->SetStringField(TEXT("camino_da"), LexToString(C.CaminoDaUtc));
+			O->SetNumberField(TEXT("fuoco"), C.Fuoco);
+			O->SetNumberField(TEXT("danni"), C.Danni);
 			Righe.Add(MakeShared<FJsonValueObject>(O));
 		}
 		Tutto->SetArrayField(TEXT("case"), Righe);
@@ -473,6 +593,14 @@ namespace ValdorsoCase
 					}
 				}
 			}
+			FString CaminoDa;
+			(*O)->TryGetBoolField(TEXT("camino"), C.bCaminoAcceso);
+			(*O)->TryGetStringField(TEXT("camino_da"), CaminoDa);
+			LexFromString(C.CaminoDaUtc, *CaminoDa);
+			(*O)->TryGetNumberField(TEXT("fuoco"), C.Fuoco);
+			(*O)->TryGetNumberField(TEXT("danni"), C.Danni);
+			C.Fuoco = FMath::Clamp(C.Fuoco, 0, 100);
+			C.Danni = FMath::Clamp(C.Danni, 0, 100);
 			C.Prezzo = FMath::Clamp(C.Prezzo, 1, 1000000);
 			C.Affitto = FMath::Clamp(C.Affitto, 1, 100000);
 			// una riga senza casa o senza padrone, o una casa due volte, o un padrone con due case: si salta
@@ -559,6 +687,8 @@ namespace ValdorsoCase
 			{
 				It->CasaPadrone = C ? C->Padrone : FString();
 				It->CasaOspiti = C ? C->Ospiti : TArray<FString>();
+				It->CasaFuoco = static_cast<uint8>(C ? C->Fuoco : 0);
+				It->CasaDanni = static_cast<uint8>(C ? C->Danni : 0);
 				It->ForceNetUpdate();
 			}
 		}
@@ -568,6 +698,7 @@ namespace ValdorsoCase
 			if (*It && It->Casa == Casa)
 			{
 				It->MettiVersione(static_cast<uint8>(C ? Arredo(*C, ValdorsoArredi::IndiceRuolo(It->Ruolo.ToString())) : 0));
+				It->MettiFuoco(C && C->bCaminoAcceso, C && C->Danni >= DanniBruciata);
 			}
 		}
 	}
@@ -588,6 +719,8 @@ namespace ValdorsoCase
 			const FValdorsoCasa* C = DiCasa(Tutte, It->Casa);
 			It->CasaPadrone = C ? C->Padrone : FString();
 			It->CasaOspiti = C ? C->Ospiti : TArray<FString>();
+			It->CasaFuoco = static_cast<uint8>(C ? C->Fuoco : 0);
+			It->CasaDanni = static_cast<uint8>(C ? C->Danni : 0);
 		}
 		for (TActorIterator<AValdorsoPostoArredo> It(Mondo); It; ++It)
 		{
@@ -597,6 +730,7 @@ namespace ValdorsoCase
 			}
 			const FValdorsoCasa* C = DiCasa(Tutte, It->Casa);
 			It->MettiVersione(static_cast<uint8>(C ? Arredo(*C, ValdorsoArredi::IndiceRuolo(It->Ruolo.ToString())) : 0));
+			It->MettiFuoco(C && C->bCaminoAcceso, C && C->Danni >= DanniBruciata);
 		}
 	}
 }

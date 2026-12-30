@@ -1200,6 +1200,40 @@ bool FValdorsoTestCase::RunTest(const FString& Parameters)
 	TestEqual(TEXT("affittata: niente"), C::Lascia(R, TEXT("Lia")), 0);
 	TestEqual(TEXT("chi non ha casa"), C::Lascia(R, TEXT("Lia")), -1);
 	TestTrue(TEXT("le case sono di nuovo libere"), R.Case.Num() == 0);
+	// (30/12, voce 5) il fuoco: il camino, l'incendio, l'acqua, la casa bruciata e la riparazione
+	FValdorsoCaseRegistro Rf;
+	C::Compra(Rf, TEXT("Casa_Sud_3"), TEXT("Elsa"), 600, 30, T);
+	FValdorsoCasa* E = C::CasaDi(Rf, TEXT("Elsa"));
+	TestFalse(TEXT("senza camino non si accende"), E && C::Camino(*E, true, T));
+	C::MettiArredo(*E, A::IndiceRuolo(TEXT("Camino")), 1);
+	C::MettiArredo(*E, A::IndiceRuolo(TEXT("Letto")), 3);
+	TestTrue(TEXT("col camino si'"), C::Camino(*E, true, T) && E->bCaminoAcceso);
+	TArray<FValdorsoCasaIncendio> Inc;
+	auto Nessuno = [](const FValdorsoCasa&) { return false; };
+	auto Lei = [](const FValdorsoCasa&) { return true; };
+	auto Sfortuna = []() { return 0.f; };
+	TestFalse(TEXT("appena acceso non brucia"), C::GiroFuoco(Rf, T + 60, Nessuno, Sfortuna, Inc));
+	TestFalse(TEXT("con lei in casa non brucia"), C::GiroFuoco(Rf, T + 3600, Lei, Sfortuna, Inc));
+	TestTrue(TEXT("lasciato solo, scoppia"), C::GiroFuoco(Rf, T + 3600, Nessuno, Sfortuna, Inc) && E->Fuoco == C::FuocoPerGiro && Inc.Num() == 1 && Inc[0].bScoppiato);
+	C::GiroFuoco(Rf, T + 3660, Nessuno, Sfortuna, Inc);
+	TestTrue(TEXT("cresce e fa danni"), E->Fuoco == 2 * C::FuocoPerGiro && E->Danni == C::DanniPerGiro);
+	TestTrue(TEXT("un secchio lo spegne (20 meno 25)"), C::Getta(*E) && E->Fuoco == 0 && !E->bCaminoAcceso);
+	TestFalse(TEXT("sulla casa spenta l'acqua non serve"), C::Getta(*E));
+	TestEqual(TEXT("riparare costa"), C::CostoRiparazione(*E), E->Danni * 600 / 200);
+	// ora brucia tutta
+	C::Camino(*E, true, T);
+	Inc.Reset();
+	for (int32 k = 0; k < 12; ++k)
+	{
+		C::GiroFuoco(Rf, T + 7200 + k * 60, Nessuno, Sfortuna, Inc);
+	}
+	TestTrue(TEXT("bruciata del tutto"), E->Danni == 100 && E->Fuoco == 0 && !E->bCaminoAcceso && Inc.Last().bBruciata);
+	TestTrue(TEXT("i mobili scendono di una versione"), C::Arredo(*E, A::IndiceRuolo(TEXT("Letto"))) == 2 && C::Arredo(*E, A::IndiceRuolo(TEXT("Camino"))) == 0);
+	TestTrue(TEXT("e la casa resta sua"), C::CasaDi(Rf, TEXT("Elsa")) == E);
+	const FValdorsoCaseRegistro Rf2 = C::RegistroDaJson(C::RegistroInJson(Rf));
+	TestTrue(TEXT("i danni si salvano"), C::CasaDi(Rf2, TEXT("Elsa")) && C::CasaDi(Rf2, TEXT("Elsa"))->Danni == 100);
+	C::Ripara(*E);
+	TestEqual(TEXT("riparata"), C::CostoRiparazione(*E), 0);
 	const FValdorsoCasaVista V = C::VistaLibera(TEXT("Casa_Est_1"), 800, 40);
 	TestTrue(TEXT("la targa"), V.bLibera && !V.bMia && V.Tassa == ValdorsoMonete::Testo(16, 0));
 	return true;

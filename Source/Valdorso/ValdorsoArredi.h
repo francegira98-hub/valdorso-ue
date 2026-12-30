@@ -18,6 +18,9 @@
 // ombre perche' esca solo dalle finestre, a 2,2 m): sui PC si accende la sera (dalle OraSera all'OraSpegne, di serie 19 e 1) nelle case che hanno un
 // padrone (la porta lo sa: CasaPadrone), cosi' da fuori le finestre delle case abitate si vedono accese. Le case libere
 // restano buie. Si guarda ogni 3 secondi; il server non la accende (non serve).
+// (30/12, voce 5 "Il fuoco") Il posto del CAMINO si usa con E (padrone e ospiti): accende e spegne il fuoco (ValdorsoCase.h).
+// Acceso, nel focolare c'e' una luce calda che trema; la casa bruciata ha il camino spento. Durante un incendio la luce
+// del pavimento diventa rossa e forte, a ogni ora. Il fuoco e il fumo veri (VFX) arrivano con la voce 6.
 // Piu' avanti (deciso da Fra il 29/12) l'allestimento libero: i mobili messi dove si vuole. I posti restano come
 // "arredamento di partenza" e come punti sicuri (letto, camino) per le altre cose della casa.
 
@@ -26,6 +29,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Engine/TimerHandle.h"
+#include "ValdorsoInterazione.h"
 #include "ValdorsoArredi.generated.h"
 
 class UArrowComponent;
@@ -97,10 +101,11 @@ private:
 	FTimerHandle TimerLuce;
 	TWeakObjectPtr<AValdorsoCielo> Cielo;
 	TWeakObjectPtr<AValdorsoPorta> Porta;
+	bool bLuceIncendio = false;
 };
 
 UCLASS()
-class VALDORSO_API AValdorsoPostoArredo : public AActor
+class VALDORSO_API AValdorsoPostoArredo : public AActor, public IValdorsoInterattivo
 {
 	GENERATED_BODY()
 
@@ -125,6 +130,16 @@ public:
 	void MettiVersione(uint8 Nuova);
 	uint8 VersioneMostrata() const { return Versione; }
 
+	/** (30/12, voce 5) Server: il fuoco nel camino, e la casa bruciata (dal registro delle case). */
+	void MettiFuoco(bool bNuovoAcceso, bool bNuovaBruciata);
+	bool Acceso() const { return bAcceso; }
+
+	// IValdorsoInterattivo: solo il camino (con un mobile) si usa
+	virtual FText TestoInterazione(const APawn* Chi) const override;
+	virtual void Interagisci(APawn* Chi) override;
+	virtual FVector PuntoInterazione() const override;
+	virtual void Tick(float DeltaSeconds) override;
+
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -142,6 +157,20 @@ protected:
 
 	UFUNCTION()
 	void OnRep_Versione();
+
+	/** (30/12, voce 5) Il fuoco nel camino e la casa bruciata. */
+	UPROPERTY(ReplicatedUsing = OnRep_Fuoco)
+	bool bAcceso = false;
+
+	UPROPERTY(Replicated)
+	bool bBruciata = false;
+
+	UFUNCTION()
+	void OnRep_Fuoco();
+
+	/** La luce del focolare (si crea la prima volta che il camino si accende, solo sui PC). */
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> Fiamma;
 
 #if WITH_EDITORONLY_DATA
 	/** Solo nell'editor: lo spazio del mobile e il suo davanti. */

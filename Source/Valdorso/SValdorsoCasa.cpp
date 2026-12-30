@@ -36,6 +36,7 @@ namespace
 	constexpr uint8 CasaTogli = 4;
 	constexpr uint8 CasaLascia = 5;
 	constexpr uint8 CasaMobile = 6;
+	constexpr uint8 CasaRipara = 7;
 	/** Quanto aspetta la conferma di "Lascia la casa" (secondi), e da quanto lontano dalla porta si chiude la targa. */
 	constexpr double CasaSecondiConferma = 4.0;
 	constexpr float CasaRaggioTarga = 600.f;
@@ -300,6 +301,34 @@ void SValdorsoCasa::Rifai()
 				}
 			}, Vista.Ospiti.Num() < ValdorsoCase::OspitiMassimi)
 		], 6.f);
+
+	// (30/12, voce 5) il fuoco: la casa che brucia, i danni, il camino
+	if (Vista.Fuoco > 0)
+	{
+		Aggiungi(Riga(FText::Format(LOCTEXT("Brucia", "LA CASA BRUCIA ({0} su 100)! Chiunque abbia un secchio d'acqua lo getti dalla porta."), FText::AsNumber(Vista.Fuoco)), 17.f, TEXT("Bold")), 12.f);
+	}
+	if (Vista.Danni > 0)
+	{
+		Aggiungi(SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			.VAlign(VAlign_Center)
+			[
+				Riga(FText::Format(Vista.Danni >= ValdorsoCase::DanniBruciata
+					? LOCTEXT("DanniTanti", "Il fuoco l'ha annerita ({0} su 100): niente camino ne' luce finche' non la ripari.")
+					: LOCTEXT("DanniPochi", "Il fuoco ha lasciato dei danni ({0} su 100)."), FText::AsNumber(Vista.Danni)), 15.f, TEXT("Italic"))
+			]
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.Padding(FMargin(8.f, 0.f, 0.f, 0.f))
+			[
+				Pulsante(FText::Format(LOCTEXT("Ripara", "Ripara ({0})"), FText::FromString(Vista.Riparazione)), [this]() { Chiedi(CasaRipara); }, Vista.Fuoco <= 0)
+			], 10.f);
+	}
+	else if (Vista.bCaminoAcceso)
+	{
+		Aggiungi(Riga(LOCTEXT("CaminoAccesoRiga", "Il camino e' acceso. Spegnilo quando esci: un fuoco lasciato solo puo' bruciare la casa."), 15.f, TEXT("Italic")), 10.f);
+	}
 
 	// (30/12, voce 3) i mobili, dal falegname
 	Aggiungi(SNew(STextBlock)

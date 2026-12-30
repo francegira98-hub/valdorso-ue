@@ -226,6 +226,8 @@ void AValdorsoPorta::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AValdorsoPorta, bChiusaAChiave);
 	DOREPLIFETIME(AValdorsoPorta, CasaPadrone);
 	DOREPLIFETIME(AValdorsoPorta, CasaOspiti);
+	DOREPLIFETIME(AValdorsoPorta, CasaFuoco);
+	DOREPLIFETIME(AValdorsoPorta, CasaDanni);
 }
 
 FText AValdorsoPorta::TestoApri() const { return LOCTEXT("Apri", "Apri la porta"); }
@@ -235,6 +237,11 @@ FText AValdorsoPorta::TestoConChiave() const { return LOCTEXT("ConChiave", "Apri
 
 FText AValdorsoPorta::TestoInterazione(const APawn* Chi) const
 {
+	// (30/12, voce 5) la casa brucia: da fuori si getta l'acqua (da dentro si scappa)
+	if (!Casa.IsEmpty() && CasaFuoco > 0 && !DaDentro(Chi))
+	{
+		return LOCTEXT("CasaBrucia", "Getta un secchio d'acqua sul fuoco!");
+	}
 	if (Verso != 0)
 	{
 		return TestoChiudi();
@@ -299,6 +306,15 @@ void AValdorsoPorta::Interagisci(APawn* Chi)
 {
 	if (!HasAuthority() || !Chi)
 	{
+		return;
+	}
+	// (30/12, voce 5) la casa brucia: da fuori si getta l'acqua (ci vuole un secchio pieno)
+	if (!Casa.IsEmpty() && CasaFuoco > 0 && !DaDentro(Chi))
+	{
+		if (UValdorsoZainoComponent* Pompiere = UValdorsoZainoComponent::Di(Cast<APlayerController>(Chi->GetController())))
+		{
+			Pompiere->GettaAcqua(this);
+		}
 		return;
 	}
 	// (29/12, v0.2.11 voce 1) le case dei coloni: il padrone e gli ospiti aprono; libera, si legge la targa

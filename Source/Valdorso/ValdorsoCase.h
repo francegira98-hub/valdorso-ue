@@ -17,7 +17,15 @@
 // (30/12, voce 3) I MOBILI di ogni casa (ValdorsoArredi.h): una versione per posto (Arredi, 0 = vuoto), ordinati al
 // falegname dalla pergamena della casa. Lasciando la casa (o se scade, o la pignorano) il falegname riprende i mobili a
 // meta' prezzo (con il resto del rimborso).
-// Dopo (le altre voci della 0.2.11): le finestre accese, il fuoco.
+// (30/12, voce 5) IL FUOCO. Chi ha un camino (un mobile del posto Camino) lo accende e lo spegne con E. Un camino acceso
+// in una casa dove non c'e' nessuno (ne' il padrone ne' un ospite vicino alla porta) da piu' di MinutiDaSolo minuti, a
+// ogni giro del fuoco (un minuto) puo' far scoppiare un incendio (ProbabilitaIncendio: il camino povero piu' del ricco).
+// L'incendio cresce di FuocoPerGiro a giro e fa DanniPerGiro di danni; chiunque gli getti sopra un secchio d'acqua
+// (dalla porta: i vicini aiutano) lo abbassa di AcquaPerSecchio. Se arriva a 100 la casa e' bruciata: danni 100, camino
+// spento, e ogni mobile scende di una versione (il ricco diventa buono, il povero sparisce). La casa resta del padrone
+// (mai perdita, deciso da Fra): con danni da DanniBruciata in su non si accende il camino e la luce della sera resta
+// spenta, finche' non la si ripara dalla pergamena (CostoRiparazione).
+// Dopo (le altre voci della 0.2.11): fuoco e fumo veri (VFX) nei camini e negli incendi.
 
 #pragma once
 
@@ -87,6 +95,19 @@ struct FValdorsoCasaVista
 	UPROPERTY()
 	TArray<uint8> Arredi;
 
+	/** (30/12, voce 5) Sua: il camino acceso, l'incendio (0..100) e i danni (0..100), e quanto costa ripararla. */
+	UPROPERTY()
+	bool bCaminoAcceso = false;
+
+	UPROPERTY()
+	int32 Fuoco = 0;
+
+	UPROPERTY()
+	int32 Danni = 0;
+
+	UPROPERTY()
+	FString Riparazione;
+
 	/** Vero dopo un'azione andata a buon fine (la pergamena si rifa'); vero se la casa e' stata appena presa. */
 	UPROPERTY()
 	bool bPresa = false;
@@ -105,6 +126,21 @@ struct FValdorsoCasa
 	TArray<FString> Ospiti;
 	/** (30/12) I mobili: una versione per ruolo (0 = vuoto). */
 	TArray<uint8> Arredi;
+	/** (30/12, voce 5) Il camino (acceso da quando), l'incendio e i danni (0..100). */
+	bool bCaminoAcceso = false;
+	int64 CaminoDaUtc = 0;
+	int32 Fuoco = 0;
+	int32 Danni = 0;
+};
+
+/** (30/12, voce 5) Cosa e' successo a una casa in un giro del fuoco. */
+struct FValdorsoCasaIncendio
+{
+	FString Casa;
+	FString Padrone;
+	/** Vero se l'incendio e' appena scoppiato; vero se la casa e' appena bruciata del tutto. */
+	bool bScoppiato = false;
+	bool bBruciata = false;
 };
 
 /** Una casa che e' tornata libera (affitto finito, pignorata): per avvisare il padrone. */
@@ -172,6 +208,30 @@ namespace ValdorsoCase
 	VALDORSO_API int32 Arredo(const FValdorsoCasa& C, int32 Ruolo);
 	VALDORSO_API int32 MettiArredo(FValdorsoCasa& C, int32 Ruolo, int32 Versione);
 	VALDORSO_API int32 RipresaArredi(const FValdorsoCasa& C);
+
+	/** (30/12, voce 5) Il fuoco: le regole (vedi in cima). */
+	inline constexpr int64 SecondiGiroFuoco = 60;
+	inline constexpr int64 MinutiDaSolo = 10;
+	inline constexpr int32 FuocoPerGiro = 10;
+	inline constexpr int32 DanniPerGiro = 6;
+	inline constexpr int32 AcquaPerSecchio = 25;
+	inline constexpr int32 DanniBruciata = 50;
+	inline constexpr float RaggioDentro = 900.f;
+	/** La probabilita' (0..1) che un camino lasciato solo faccia scoppiare un incendio in un giro (per versione 1..3). */
+	VALDORSO_API float ProbabilitaIncendio(int32 VersioneCamino);
+	/** Perche' non si puo' accendere il camino (vuoto se si puo'). */
+	VALDORSO_API FText PercheNoCamino(const FValdorsoCasa& C);
+	/** Accende o spegne il camino (falso se non si puo' accendere). */
+	VALDORSO_API bool Camino(FValdorsoCasa& C, bool bAccendi, int64 Adesso);
+	/** Un giro del fuoco per tutte le case: QualcunoDentro dice se c'e' il padrone o un ospite, Caso da' un numero 0..1.
+	 *  Out: gli incendi scoppiati e le case bruciate. Torna vero se qualcosa e' cambiato. */
+	VALDORSO_API bool GiroFuoco(FValdorsoCaseRegistro& Registro, int64 Adesso, TFunctionRef<bool(const FValdorsoCasa&)> QualcunoDentro,
+		TFunctionRef<float()> Caso, TArray<FValdorsoCasaIncendio>& Out);
+	/** Un secchio d'acqua sull'incendio: torna vero se lo ha spento del tutto. */
+	VALDORSO_API bool Getta(FValdorsoCasa& C);
+	/** Quanto costa riparare i danni (Lucio), e ripararla. */
+	VALDORSO_API int32 CostoRiparazione(const FValdorsoCasa& C);
+	VALDORSO_API void Ripara(FValdorsoCasa& C);
 
 	/** La lascia: torna quanto rende il Balivo, mobili compresi (-1 se non ce l'aveva). */
 	VALDORSO_API int32 Lascia(FValdorsoCaseRegistro& Registro, const FString& Nome);
