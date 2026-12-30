@@ -8,6 +8,12 @@
 // 3 (l'arredatore) in ogni posto il padrone sceglie un mobile da un catalogo, e il mobile si vede (Mobile).
 // (29/12 sera) Il pavimento e' un AValdorsoPavimentoCasa: in gioco toglie l'erba del prato sotto di se' (i fiori
 // spuntavano dalle assi vicino ai muri), con una scatola di esclusione dell'erba del paesaggio.
+// (30/12, voce 3 "L'arredatore") I MOBILI: 7 tipi (i ruoli dei posti) x 3 versioni (povero, buono, ricco), fatti dalla
+// chat 3D (V:/Texture/valdorso/case/arredi, importati da crea_mura.py "Mura: 28" in /Game/Valle/Case/Arredi). Il padrone
+// li ordina al falegname dalla pergamena della casa (/casa): si paga il prezzo intero; togliendo o cambiando un mobile il
+// falegname ne riprende quello vecchio a meta' prezzo. Quale versione c'e' in ogni posto sta nel registro delle case
+// (ValdorsoCase.h); il posto la mostra (Versione, replicata: tutti vedono gli stessi mobili). I modelli guardano +Y,
+// i posti +X: il mobile e' girato di -90 gradi dentro il posto.
 // Piu' avanti (deciso da Fra il 29/12) l'allestimento libero: i mobili messi dove si vuole. I posti restano come
 // "arredamento di partenza" e come punti sicuri (letto, camino) per le altre cose della casa.
 
@@ -19,6 +25,27 @@
 #include "ValdorsoArredi.generated.h"
 
 class UArrowComponent;
+class UStaticMesh;
+
+namespace ValdorsoArredi
+{
+	/** I ruoli dei posti (l'ordine conta: e' l'indice nel registro) e le versioni dei mobili (0 = nessuno). */
+	inline constexpr int32 NumeroRuoli = 7;
+	inline constexpr int32 NumeroVersioni = 3;
+	/** "Letto", "Baule", "Camino", "Tavolo", "Panca", "Scaffale", "Dispensa" (nullptr fuori). */
+	VALDORSO_API const TCHAR* Ruolo(int32 Indice);
+	/** L'indice di un ruolo (-1 se non c'e'). */
+	VALDORSO_API int32 IndiceRuolo(const FString& Nome);
+	/** "letto", "baule"... (per le frasi) e "povero", "buono", "ricco" (1..3; "nessuno" con 0). */
+	VALDORSO_API FString NomeRuolo(int32 Indice);
+	VALDORSO_API const TCHAR* NomeVersione(int32 Versione);
+	/** "Povero", "Buono", "Ricco" (per i nomi dei modelli). */
+	VALDORSO_API const TCHAR* Versione(int32 Versione);
+	/** Il prezzo (Lucio) di un mobile; 0 se non esiste. */
+	VALDORSO_API int32 Prezzo(int32 Ruolo, int32 Versione);
+	/** Il modello: /Game/Valle/Case/Arredi/SM_Arredo_<Ruolo>_<Versione>. */
+	VALDORSO_API FString Modello(int32 Ruolo, int32 Versione);
+}
 class UBoxComponent;
 class UStaticMeshComponent;
 
@@ -71,7 +98,13 @@ public:
 	/** Il mobile che c'e' (vuoto finche' l'arredatore non ne mette uno). */
 	UStaticMeshComponent* MobileDelPosto() const { return Mobile; }
 
+	/** (30/12) Server: quale versione mostrare (0 = nessun mobile, 1..3 povero, buono, ricco). */
+	void MettiVersione(uint8 Nuova);
+	uint8 VersioneMostrata() const { return Versione; }
+
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Arredo")
@@ -79,6 +112,13 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Arredo")
 	TObjectPtr<UStaticMeshComponent> Mobile;
+
+	/** (30/12) La versione del mobile (dal registro delle case). */
+	UPROPERTY(ReplicatedUsing = OnRep_Versione)
+	uint8 Versione = 0;
+
+	UFUNCTION()
+	void OnRep_Versione();
 
 #if WITH_EDITORONLY_DATA
 	/** Solo nell'editor: lo spazio del mobile e il suo davanti. */

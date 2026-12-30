@@ -3,6 +3,7 @@
 
 #include "ValdorsoZaino.h"
 #include "ValdorsoCase.h"
+#include "ValdorsoArredi.h"
 #include "SValdorsoCasa.h"
 #include "ValdorsoInterazione.h"
 #include "ValdorsoMonete.h"
@@ -73,7 +74,7 @@ void UValdorsoZainoComponent::ServerCasa_Implementation(uint8 Azione, const FStr
 	APlayerController* Controllore = Cast<APlayerController>(GetOwner());
 	const APawn* Corpo = Controllore ? Controllore->GetPawn() : nullptr;
 	UWorld* Mondo = GetWorld();
-	if (!Corpo || !Mondo || Azione > 5 || Casa.Len() > 80 || Nome.Len() > 80 || TroppeRichieste())
+	if (!Corpo || !Mondo || Azione > 6 || Casa.Len() > 80 || Nome.Len() > 80 || TroppeRichieste())
 	{
 		return;
 	}
@@ -185,6 +186,46 @@ void UValdorsoZainoComponent::ServerCasa_Implementation(uint8 Azione, const FStr
 				ValdorsoCase::AggiornaPorte(Mondo, LaMia);
 				ValdorsoRegistroEventi::Annota(TEXT("CasaOspite"), Corpo, nullptr, Corpo->GetActorLocation(), FString::Printf(TEXT("%s: %s apre %s"), *Io, *Vero, *LaMia));
 				Avvisa(FText::Format(LOCTEXT("OspiteAggiunto", "{0} adesso apre la porta di casa tua."), FText::FromString(Vero)), 3.f);
+			}
+		}
+		else if (Azione == 6)
+		{
+			// (30/12, voce 3) un mobile dal falegname: Nome = il ruolo del posto, Numero = la versione (0 = toglierlo).
+			// Si paga il nuovo per intero; quello di prima il falegname lo riprende a meta' prezzo.
+			const int32 Ruolo = ValdorsoArredi::IndiceRuolo(Nome);
+			const int32 Nuova = FMath::Clamp(Numero, 0, ValdorsoArredi::NumeroVersioni);
+			const int32 Prima = Ruolo >= 0 ? ValdorsoCase::Arredo(*Mia, Ruolo) : -1;
+			const int32 Costo = ValdorsoArredi::Prezzo(Ruolo, Nuova);
+			const int32 Ripresa = Prima > 0 ? ValdorsoArredi::Prezzo(Ruolo, Prima) / 2 : 0;
+			if (Ruolo < 0 || Prima == Nuova)
+			{
+				// niente da fare
+			}
+			else if (!ValdorsoMonete::Bastano(Zaino.Monete, Zaino.Ghiande, FMath::Max(0, Costo - Ripresa), 0))
+			{
+				Avvisa(FText::Format(LOCTEXT("MobileCosta", "Il falegname vuole {0}: non ti bastano."), FText::FromString(ValdorsoMonete::Testo(Costo - Ripresa, 0))), 4.f);
+			}
+			else if (ValdorsoCase::MettiArredo(*Mia, Ruolo, Nuova) >= 0)
+			{
+				if (Costo > Ripresa)
+				{
+					ValdorsoMonete::Togli(Zaino.Monete, Zaino.Ghiande, Costo - Ripresa, 0);
+				}
+				else if (Ripresa > Costo)
+				{
+					ValdorsoMonete::Aggiungi(Zaino.Monete, Zaino.Ghiande, Ripresa - Costo, 0);
+				}
+				Cambiato();
+				ValdorsoCase::Salva(Mondo);
+				ValdorsoCase::AggiornaPorte(Mondo, LaMia);
+				ValdorsoRegistroEventi::Annota(TEXT("CasaMobile"), Corpo, nullptr, Corpo->GetActorLocation(),
+					FString::Printf(TEXT("%s: %s, %s %s -> %s (paga %d, ripreso %d)"), *Io, *LaMia, *ValdorsoArredi::NomeRuolo(Ruolo),
+						ValdorsoArredi::NomeVersione(Prima), ValdorsoArredi::NomeVersione(Nuova), Costo, Ripresa));
+				Avvisa(Nuova > 0
+					? FText::Format(LOCTEXT("MobileMesso", "Il falegname porta a casa tua il {0} ({1}) e lo mette al suo posto."),
+						FText::FromString(ValdorsoArredi::NomeRuolo(Ruolo)), FText::FromString(ValdorsoArredi::NomeVersione(Nuova)))
+					: FText::Format(LOCTEXT("MobileTolto", "Il falegname si riprende il {0} e ti da' {1}."),
+						FText::FromString(ValdorsoArredi::NomeRuolo(Ruolo)), FText::FromString(ValdorsoMonete::Testo(Ripresa, 0))), 4.f);
 			}
 		}
 		else if (Azione == 4)

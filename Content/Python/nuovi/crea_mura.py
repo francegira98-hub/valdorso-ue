@@ -6023,6 +6023,33 @@ def fai_dentro():
     if FASI_SPENTE:
         scrivi("pezzi di case spenti (non contati): %s" % ", ".join("%s %d" % kv for kv in sorted(FASI_SPENTE.items())))
 
+ARREDI_TIPI = ("Letto", "Baule", "Camino", "Tavolo", "Panca", "Scaffale", "Dispensa")
+ARREDI_VERSIONI = ("Povero", "Buono", "Ricco")
+
+
+def fai_arredi():
+    """(30/12, v0.2.11 voce 3) «Mura: 28»: importa i 21 mobili della chat 3D (V:/Texture/valdorso/case/arredi/glb) in
+    /Game/Valle/Case/Arredi, con i materiali del villaggio (legno, ferro, pietra; stoffa, paglia e ceramica tengono il
+    loro colore). Il C++ li carica da li' (ValdorsoArredi::Modello): dopo questo lancio i mobili scelti si vedono."""
+    global CARTELLA, PEZZI
+    materiali_interni()
+    mat = materiali()
+    nomi = ["SM_Arredo_%s_%s" % (t, v) for t in ARREDI_TIPI for v in ARREDI_VERSIONI]
+    vecchia_cartella, vecchi_pezzi = CARTELLA, PEZZI
+    CARTELLA, PEZZI = "V:/Texture/valdorso/case/arredi", "/Game/Valle/Case/Arredi"
+    prima = len(righe)
+    try:
+        pezzi = importa(nomi, mat)
+    finally:
+        CARTELLA, PEZZI = vecchia_cartella, vecchi_pezzi
+    voluti = ("stoffa", "paglia", "ceramica")
+    righe[prima:] = [r for r in righe[prima:] if not (r.startswith("ATTENZIONE") and "resta con il suo colore" in r and any(v in r for v in voluti))]
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    mancano = [n for n in nomi if n not in pezzi]
+    scrivi("mobili delle case: %d su %d importati" % (len(pezzi), len(nomi)))
+    if mancano:
+        avviso("mobili mancanti: %s" % ", ".join(mancano))
+
 
 try:
     if MODO == "assi":
@@ -6090,6 +6117,8 @@ try:
         fai_case()
     elif MODO == "dentro":
         fai_dentro()
+    elif MODO == "arredi":
+        fai_arredi()
     else:
         avviso("modo sconosciuto: %s" % MODO)
 except Exception as e:  # noqa: BLE001

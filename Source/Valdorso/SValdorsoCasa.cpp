@@ -7,6 +7,8 @@
 #include "ValdorsoPlayerController.h"
 #include "ValdorsoTemaUI.h"
 #include "ValdorsoZaino.h"
+#include "ValdorsoArredi.h"
+#include "ValdorsoMonete.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/GameViewportClient.h"
@@ -33,6 +35,7 @@ namespace
 	constexpr uint8 CasaOspite = 3;
 	constexpr uint8 CasaTogli = 4;
 	constexpr uint8 CasaLascia = 5;
+	constexpr uint8 CasaMobile = 6;
 	/** Quanto aspetta la conferma di "Lascia la casa" (secondi), e da quanto lontano dalla porta si chiude la targa. */
 	constexpr double CasaSecondiConferma = 4.0;
 	constexpr float CasaRaggioTarga = 600.f;
@@ -65,7 +68,7 @@ void SValdorsoCasa::Construct(const FArguments& InArgs)
 			.Padding(FMargin(30.f, 22.f))
 			[
 				SNew(SBox)
-				.WidthOverride(640.f)
+				.WidthOverride(780.f)
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot()
@@ -100,7 +103,7 @@ void SValdorsoCasa::Construct(const FArguments& InArgs)
 					.AutoHeight()
 					[
 						SNew(SBox)
-						.MaxDesiredHeight(560.f)
+						.MaxDesiredHeight(640.f)
 						[
 							SNew(SScrollBox)
 							+ SScrollBox::Slot()
@@ -297,6 +300,43 @@ void SValdorsoCasa::Rifai()
 				}
 			}, Vista.Ospiti.Num() < ValdorsoCase::OspitiMassimi)
 		], 6.f);
+
+	// (30/12, voce 3) i mobili, dal falegname
+	Aggiungi(SNew(STextBlock)
+		.Text(LOCTEXT("Mobili", "I mobili (li porta il falegname; quelli vecchi li riprende a meta' prezzo)"))
+		.Font(Caratteri->Titolo(16.f, TEXT("Bold")))
+		.ColorAndOpacity(ValdorsoTema::Rubrica()), 16.f);
+	for (int32 R = 0; R < ValdorsoArredi::NumeroRuoli; ++R)
+	{
+		const int32 Adesso = Vista.Arredi.IsValidIndex(R) ? Vista.Arredi[R] : 0;
+		const FString NomeRuolo = ValdorsoArredi::Ruolo(R);
+		TSharedRef<SHorizontalBox> Fila = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.f)
+			.VAlign(VAlign_Center)
+			[
+				Riga(FText::Format(LOCTEXT("MobileRiga", "{0}: {1}"), FText::FromString(NomeRuolo), FText::FromString(ValdorsoArredi::NomeVersione(Adesso))), 15.f,
+					Adesso > 0 ? TEXT("SemiBold") : TEXT("Italic"))
+			];
+		for (int32 V = 1; V <= ValdorsoArredi::NumeroVersioni; ++V)
+		{
+			Fila->AddSlot().AutoWidth().Padding(FMargin(4.f, 0.f, 0.f, 0.f))
+			[
+				Pulsante(FText::Format(LOCTEXT("MobileVersione", "{0} {1}"), FText::FromString(ValdorsoArredi::NomeVersione(V)),
+					FText::FromString(ValdorsoMonete::Testo(ValdorsoArredi::Prezzo(R, V), 0))), [this, NomeRuolo, V]() { Chiedi(CasaMobile, NomeRuolo, V); }, Adesso != V)
+			];
+		}
+		Fila->AddSlot().AutoWidth().Padding(FMargin(4.f, 0.f, 0.f, 0.f))
+		[
+			Pulsante(LOCTEXT("MobileVia", "Via"), [this, NomeRuolo]() { Chiedi(CasaMobile, NomeRuolo, 0); }, Adesso > 0)
+		];
+		Aggiungi(SNew(SBorder)
+			.BorderImage(&Riquadro)
+			.Padding(FMargin(10.f, 3.f))
+			[
+				Fila
+			], 3.f);
+	}
 
 	// lasciarla
 	Aggiungi(SNew(SButton)

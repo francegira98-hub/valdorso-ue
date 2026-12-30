@@ -23,6 +23,7 @@
 #include "ValdorsoLoggia.h"
 #include "ValdorsoPosta.h"
 #include "ValdorsoCase.h"
+#include "ValdorsoArredi.h"
 #include "ValdorsoMonete.h"
 #include "ValdorsoControlli.h"
 #include "ValdorsoBotteghe.h"
@@ -1180,7 +1181,22 @@ bool FValdorsoTestCase::RunTest(const FString& Parameters)
 	// lasciarla
 	C::Compra(R, TEXT("Casa_Est_1"), TEXT("Ugo"), 800, 40, T);
 	C::Affitta(R, TEXT("Casa_Est_2"), TEXT("Lia"), 800, 40, 1, T);
-	TestEqual(TEXT("comprata: il Balivo rende meta'"), C::Lascia(R, TEXT("Ugo")), 400);
+	// (30/12) i mobili: il catalogo, metterli, il registro, la ripresa a meta' prezzo
+	namespace A = ValdorsoArredi;
+	TestEqual(TEXT("sette ruoli"), A::IndiceRuolo(TEXT("dispensa")), 6);
+	TestEqual(TEXT("il letto ricco"), A::Modello(0, 3), FString(TEXT("/Game/Valle/Case/Arredi/SM_Arredo_Letto_Ricco.SM_Arredo_Letto_Ricco")));
+	TestTrue(TEXT("il ricco costa piu' del buono, il buono del povero"), A::Prezzo(2, 3) > A::Prezzo(2, 2) && A::Prezzo(2, 2) > A::Prezzo(2, 1));
+	FValdorsoCasa* U = C::CasaDi(R, TEXT("Ugo"));
+	TestEqual(TEXT("una casa nuova e' vuota"), U ? C::Arredo(*U, 0) : -1, 0);
+	TestEqual(TEXT("il letto buono al posto di niente"), U ? C::MettiArredo(*U, 0, 2) : -1, 0);
+	TestEqual(TEXT("il camino ricco"), U ? C::MettiArredo(*U, 2, 3) : -1, 0);
+	TestEqual(TEXT("versione sbagliata no"), U ? C::MettiArredo(*U, 1, 4) : 0, -1);
+	TestEqual(TEXT("il falegname riprende a meta'"), U ? C::RipresaArredi(*U) : -1, (A::Prezzo(0, 2) + A::Prezzo(2, 3)) / 2);
+	const FValdorsoCaseRegistro R3 = C::RegistroDaJson(C::RegistroInJson(R));
+	const FValdorsoCasa* U3 = C::CasaDi(R3, TEXT("Ugo"));
+	TestTrue(TEXT("i mobili si salvano"), U3 && C::Arredo(*U3, 0) == 2 && C::Arredo(*U3, 2) == 3 && C::Arredo(*U3, 6) == 0);
+	TestTrue(TEXT("e si vedono nella pergamena"), U && C::VistaSua(*U, T).Arredi.Num() == A::NumeroRuoli && C::VistaSua(*U, T).Arredi[2] == 3);
+	TestEqual(TEXT("comprata: il Balivo rende meta', e i mobili a meta'"), C::Lascia(R, TEXT("Ugo")), 400 + (A::Prezzo(0, 2) + A::Prezzo(2, 3)) / 2);
 	TestEqual(TEXT("affittata: niente"), C::Lascia(R, TEXT("Lia")), 0);
 	TestEqual(TEXT("chi non ha casa"), C::Lascia(R, TEXT("Lia")), -1);
 	TestTrue(TEXT("le case sono di nuovo libere"), R.Case.Num() == 0);

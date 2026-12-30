@@ -7,6 +7,69 @@
 #include "Engine/World.h"
 #include "LandscapeProxy.h"
 #include "TimerManager.h"
+#include "Engine/StaticMesh.h"
+#include "Net/UnrealNetwork.h"
+
+namespace ValdorsoArredi
+{
+	namespace
+	{
+		const TCHAR* const Ruoli[NumeroRuoli] = { TEXT("Letto"), TEXT("Baule"), TEXT("Camino"), TEXT("Tavolo"), TEXT("Panca"),
+			TEXT("Scaffale"), TEXT("Dispensa") };
+		/** Prezzi in Lucio: povero, buono, ricco. */
+		const int32 Prezzi[NumeroRuoli][NumeroVersioni] = { { 15, 60, 180 }, { 10, 40, 120 }, { 30, 90, 250 }, { 12, 45, 140 },
+			{ 5, 20, 60 }, { 10, 40, 120 }, { 12, 45, 140 } };
+	}
+
+	const TCHAR* Ruolo(int32 Indice)
+	{
+		return Indice >= 0 && Indice < NumeroRuoli ? Ruoli[Indice] : nullptr;
+	}
+
+	int32 IndiceRuolo(const FString& Nome)
+	{
+		for (int32 i = 0; i < NumeroRuoli; ++i)
+		{
+			if (Nome.Equals(Ruoli[i], ESearchCase::IgnoreCase))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	FString NomeRuolo(int32 Indice)
+	{
+		const TCHAR* R = Ruolo(Indice);
+		return R ? FString(R).ToLower() : FString();
+	}
+
+	const TCHAR* NomeVersione(int32 V)
+	{
+		return V == 1 ? TEXT("povero") : (V == 2 ? TEXT("buono") : (V == 3 ? TEXT("ricco") : TEXT("nessuno")));
+	}
+
+	const TCHAR* Versione(int32 V)
+	{
+		return V == 1 ? TEXT("Povero") : (V == 2 ? TEXT("Buono") : (V == 3 ? TEXT("Ricco") : TEXT("")));
+	}
+
+	int32 Prezzo(int32 R, int32 V)
+	{
+		return R >= 0 && R < NumeroRuoli && V >= 1 && V <= NumeroVersioni ? Prezzi[R][V - 1] : 0;
+	}
+
+	FString Modello(int32 R, int32 V)
+	{
+		const TCHAR* Nome = Ruolo(R);
+		if (!Nome || V < 1 || V > NumeroVersioni)
+		{
+			return FString();
+		}
+		const FString Asset = FString::Printf(TEXT("SM_Arredo_%s_%s"), Nome, Versione(V));
+		return FString::Printf(TEXT("/Game/Valle/Case/Arredi/%s.%s"), *Asset, *Asset);
+	}
+}
 
 AValdorsoPavimentoCasa::AValdorsoPavimentoCasa()
 {
@@ -82,6 +145,48 @@ AValdorsoPostoArredo::AValdorsoPostoArredo()
 		Davanti->SetRelativeLocation(FVector(0.f, 0.f, 20.f));
 	}
 #endif
+}
+
+void AValdorsoPostoArredo::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AValdorsoPostoArredo, Versione);
+}
+
+void AValdorsoPostoArredo::BeginPlay()
+{
+	Super::BeginPlay();
+	OnRep_Versione();
+}
+
+void AValdorsoPostoArredo::MettiVersione(uint8 Nuova)
+{
+	if (!HasAuthority() || Nuova > ValdorsoArredi::NumeroVersioni || Nuova == Versione)
+	{
+		return;
+	}
+	Versione = Nuova;
+	ForceNetUpdate();
+	OnRep_Versione();
+}
+
+void AValdorsoPostoArredo::OnRep_Versione()
+{
+	if (!Mobile)
+	{
+		return;
+	}
+	const int32 Indice = ValdorsoArredi::IndiceRuolo(Ruolo.ToString());
+	UStaticMesh* Modello = nullptr;
+	if (Versione > 0 && Indice >= 0)
+	{
+		Modello = LoadObject<UStaticMesh>(nullptr, *ValdorsoArredi::Modello(Indice, Versione));
+	}
+	Mobile->SetStaticMesh(Modello);
+	// i modelli guardano +Y, il posto +X
+	Mobile->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	Mobile->SetVisibility(Modello != nullptr);
+	Mobile->SetCollisionEnabled(Modello ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 }
 
 void AValdorsoPostoArredo::OnConstruction(const FTransform& Transform)

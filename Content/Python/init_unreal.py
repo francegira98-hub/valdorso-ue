@@ -218,6 +218,7 @@ def crea_menu_valdorso():
                                   ("MuraMaterialeValle", "Mura: 25. il materiale della valle (roccia sui fianchi ripidi)", "materiale_valle"),
                                   ("MuraCase", "Mura: 26. le case dei coloni (si vendono e si affittano)", "case"),
                                   ("MuraDentro", "Mura: 27. dentro le case: pavimento e posti dei mobili", "dentro"),
+                                  ("MuraArredi", "Mura: 28. i mobili delle case (importa i modelli)", "arredi"),
                                   ("MuraIndietro", "Mura: torna come prima", "indietro")):
         voce = unreal.ToolMenuEntry(name=nome, type=unreal.MultiBlockType.MENU_ENTRY)
         voce.set_label(etichetta)

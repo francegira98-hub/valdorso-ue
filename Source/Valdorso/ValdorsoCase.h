@@ -14,7 +14,10 @@
 // - Lasciarla: comprata, il Balivo rende meta' del prezzo; affittata, niente.
 // - Tutto si fa dalla pergamena della casa (SValdorsoCasa): sulla porta di una casa libera, o scrivendo /casa (la tua,
 //   da dove vuoi: pagare, gli ospiti, lasciarla). Il registro sta sul server: Saved/<Prova|Solo|Server>/Case.json.
-// Dopo (le altre voci della 0.2.11): l'arredatore e i posti dei mobili, le finestre accese, il fuoco.
+// (30/12, voce 3) I MOBILI di ogni casa (ValdorsoArredi.h): una versione per posto (Arredi, 0 = vuoto), ordinati al
+// falegname dalla pergamena della casa. Lasciando la casa (o se scade, o la pignorano) il falegname riprende i mobili a
+// meta' prezzo (con il resto del rimborso).
+// Dopo (le altre voci della 0.2.11): le finestre accese, il fuoco.
 
 #pragma once
 
@@ -80,6 +83,10 @@ struct FValdorsoCasaVista
 	UPROPERTY()
 	FString Rimborso;
 
+	/** (30/12) Sua: i mobili, una versione per ruolo (ValdorsoArredi::NumeroRuoli; 0 = vuoto). */
+	UPROPERTY()
+	TArray<uint8> Arredi;
+
 	/** Vero dopo un'azione andata a buon fine (la pergamena si rifa'); vero se la casa e' stata appena presa. */
 	UPROPERTY()
 	bool bPresa = false;
@@ -96,6 +103,8 @@ struct FValdorsoCasa
 	int64 DaUtc = 0;
 	int64 PagataFinoUtc = 0;
 	TArray<FString> Ospiti;
+	/** (30/12) I mobili: una versione per ruolo (0 = vuoto). */
+	TArray<uint8> Arredi;
 };
 
 /** Una casa che e' tornata libera (affitto finito, pignorata): per avvisare il padrone. */
@@ -158,7 +167,13 @@ namespace ValdorsoCase
 	VALDORSO_API bool AggiungiOspite(FValdorsoCasa& C, const FString& Ospite);
 	VALDORSO_API bool TogliOspite(FValdorsoCasa& C, const FString& Ospite);
 
-	/** La lascia: torna quanto rende il Balivo (-1 se non ce l'aveva). */
+	/** (30/12) I mobili: quale versione c'e' in un posto, metterne una (0 = toglie; torna la versione di prima) e quanto
+	 *  vale cio' che il falegname riprende (meta' prezzo di tutti). */
+	VALDORSO_API int32 Arredo(const FValdorsoCasa& C, int32 Ruolo);
+	VALDORSO_API int32 MettiArredo(FValdorsoCasa& C, int32 Ruolo, int32 Versione);
+	VALDORSO_API int32 RipresaArredi(const FValdorsoCasa& C);
+
+	/** La lascia: torna quanto rende il Balivo, mobili compresi (-1 se non ce l'aveva). */
 	VALDORSO_API int32 Lascia(FValdorsoCaseRegistro& Registro, const FString& Nome);
 	/** Vero se Nome apre la porta della casa (padrone o ospite). */
 	VALDORSO_API bool PuoEntrare(const FValdorsoCaseRegistro& Registro, const FString& Casa, const FString& Nome);

@@ -3,6 +3,7 @@
 #include "ValdorsoCase.h"
 #include "Valdorso.h"
 #include "ValdorsoArchivista.h"
+#include "ValdorsoArredi.h"
 #include "ValdorsoInterazione.h"
 #include "ValdorsoMonete.h"
 #include "Dom/JsonObject.h"
@@ -246,13 +247,43 @@ namespace ValdorsoCase
 		return C.Ospiti.RemoveAll([&Ospite](const FString& Uno) { return CaseStessoNome(Uno, Ospite); }) > 0;
 	}
 
+	int32 Arredo(const FValdorsoCasa& C, int32 Ruolo)
+	{
+		return C.Arredi.IsValidIndex(Ruolo) ? FMath::Clamp<int32>(C.Arredi[Ruolo], 0, ValdorsoArredi::NumeroVersioni) : 0;
+	}
+
+	int32 MettiArredo(FValdorsoCasa& C, int32 Ruolo, int32 Versione)
+	{
+		if (Ruolo < 0 || Ruolo >= ValdorsoArredi::NumeroRuoli || Versione < 0 || Versione > ValdorsoArredi::NumeroVersioni)
+		{
+			return -1;
+		}
+		if (C.Arredi.Num() < ValdorsoArredi::NumeroRuoli)
+		{
+			C.Arredi.SetNumZeroed(ValdorsoArredi::NumeroRuoli);
+		}
+		const int32 Prima = C.Arredi[Ruolo];
+		C.Arredi[Ruolo] = static_cast<uint8>(Versione);
+		return Prima;
+	}
+
+	int32 RipresaArredi(const FValdorsoCasa& C)
+	{
+		int32 Valore = 0;
+		for (int32 R = 0; R < ValdorsoArredi::NumeroRuoli; ++R)
+		{
+			Valore += ValdorsoArredi::Prezzo(R, Arredo(C, R));
+		}
+		return Valore / 2;
+	}
+
 	int32 Lascia(FValdorsoCaseRegistro& Registro, const FString& Nome)
 	{
 		for (int32 i = 0; i < Registro.Case.Num(); ++i)
 		{
 			if (CaseStessoNome(Registro.Case[i].Padrone, Nome))
 			{
-				const int32 Rimborso = Registro.Case[i].bComprata ? Registro.Case[i].Prezzo / 2 : 0;
+				const int32 Rimborso = (Registro.Case[i].bComprata ? Registro.Case[i].Prezzo / 2 : 0) + RipresaArredi(Registro.Case[i]);
 				Registro.Case.RemoveAt(i);
 				return Rimborso;
 			}
@@ -297,7 +328,7 @@ namespace ValdorsoCase
 			F.Casa = C.Casa;
 			F.Padrone = C.Padrone;
 			F.bPignorata = C.bComprata;
-			F.Rimborso = C.bComprata ? C.Prezzo / 2 : 0;
+			F.Rimborso = (C.bComprata ? C.Prezzo / 2 : 0) + RipresaArredi(C);
 			Registro.Case.RemoveAt(i);
 			++Quante;
 		}
@@ -329,7 +360,12 @@ namespace ValdorsoCase
 			? FString::Printf(TEXT("da pagare da %d settiman%s"), V.Arretrate, V.Arretrate == 1 ? TEXT("a") : TEXT("e"))
 			: FString::Printf(TEXT("pagata fino al %s"), *Giorno(C.PagataFinoUtc));
 		V.Ospiti = C.Ospiti;
-		V.Rimborso = ValdorsoMonete::Testo(C.bComprata ? C.Prezzo / 2 : 0, 0);
+		V.Rimborso = ValdorsoMonete::Testo((C.bComprata ? C.Prezzo / 2 : 0) + RipresaArredi(C), 0);
+		V.Arredi.SetNumZeroed(ValdorsoArredi::NumeroRuoli);
+		for (int32 R = 0; R < ValdorsoArredi::NumeroRuoli; ++R)
+		{
+			V.Arredi[R] = static_cast<uint8>(Arredo(C, R));
+		}
 		return V;
 	}
 
@@ -366,6 +402,12 @@ namespace ValdorsoCase
 				Ospiti.Add(MakeShared<FJsonValueString>(Ospite));
 			}
 			O->SetArrayField(TEXT("ospiti"), Ospiti);
+			TArray<TSharedPtr<FJsonValue>> Mobili;
+			for (int32 R = 0; R < ValdorsoArredi::NumeroRuoli; ++R)
+			{
+				Mobili.Add(MakeShared<FJsonValueNumber>(Arredo(C, R)));
+			}
+			O->SetArrayField(TEXT("arredi"), Mobili);
 			Righe.Add(MakeShared<FJsonValueObject>(O));
 		}
 		Tutto->SetArrayField(TEXT("case"), Righe);
@@ -416,6 +458,18 @@ namespace ValdorsoCase
 					if (Ospite.IsValid() && Ospite->TryGetString(Nome) && !Nome.IsEmpty() && C.Ospiti.Num() < OspitiMassimi)
 					{
 						C.Ospiti.Add(Nome);
+					}
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Mobili = nullptr;
+			if ((*O)->TryGetArrayField(TEXT("arredi"), Mobili) && Mobili)
+			{
+				for (int32 R = 0; R < Mobili->Num() && R < ValdorsoArredi::NumeroRuoli; ++R)
+				{
+					double V = 0.0;
+					if ((*Mobili)[R].IsValid() && (*Mobili)[R]->TryGetNumber(V))
+					{
+						MettiArredo(C, R, FMath::Clamp(static_cast<int32>(V), 0, ValdorsoArredi::NumeroVersioni));
 					}
 				}
 			}
@@ -508,6 +562,14 @@ namespace ValdorsoCase
 				It->ForceNetUpdate();
 			}
 		}
+		// (30/12) i mobili nei posti
+		for (TActorIterator<AValdorsoPostoArredo> It(Mondo); It; ++It)
+		{
+			if (*It && It->Casa == Casa)
+			{
+				It->MettiVersione(static_cast<uint8>(C ? Arredo(*C, ValdorsoArredi::IndiceRuolo(It->Ruolo.ToString())) : 0));
+			}
+		}
 	}
 
 	void AggiornaTutteLePorte(UWorld* Mondo)
@@ -526,6 +588,15 @@ namespace ValdorsoCase
 			const FValdorsoCasa* C = DiCasa(Tutte, It->Casa);
 			It->CasaPadrone = C ? C->Padrone : FString();
 			It->CasaOspiti = C ? C->Ospiti : TArray<FString>();
+		}
+		for (TActorIterator<AValdorsoPostoArredo> It(Mondo); It; ++It)
+		{
+			if (!*It || It->Casa.IsEmpty())
+			{
+				continue;
+			}
+			const FValdorsoCasa* C = DiCasa(Tutte, It->Casa);
+			It->MettiVersione(static_cast<uint8>(C ? Arredo(*C, ValdorsoArredi::IndiceRuolo(It->Ruolo.ToString())) : 0));
 		}
 	}
 }
