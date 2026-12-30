@@ -21,6 +21,10 @@
 // (30/12, voce 5 "Il fuoco") Il posto del CAMINO si usa con E (padrone e ospiti): accende e spegne il fuoco (ValdorsoCase.h).
 // Acceso, nel focolare c'e' una luce calda che trema; la casa bruciata ha il camino spento. Durante un incendio la luce
 // del pavimento diventa rossa e forte, a ogni ora. Il fuoco e il fumo veri (VFX) arrivano con la voce 6.
+// (30/12, voce 6 "Fuoco e fumo veri") Con il pacchetto Realistic Starter VFX Vol.2 (Cascade, caricato per nome): nel
+// camino acceso la fiamma (P_Fire_Small) e sopra il tetto il fumo del comignolo (P_Smoke_A); durante un incendio, sul
+// pavimento, le fiamme grandi (P_Fire_Big, piu' grandi col fuoco) e una colonna di fumo nero sopra la casa (P_Smoke_C).
+// Solo sui PC; si creano la prima volta che servono.
 // Piu' avanti (deciso da Fra il 29/12) l'allestimento libero: i mobili messi dove si vuole. I posti restano come
 // "arredamento di partenza" e come punti sicuri (letto, camino) per le altre cose della casa.
 
@@ -34,6 +38,7 @@
 
 class UArrowComponent;
 class UPointLightComponent;
+class UParticleSystemComponent;
 class AValdorsoCielo;
 class AValdorsoPorta;
 class UStaticMesh;
@@ -102,6 +107,11 @@ private:
 	TWeakObjectPtr<AValdorsoCielo> Cielo;
 	TWeakObjectPtr<AValdorsoPorta> Porta;
 	bool bLuceIncendio = false;
+	/** (30/12, voce 6) Le fiamme e il fumo dell'incendio. */
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> IncendioVfx;
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> FumoNeroVfx;
 };
 
 UCLASS()
@@ -171,6 +181,13 @@ protected:
 	/** La luce del focolare (si crea la prima volta che il camino si accende, solo sui PC). */
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> Fiamma;
+
+	/** (30/12, voce 6) La fiamma nel focolare e il fumo dal comignolo (sopra il tetto). */
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> FuocoVfx;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> FumoVfx;
 
 #if WITH_EDITORONLY_DATA
 	/** Solo nell'editor: lo spazio del mobile e il suo davanti. */

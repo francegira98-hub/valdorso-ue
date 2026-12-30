@@ -5,6 +5,9 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Misc/Paths.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "EngineUtils.h"
 #include "ValdorsoCielo.h"
 #include "ValdorsoInterazione.h"
@@ -74,6 +77,45 @@ namespace ValdorsoArredi
 		}
 		const FString Asset = FString::Printf(TEXT("SM_Arredo_%s_%s"), Nome, Versione(V));
 		return FString::Printf(TEXT("/Game/Valle/Case/Arredi/%s.%s"), *Asset, *Asset);
+	}
+}
+
+namespace
+{
+	/** (30/12, voce 6) Un effetto del pacchetto Starter VFX, attaccato a Dove, con la scala vera (non quella del pavimento). */
+	UParticleSystemComponent* ArrediVfx(AActor* Chi, USceneComponent* Dove, const TCHAR* Nome, const FVector& Posto, float Scala)
+	{
+		UParticleSystem* Sistema = LoadObject<UParticleSystem>(nullptr,
+			*FString::Printf(TEXT("/Game/Realistic_Starter_VFX_Pack_Vol2/Particles/%s.%s"), Nome, *FPaths::GetBaseFilename(Nome)));
+		if (!Chi || !Dove || !Sistema)
+		{
+			return nullptr;
+		}
+		UParticleSystemComponent* Vfx = NewObject<UParticleSystemComponent>(Chi);
+		Vfx->SetupAttachment(Dove);
+		Vfx->SetAbsolute(false, false, true);
+		Vfx->SetRelativeLocation(Posto);
+		Vfx->SetWorldScale3D(FVector(Scala));
+		Vfx->SetTemplate(Sistema);
+		Vfx->bAutoActivate = false;
+		Vfx->RegisterComponent();
+		return Vfx;
+	}
+
+	void ArrediAccendi(UParticleSystemComponent* Vfx, bool bSi)
+	{
+		if (!Vfx)
+		{
+			return;
+		}
+		if (bSi && !Vfx->IsActive())
+		{
+			Vfx->Activate(true);
+		}
+		else if (!bSi && Vfx->IsActive())
+		{
+			Vfx->Deactivate();
+		}
 	}
 }
 
@@ -168,6 +210,18 @@ void AValdorsoPavimentoCasa::GuardaLuce()
 		Luce->SetAttenuationRadius(bIncendio ? 1200.f : 650.f);
 	}
 	Luce->SetIntensity(bIncendio ? 120.f + 2.f * Porta->CasaFuoco : 40.f);
+	// (30/12, voce 6) le fiamme e il fumo nero, piu' grandi col fuoco
+	if (bIncendio && !IncendioVfx)
+	{
+		IncendioVfx = ArrediVfx(this, Pavimento, TEXT("Fire/P_Fire_Big"), FVector(0.f, 0.f, 10.f), 1.f);
+		FumoNeroVfx = ArrediVfx(this, Pavimento, TEXT("Smoke/P_Smoke_C"), FVector(0.f, 0.f, 700.f), 2.f);
+	}
+	if (IncendioVfx && bIncendio)
+	{
+		IncendioVfx->SetWorldScale3D(FVector(0.8f + 0.02f * Porta->CasaFuoco));
+	}
+	ArrediAccendi(IncendioVfx, bIncendio);
+	ArrediAccendi(FumoNeroVfx, bIncendio);
 	bAccesa = bAccesa || bIncendio;
 	if (Luce->IsVisible() != bAccesa)
 	{
@@ -275,6 +329,14 @@ void AValdorsoPostoArredo::OnRep_Fuoco()
 	{
 		Fiamma->SetVisibility(bLuce);
 	}
+	// (30/12, voce 6) la fiamma vera nel focolare e il fumo dal comignolo, sopra il tetto
+	if (bLuce && !FuocoVfx)
+	{
+		FuocoVfx = ArrediVfx(this, Radice, TEXT("Fire/P_Fire_Small"), FVector(12.f, 0.f, 8.f), 0.45f);
+		FumoVfx = ArrediVfx(this, Radice, TEXT("Smoke/P_Smoke_A"), FVector(-20.f, 0.f, 760.f), 0.8f);
+	}
+	ArrediAccendi(FuocoVfx, bLuce);
+	ArrediAccendi(FumoVfx, bLuce);
 	// la fiamma trema (solo quando c'e')
 	SetActorTickEnabled(bLuce);
 }
